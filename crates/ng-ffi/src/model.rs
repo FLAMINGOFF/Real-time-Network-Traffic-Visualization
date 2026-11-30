@@ -1,7 +1,8 @@
 use crate::layout::*;
+use foldhash::{HashMap, HashMapExt};
 use ng_engine::FlowRow;
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::net::IpAddr;
 use xxhash_rust::xxh64::xxh64;
 #[path = "aggregate.rs"]
@@ -15,6 +16,9 @@ mod windows;
 use aggregate::{PlaceKey, ServiceKey};
 use starmap::StarLayout;
 
+#[cfg(test)]
+#[path = "replay_golden.rs"]
+mod replay_golden;
 #[cfg(test)]
 #[path = "frame_tests.rs"]
 mod tests;
@@ -46,6 +50,7 @@ struct Traffic {
     first: Option<u64>,
     last: u64,
     flags: u8,
+    dbip: bool,
 }
 impl Traffic {
     fn add(&mut self, other: Self) {
@@ -60,6 +65,7 @@ impl Traffic {
         };
         self.last = self.last.max(other.last);
         self.flags |= other.flags;
+        self.dbip |= other.dbip;
     }
     fn rate(self) -> f32 {
         self.up + self.down
@@ -140,9 +146,20 @@ impl Spark {
 }
 
 type FrameFilter<'a> = (&'a HashSet<u32>, Option<u32>, &'a str, bool, u8);
+#[derive(Default, Copy, Clone, PartialEq, Eq)]
+enum Selection {
+    #[default]
+    None,
+    App(u32),
+    Node(u64),
+    Arc(u64),
+    Flow(u64),
+}
 #[derive(Default)]
 pub(crate) struct FrameBuilder {
     keep_proxy_legs: bool,
+    selection: Selection,
+    flow_arc: Option<u64>,
     windows: windows::Windows,
     layout: StarLayout,
     sparks: HashMap<u32, Spark>,
@@ -181,7 +198,7 @@ impl<'a> Groups<'a> {
         let mut g = Self::default();
         // A busy endpoint often has many simultaneous sockets. Sum once per
         // route before distributing its traffic to the render groups.
-        let mut routes=HashMap::new();
+        let mut routes = HashMap::new();
         let (hide, focus, search, show_lan, window) = filter;
         let now = header.engine_time_us;
         let live_us = match window {
@@ -221,7 +238,7 @@ impl<'a> Groups<'a> {
                 "proxy" | "privateRelay" => 16,
                 _ => 0,
             };
-            if matches!(place, PlaceKey::Unknown | PlaceKey::LocalProxy{..})
+            if matches!(place, PlaceKey::Unknown | PlaceKey::LocalProxy { .. })
                 || row.location_uncertain
             {
                 flags |= 4;
@@ -239,19 +256,23 @@ impl<'a> Groups<'a> {
                 },
                 first: Some(row.first_seen_us),
                 last: row.last_seen_us,
+                dbip: row.dbip,
                 flags,
             };
             header.total_up_bps += t.up;
             header.total_down_bps += t.down;
             header.flows_active = header.flows_active.saturating_add(t.count);
             header.max_risk = header.max_risk.max(t.risk);
-            let service=ServiceKey::from_row(row);
-            routes.entry((app,node,service.id(),row.remote_ip))
-                .or_insert_with(||(row,place,service,Traffic::default())).3.add(t);
+            let service = ServiceKey::from_row(row);
+            routes
+                .entry((app, node, service.id(), row.remote_ip))
+                .or_insert_with(|| (row, place, service, Traffic::default()))
+                .3
+                .add(t);
         }
-        let mut routes:Vec<_>=routes.into_iter().collect();
-        routes.sort_unstable_by_key(|(key,_)|*key);
-        for ((app,node,id,remote),(row,place,service,t)) in routes{
+        let mut routes: Vec<_> = routes.into_iter().collect();
+        routes.sort_unstable_by_key(|(key, _)| *key);
+        for ((app, node, id, remote), (row, place, service, t)) in routes {
             g.apps
                 .entry(app)
                 .or_insert_with(|| App {
@@ -285,10 +306,7 @@ impl<'a> Groups<'a> {
                 .t
                 .add(t);
             g.edges.entry((app, id)).or_default().add(t);
-            g.endpoints
-                .entry((id, remote))
-                .or_insert((0.0, coords))
-                .0 += t.rate();
+            g.endpoints.entry((id, remote)).or_insert((0.0, coords)).0 += t.rate();
         }
         for ((id, _), (rate, coords)) in g.endpoints.drain() {
             let s = g.services.get_mut(&id).unwrap();
@@ -307,6 +325,17 @@ impl FrameBuilder {
         header: NgFrameHeader,
     ) -> NgFrame {
         self.keep_proxy_legs = !engine.merge_proxy_traffic();
+        let selection = match engine.frame_selection() {
+            Some(("app", id)) => u32::try_from(id).map_or(Selection::None, Selection::App),
+            Some(("node", id)) => Selection::Node(id),
+            Some(("arc", id)) => Selection::Arc(id),
+            Some(("flow", id)) => Selection::Flow(id),
+            _ => Selection::None,
+        };
+        if self.selection != selection {
+            self.flow_arc = None;
+            self.selection = selection;
+        }
         self.build(engine.frame_rows(), header, engine.frame_filter())
     }
     pub(crate) fn build<'a>(
@@ -317,8 +346,11 @@ impl FrameBuilder {
     ) -> NgFrame {
         let now = header.engine_time_us;
         let keep_legs = self.keep_proxy_legs;
+        let selection = self.selection;
         if now < self.last_time {
             *self = Self::default();
+            self.keep_proxy_legs = keep_legs;
+            self.selection = selection;
         }
         self.last_time = now;
         let second = now / 1_000_000;
@@ -326,6 +358,11 @@ impl FrameBuilder {
             .retain(|_, s| second.saturating_sub(s.second) < 60);
         self.windows.begin(now);
         let live_rows = rows.map(|r| {
+            if selection == Selection::Flow(r.flow_id)
+                && let Some(place) = PlaceKey::from_row(r)
+            {
+                self.flow_arc = Some(pair_id(r.app_id, place.id()));
+            }
             self.windows.observe(r);
             (r, r.up_bps as f32, r.down_bps as f32, u32::from(!r.ended))
         });
@@ -364,7 +401,19 @@ impl FrameBuilder {
             .into_iter()
             .map(|((app, node), t)| (app, node, pair_id(app, node), t))
             .collect();
-        candidates.sort_unstable_by(|a, b| b.3.priority(a.3).then(a.2.cmp(&b.2)));
+        let selected = |(app, node, id, _): &(u32, u64, u64, Traffic)| match selection {
+            Selection::App(a) => *app == a,
+            Selection::Node(n) => *node == n,
+            Selection::Arc(a) => *id == a,
+            Selection::Flow(_) => self.flow_arc == Some(*id),
+            Selection::None => false,
+        };
+        candidates.sort_unstable_by(|a, b| {
+            selected(b)
+                .cmp(&selected(a))
+                .then_with(|| b.3.priority(a.3))
+                .then(a.2.cmp(&b.2))
+        });
         let mut needed_apps = HashSet::new();
         let mut needed_nodes = HashSet::new();
         let mut retained = Vec::new();
@@ -473,7 +522,8 @@ impl FrameBuilder {
                 node_indices.insert(id, i as u32);
                 let t = n.t;
                 let k = n.key.kind();
-                let flags = (t.flags & 4) >> 1
+                let flags = if t.dbip { 64 } else { 0 }
+                    | (t.flags & 4) >> 1
                     | (t.flags & 32) >> 3
                     | (t.flags & 64) >> 3
                     | if t.age(now) < 1.0 { 16 } else { 0 }
@@ -500,6 +550,9 @@ impl FrameBuilder {
                 }
             })
             .collect();
+        if nodes.iter().any(|n| n.flags & 64 != 0) {
+            header.flags |= 4;
+        }
         retained.sort_unstable_by(|a, b| a.3.draw(b.3).then(a.2.cmp(&b.2)));
         let arcs = retained
             .into_iter()

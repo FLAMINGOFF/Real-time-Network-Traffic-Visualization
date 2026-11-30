@@ -1,10 +1,7 @@
 import AppKit
 import Darwin
-
 import NetGlobeCore
-
 import SwiftUI
-
 import UniformTypeIdentifiers
 
 struct City: Decodable, Identifiable, Sendable {
@@ -28,6 +25,7 @@ struct Preferences: View {
   @AppStorage("ui.autoRotate") private var autoRotate = true
   @AppStorage("ui.colorblind") private var alternate = false
   @AppStorage("ui.quality") private var quality = "auto"
+  @AppStorage("ui.bloom") private var bloom = true
   @State private var values = EngineClient.Settings()
   @State private var saved: EngineClient.Settings?
   @State private var applying = false
@@ -81,6 +79,7 @@ struct Preferences: View {
         Section("Globe") {
           Toggle("Rotate after 30 seconds of inactivity", isOn: $autoRotate)
           Toggle("Color-blind palette", isOn: $alternate)
+          Toggle("Glow around bright traffic", isOn: $bloom)
           Picker("Rendering quality", selection: $quality) {
             Text("Automatic").tag("auto")
             Text("High").tag("high")
@@ -108,7 +107,9 @@ struct Preferences: View {
             ForEach(networkInterfaces, id: \.self) { name in
               Text(verbatim: name).tag(EngineClient.Interfaces.only([name]))
             }
-            if case .only(let names) = values.interfaces, names.count != 1 || !networkInterfaces.contains(names[0]) {
+            if case .only(let names) = values.interfaces,
+              names.count != 1 || !networkInterfaces.contains(names[0])
+            {
               Text(verbatim: names.joined(separator: ", ")).tag(values.interfaces)
             }
           }
@@ -151,7 +152,9 @@ struct Preferences: View {
             "Notify me about high-risk security alerts",
             isOn: Binding(
               get: { model.notifications.enabled },
-              set: { value in Task { await model.notifications.setEnabled(value, client: model.client) } }
+              set: { value in
+                Task { await model.notifications.setEnabled(value, client: model.client) }
+              }
             )
           ).disabled(model.notifications.busy)
           if let issue = model.notifications.issue {
@@ -183,6 +186,7 @@ struct Preferences: View {
             }.disabled(model.subscriptions.busy)
           }
         }
+        DetectionSettings(model: model)
       }.formStyle(.grouped).tabItem { Label("Data", systemImage: "externaldrive") }.tag("data")
       Form {
         Section("NetGlobe") {

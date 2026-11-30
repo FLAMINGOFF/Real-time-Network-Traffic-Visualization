@@ -77,6 +77,8 @@ pub struct Engine {
     evicted: u64,
     packets: u64,
     geo: GeoDb,
+    locale: String,
+    selection: Option<(String, u64)>,
     geo_paths: Option<(std::path::PathBuf, Option<std::path::PathBuf>)>,
     source: String,
     status: String,
@@ -147,6 +149,8 @@ impl Engine {
             evicted: 0,
             packets: 0,
             geo: GeoDb::default(),
+            locale: "en".into(),
+            selection: None,
             geo_paths: None,
             source: "synthetic".into(),
             status: "running".into(),
@@ -184,6 +188,25 @@ impl Engine {
         self.source = kind.to_owned();
         self.status = status.to_owned();
     }
+    pub fn set_locale(&mut self, locale: &str) {
+        let locale = locale.replace('_', "-");
+        self.locale = if locale.starts_with("zh") {
+            "zh-CN".into()
+        } else {
+            locale
+                .split('-')
+                .next()
+                .filter(|v| v.len() <= 12 && v.bytes().all(|b| b.is_ascii_alphabetic()))
+                .unwrap_or("en")
+                .into()
+        };
+        self.refresh_geo();
+    }
+    pub fn frame_selection(&self) -> Option<(&str, u64)> {
+        self.selection
+            .as_ref()
+            .map(|(kind, id)| (kind.as_str(), *id))
+    }
     pub fn clear_home(&mut self) {
         self.home = None;
         self.home_country = None;
@@ -213,8 +236,17 @@ impl Engine {
     pub fn load_geo(&mut self, dir: &Path, fallback: Option<&Path>) -> Result<(), String> {
         self.geo = GeoDb::open(dir, fallback)?;
         self.geo_paths = Some((dir.to_path_buf(), fallback.map(Path::to_path_buf)));
+        self.refresh_geo();
+        Ok(())
+    }
+    fn refresh_geo(&mut self) {
+        if self.source == "synthetic" && self.demo_seq > 0 {
+            return;
+        }
         for f in self.flows.values_mut() {
-            let g = self.geo.lookup(f.row.remote_ip, "en");
+            let g = self.geo.lookup(f.row.remote_ip, &self.locale);
+            f.row.dbip = g.dbip;
+            f.row.country_level = g.country_level;
             f.row.country = g.country;
             f.row.city = g.city;
             f.row.lat = g.lat;
@@ -225,7 +257,6 @@ impl Engine {
             f.row.location_accuracy_km = g.accuracy_km;
             f.check_rtt(self.home);
         }
-        Ok(())
     }
     pub fn open_store(&mut self, dir: &Path) -> Result<(), String> {
         let store = store::Store::open(dir)?;
@@ -500,7 +531,7 @@ impl Engine {
             }
             let id = self.next_id;
             self.next_id += 1;
-            let mut f = Flow::new(id, key, now, self.geo.lookup(key.remote.ip(), "en"));
+            let mut f = Flow::new(id, key, now, self.geo.lookup(key.remote.ip(), &self.locale));
             if let Some((name, expires)) = self.names.get(&key.remote.ip())
                 && *expires >= now
             {
@@ -544,6 +575,8 @@ impl Engine {
             .into();
         }
         f.account(p, now, out);
+        self.baseline
+            .record_traffic(now, f.row.app_id, f.row.country.as_deref(), p.ip_len);
         if self.store.as_ref().is_some_and(|s| !s.read_only) && self.settings["retentionDays"] != 0
         {
             let k = (
@@ -852,7 +885,7 @@ impl Engine {
                         }
                     }
                     if self.alerts.len() < 10_000 {
-                        self.alerts.insert(k,json!({"alertId":self.next_alert,"hitCount":1,"lastFlowId":f.row.flow_id,"primarySignal":signal,"appId":f.row.app_id,"app":f.row.app,"host":f.row.host,"remoteIp":f.row.remote_ip,"country":f.row.country,"category":category,"risk":risk,"score":score,"reasons":f.row.reasons,"status":"new","firstSeenUs":f.row.first_seen_us,"lastSeenUs":f.row.last_seen_us,"flowId":f.row.flow_id}));
+                        self.alerts.insert(k,json!({"alertId":self.next_alert,"hitCount":1,"lastFlowId":f.row.flow_id,"primarySignal":signal,"appId":f.row.app_id,"app":f.row.app,"host":f.row.host,"registrable":f.row.registrable,"asn":f.row.asn,"teamId":f.row.team_id,"remoteIp":f.row.remote_ip,"country":f.row.country,"category":category,"risk":risk,"score":score,"reasons":f.row.reasons,"status":"new","firstSeenUs":f.row.first_seen_us,"lastSeenUs":f.row.last_seen_us,"flowId":f.row.flow_id}));
                         self.next_alert += 1;
                     }
                 }
@@ -921,7 +954,15 @@ impl Engine {
                     Err(_) => self.history_error = true,
                 }
             }
-            if store.pref("recent_alerts", &json!(self.alerts)).is_err() {
+            let mut saved = json!(self.alerts);
+            if self.settings["recordHostnames"] == false
+                && let Some(rows) = saved.as_object_mut()
+            {
+                for row in rows.values_mut() {
+                    row["host"] = row["registrable"].clone();
+                }
+            }
+            if store.pref("recent_alerts", &saved).is_err() {
                 self.history_error = true;
             }
         }

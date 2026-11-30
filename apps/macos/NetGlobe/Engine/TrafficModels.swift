@@ -152,6 +152,12 @@ struct FlowRow: Decodable, Identifiable, Sendable {
   let firstSeenUs: UInt64
   let lastSeenUs: UInt64
   let ended: Bool
+  let registrable, nameSource, groupKey, launchedBy, tcpState, signing, teamId: String?
+  let path, proxyApp, organization: String?
+  let asn, pid, confidence, score, privacyScore: Int?
+  let rttUs: UInt64?
+  let locationAccuracyKm: Double?
+  let locationUncertain: Bool?
   var id: UInt64 { flowId }
   var endpoint: String { host.flatMap { $0.isEmpty ? nil : $0 } ?? remoteIp }
 }
@@ -173,13 +179,48 @@ struct AlertRow: Decodable, Identifiable, Sendable {
   let score: Int
   let reasons: [String]
   let status: String
+  let primarySignal: String?
+  let registrable, teamId: String?
+  let asn: UInt32?
+  let hitCount: UInt64?
   var id: UInt64 { alertId }
 }
 
 struct AlertPage: Decodable, Sendable { let rows: [AlertRow] }
+struct TrustEntry: Decodable, Identifiable, Sendable {
+  let ruleId: UInt64
+  let scope: String
+  let appId: UInt32?
+  let registrable, signal, country, teamId: String?
+  let asn: UInt32?
+  var id: UInt64 { ruleId }
+}
+struct TrackerListRow: Decodable, Identifiable, Sendable {
+  let listId: UInt64
+  let name: String
+  let enabled: Bool
+  let entries: Int
+  var id: UInt64 { listId }
+}
+struct InspectorInfo: Decodable, Sendable {
+  struct App: Decodable, Identifiable, Sendable {
+    let appId: UInt32
+    let name: String
+    var id: UInt32 { appId }
+  }
+  let hosts: [String]?
+  let apps: [App]?
+  let flows: [FlowRow]?
+  let asns: [UInt32]?
+  let medianRttUs: UInt64?
+  let locationUncertain: Bool?
+}
 
 struct DiagnosticStats: Codable, Sendable {
-  struct Capture: Codable, Sendable { let mode: String; let dlt: UInt32 }
+  struct Capture: Codable, Sendable {
+    let mode: String
+    let dlt: UInt32
+  }
   let source, sourceStatus: String
   let packets, flows, bytesUp, bytesDown, flowsEvicted, nowUs, learningUntilUs: UInt64
   let readOnly: Bool
@@ -201,6 +242,9 @@ struct FlowFilter: Equatable, Sendable {
   var appId: UInt32?
   var country: String?
   var proto: String?
+  var state = "all"
+  var minRisk: String?
+  var historyDays: Int?
   var order = "rate"
   var descending = true
   var offset = 0

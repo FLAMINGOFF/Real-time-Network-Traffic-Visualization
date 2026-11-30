@@ -245,7 +245,7 @@ impl Engine {
                 }
                 let mut rows: Vec<_> = groups.into_iter().collect();
                 rows.sort_by(|a, b| (b.1.0 + b.1.1).total_cmp(&(a.1.0 + a.1.1)));
-                json!(rows.into_iter().take(a["limit"].as_u64().unwrap_or(10).min(20) as usize).map(|(s,(up,down,flows))|json!({"iso":s,"name":s,"up":up,"down":down,"flows":flows})).collect::<Vec<_>>())
+                json!(rows.into_iter().take(a["limit"].as_u64().unwrap_or(10).min(20) as usize).map(|(s,(up,down,flows))|json!({"iso":s,"name":ng_geo::country_name(s,&self.locale).unwrap_or(s),"up":up,"down":down,"flows":flows})).collect::<Vec<_>>())
             }
             "alerts.list" => {
                 let mut alerts = self
@@ -422,6 +422,15 @@ impl Engine {
                     f.baseline_at = None;
                     f.baseline_bytes = 0;
                 }
+            }
+            "view.set_selection" => {
+                self.selection = match a["kind"].as_str() {
+                    Some("none") => None,
+                    Some(kind @ ("app" | "node" | "arc" | "flow")) => {
+                        Some((kind.to_owned(), number(a, "id")?))
+                    }
+                    _ => return Err(bad("invalid selection kind")),
+                };
             }
             "view.set_focus" => {
                 self.focus = if a["appId"].is_null() {
@@ -665,6 +674,7 @@ impl Engine {
                 fresh.locals = std::mem::take(&mut self.locals);
                 fresh.geo = std::mem::take(&mut self.geo);
                 fresh.geo_paths = self.geo_paths.take();
+                fresh.locale = self.locale.clone();
                 fresh.home = self.home;
                 fresh.home_country = self.home_country.take();
                 fresh.interfaces = std::mem::take(&mut self.interfaces);

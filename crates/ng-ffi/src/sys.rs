@@ -134,7 +134,6 @@ pub extern "C" fn ng_engine_create(cfg: *const NgConfig, out: *mut *mut NgEngine
             {
                 return Err(NG_E_INVALID_ARG);
             }
-            let _locale = string(cfg.locale)?;
             let options = Config {
                 kind: cfg.source_kind,
                 flags: cfg.flags,
@@ -142,6 +141,7 @@ pub extern "C" fn ng_engine_create(cfg: *const NgConfig, out: *mut *mut NgEngine
                 version: string(cfg.app_version)?,
                 data: data.into(),
                 resources: string(cfg.resources_dir)?.into(),
+                locale: string(cfg.locale)?,
                 timezone: string(cfg.timezone)?,
             };
             let sink: Option<Sink> = cfg.on_event.map(|cb| {

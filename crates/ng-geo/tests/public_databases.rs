@@ -14,6 +14,11 @@ fn official_public_databases_resolve_city_asn_and_offline_country() {
         country_only.lookup(japan, "en").country.as_deref(),
         Some("JP")
     );
+    let fallback_record = country_only.lookup(japan, "zh-CN");
+    assert!(fallback_record.country_level);
+    assert!(fallback_record.lat.is_some() && fallback_record.lon.is_some());
+    assert!(fallback_record.city.is_none());
+    assert_eq!(ng_geo::country_name("JP", "zh-CN"), Some("日本"));
     fs::copy(
         fixtures.join("GeoIP2-City-Test.mmdb"),
         root.join("GeoLite2-City.mmdb"),

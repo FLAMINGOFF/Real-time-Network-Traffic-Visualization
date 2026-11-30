@@ -9,14 +9,24 @@ pub(super) enum PlaceKey<'a> {
     Country(&'a str),
     Grid(i16, i16),
     Lan,
-    LocalProxy {app:Option<u32>,port:u16,label:Option<&'a str>},
+    LocalProxy {
+        app: Option<u32>,
+        port: u16,
+        label: Option<&'a str>,
+    },
     Unknown,
 }
 impl<'a> PlaceKey<'a> {
     pub(super) fn from_row(row: &'a FlowRow) -> Option<Self> {
         let class = classify(row.remote_ip);
         if class == AddrClass::Loopback {
-            return (row.path == "proxy" || row.proxy_app_id.is_some()).then_some(Self::LocalProxy{app:row.proxy_app_id,port:row.remote_port,label:row.proxy_app.as_deref()});
+            return (row.path == "proxy" || row.proxy_app_id.is_some()).then_some(
+                Self::LocalProxy {
+                    app: row.proxy_app_id,
+                    port: row.remote_port,
+                    label: row.proxy_app.as_deref(),
+                },
+            );
         }
         if matches!(
             class,
@@ -32,6 +42,9 @@ impl<'a> PlaceKey<'a> {
             return Some(Self::Unknown);
         };
         let country = row.country.as_deref().unwrap_or("");
+        if row.country_level && !country.is_empty() {
+            return Some(Self::Country(country));
+        }
         Some(match row.city.as_deref() {
             Some(city) if !city.is_empty() => Self::City(country, city),
             _ if !country.is_empty() => Self::Country(country),
@@ -44,7 +57,7 @@ impl<'a> PlaceKey<'a> {
             Self::Country(_) => 1,
             Self::Grid(..) => 2,
             Self::Lan => 3,
-            Self::LocalProxy{..} => 4,
+            Self::LocalProxy { .. } => 4,
             Self::Unknown => 5,
         }
     }
@@ -55,8 +68,10 @@ impl<'a> PlaceKey<'a> {
             Self::Country(iso) => iso.to_owned(),
             Self::Grid(x, y) => format!("{:.1}°, {:.1}°", f32::from(x) / 10., f32::from(y) / 10.),
             Self::Lan => "LAN".into(),
-            Self::LocalProxy{label:Some(name),..} => name.to_owned(),
-            Self::LocalProxy{port,..} => format!("Local proxy · {port}"),
+            Self::LocalProxy {
+                label: Some(name), ..
+            } => name.to_owned(),
+            Self::LocalProxy { port, .. } => format!("Local proxy · {port}"),
             Self::Unknown => "Unknown".into(),
         }
     }
@@ -70,8 +85,14 @@ impl<'a> PlaceKey<'a> {
                 h.write(c.as_bytes());
             }
             Self::Country(iso) => h.write(iso.as_bytes()),
-            Self::LocalProxy{app:Some(id),..}=>{h.write(&[1]);h.write(&id.to_le_bytes());}
-            Self::LocalProxy{port,..}=>{h.write(&[0]);h.write(&port.to_le_bytes());}
+            Self::LocalProxy { app: Some(id), .. } => {
+                h.write(&[1]);
+                h.write(&id.to_le_bytes());
+            }
+            Self::LocalProxy { port, .. } => {
+                h.write(&[0]);
+                h.write(&port.to_le_bytes());
+            }
             Self::Grid(x, y) => {
                 h.write(&x.to_le_bytes());
                 h.write(&y.to_le_bytes());
@@ -82,7 +103,7 @@ impl<'a> PlaceKey<'a> {
     }
     pub(super) fn coords(self, r: &FlowRow, home: [f32; 2]) -> [f32; 2] {
         match self {
-            Self::Unknown | Self::Lan | Self::LocalProxy{..} => home,
+            Self::Unknown | Self::Lan | Self::LocalProxy { .. } => home,
             Self::Grid(x, y) => [f32::from(x) / 10., f32::from(y) / 10.],
             _ => [
                 r.lat.unwrap_or_default() as f32,

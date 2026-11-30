@@ -54,6 +54,7 @@ struct PickArc {
 
 struct SceneGeometry {
   var routes: [RenderRoute] = []
+  var globeRouteCount = 0
   var nodes: [RenderNode] = []
   var targets: [PickTarget] = []
   var arcs: [PickArc] = []
@@ -70,7 +71,8 @@ struct SceneGeometry {
     var visiblePlaces: Set<UInt64> = []
     var visibleStars: Set<UInt64> = []
     func color(_ app: AppRow, _ risk: Int, _ title: String) -> SIMD4<Float> {
-      let rgb = Palette.risk(risk, alternate: alternate) ?? Palette.rgb(app.color, accessible: alternate)
+      let rgb =
+        Palette.risk(risk, alternate: alternate) ?? Palette.rgb(app.color, accessible: alternate)
       let matches =
         search.isEmpty || title.localizedCaseInsensitiveContains(search)
         || app.name.localizedCaseInsensitiveContains(search)
@@ -98,6 +100,7 @@ struct SceneGeometry {
       arcs.append(PickArc(start: home, end: position, selection: .route(route.id), label: label))
       visiblePlaces.insert(p.id)
     }
+    globeRouteCount = routes.count
     nodes.append(
       RenderNode(
         position: SIMD4(home, 12), color: SIMD4(Palette.linear(Palette.components(0x5CE1E6)), 1),
@@ -108,7 +111,9 @@ struct SceneGeometry {
       nodes.append(
         RenderNode(
           position: SIMD4(pos, size),
-          color: SIMD4(Palette.linear(Palette.risk(p.risk, alternate: alternate) ?? Palette.components(0xF2F5FA)), 1),
+          color: SIMD4(
+            Palette.linear(
+              Palette.risk(p.risk, alternate: alternate) ?? Palette.components(0xF2F5FA)), 1),
           style: SIMD4(Float(p.kind), 0, Float(p.risk), 0)))
       targets.append(
         PickTarget(

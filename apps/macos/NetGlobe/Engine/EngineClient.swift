@@ -194,20 +194,43 @@ actor EngineClient {
     throw EngineFailure(message: String(localized: "The engine did not confirm the import."))
   }
 
-  func flows(_ filter: FlowFilter) throws -> FlowPage {
-    var fields: [String: Any] = ["text": filter.text, "state": "all"]
+  private func selection(_ filter: FlowFilter) -> [String: Any] {
+    var fields: [String: Any] = ["text": filter.text, "state": filter.state]
     if let app = filter.appId { fields["appId"] = app }
     if let country = filter.country { fields["country"] = country }
     if let proto = filter.proto { fields["proto"] = proto }
-    let args: [String: Any] = [
-      "filter": fields, "sort": ["key": filter.order, "desc": filter.descending],
+    if let minRisk = filter.minRisk { fields["minRisk"] = minRisk }
+    var args: [String: Any] = ["filter": fields]
+    if let days = filter.historyDays, days > 0 {
+      args["fromUs"] = UInt64(
+        max(0, Date().timeIntervalSince1970 - Double(days) * 86_400) * 1_000_000)
+    }
+    return args
+  }
+  func flows(_ filter: FlowFilter) throws -> FlowPage {
+    var args = selection(filter)
+    args.merge([
+      "sort": ["key": filter.order, "desc": filter.descending],
       "offset": filter.offset, "limit": FlowFilter.pageSize,
-    ]
-    return try query("flows.list", args, as: FlowPage.self)
+    ]) { _, new in new }
+    return try query(
+      filter.historyDays == nil ? "flows.list" : "history.flows", args, as: FlowPage.self)
   }
 
   func alerts() throws -> [AlertRow] {
     try query("alerts.list", ["limit": 200], as: AlertPage.self).rows
+  }
+  func trustRules() throws -> [TrustEntry] { try query("trust.list", [:], as: [TrustEntry].self) }
+  func trackerLists() throws -> [TrackerListRow] {
+    try query("trackers.lists", [:], as: [TrackerListRow].self)
+  }
+  func inspect(_ choice: Selection) throws -> InspectorInfo? {
+    switch choice {
+    case .place(let id): try query("nodes.get", ["nodeId": id], as: InspectorInfo.self)
+    case .route(let id): try query("arcs.get", ["arcId": id], as: InspectorInfo.self)
+    case .star(let id): try query("star.get", ["entityId": id], as: InspectorInfo.self)
+    default: nil
+    }
   }
 
   func countries() throws -> [CountryRow] {
@@ -222,19 +245,20 @@ actor EngineClient {
     let expired: Bool
   }
   private struct GeoStatus: Decodable { let slots: [String: GeoSlot] }
-  func geoSlots() throws -> [String: GeoSlot] { try query("geo.status", [:], as: GeoStatus.self).slots }
-  func diagnostics() throws -> DiagnosticStats { try query("diag.stats", [:], as: DiagnosticStats.self) }
+  func geoSlots() throws -> [String: GeoSlot] {
+    try query("geo.status", [:], as: GeoStatus.self).slots
+  }
+  func diagnostics() throws -> DiagnosticStats {
+    try query("diag.stats", [:], as: DiagnosticStats.self)
+  }
 
   private struct ExportResult: Decodable { let rows: Int }
   func export(to path: String, format: String, filter: FlowFilter) throws -> Int {
-    var fields: [String: Any] = ["text": filter.text, "state": "all"]
-    if let app = filter.appId { fields["appId"] = app }
-    if let country = filter.country { fields["country"] = country }
-    if let proto = filter.proto { fields["proto"] = proto }
-    return try query(
-      "export.flows", ["path": path, "format": format, "scope": "live", "filter": fields],
-      as: ExportResult.self
-    ).rows
+    var args = selection(filter)
+    args["scope"] = filter.historyDays == nil ? "live" : "history"
+    args["path"] = path
+    args["format"] = format
+    return try query("export.flows", args, as: ExportResult.self).rows
   }
 
   enum Interfaces: Codable, Sendable, Hashable {
@@ -242,10 +266,13 @@ actor EngineClient {
     case only([String])
     init(from decoder: Decoder) throws {
       let field = try decoder.singleValueContainer()
-      if let list = try? field.decode([String].self) { self = .only(list) }
-      else {
+      if let list = try? field.decode([String].self) {
+        self = .only(list)
+      } else {
         let value = try field.decode(String.self)
-        guard value == "all" else { throw EngineFailure(message: String(localized: "Invalid engine response.")) }
+        guard value == "all" else {
+          throw EngineFailure(message: String(localized: "Invalid engine response."))
+        }
         self = .all
       }
     }

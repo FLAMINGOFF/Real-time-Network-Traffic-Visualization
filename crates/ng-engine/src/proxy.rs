@@ -18,17 +18,13 @@ impl Engine {
                 }
                 let pid = *self.proxy_listeners.get(&key.remote.port())?;
                 let name = ng_identity::resolve(pid, &self.procs, "");
-                let existing = self
-                    .flows
-                    .values()
-                    .find(|f| f.row.pid == pid)
-                    .map(|f| (f.row.app_id, f.row.app.clone()));
-                Some((*key, name, existing))
+                self.procs.contains_key(&pid).then_some((*key, name))
             })
             .take(128)
             .collect();
-        for (key, name, existing) in known {
-            let (id, label) = existing.unwrap_or_else(|| (self.app_id(&name.key), name.name));
+        for (key, name) in known {
+            let id = self.app_id(&name.key);
+            let label = name.name;
             if let Some(f) = self.flows.get_mut(&key) {
                 f.row.proxy_app_id = Some(id);
                 f.row.proxy_app = Some(label);

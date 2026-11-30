@@ -26,6 +26,8 @@ PY
   mv -f "$dest/dbip-country-lite.mmdb.new" "$dest/dbip-country-lite.mmdb"
   digest=$(shasum -a 256 "$stage/db.gz" | cut -d' ' -f1)
   printf '%s  %s\n' "$digest" "$name" > build/dbip.sha256
+  bundled_digest=$(shasum -a 256 "$dest/dbip-country-lite.mmdb" | cut -d' ' -f1)
+  printf '%s  %s\n' "$bundled_digest" "dbip-country-lite.mmdb" >> build/dbip.sha256
   exit 0
 done
 echo "DB-IP did not publish either candidate month" >&2

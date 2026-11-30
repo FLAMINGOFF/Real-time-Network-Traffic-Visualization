@@ -19,7 +19,9 @@ enum DiagnosticArchive {
       sensitivity = settings.sensitivity
     }
   }
-  static func write(to destination: URL, stats: DiagnosticStats, settings: EngineClient.Settings) throws {
+  static func write(to destination: URL, stats: DiagnosticStats, settings: EngineClient.Settings)
+    throws
+  {
     let fm = FileManager.default
     let work = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let source = work.appendingPathComponent("diagnostics")
@@ -29,21 +31,28 @@ enum DiagnosticArchive {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try encoder.encode(stats).write(to: source.appendingPathComponent("stats.json"))
-    try encoder.encode(Configuration(settings)).write(to: source.appendingPathComponent("settings.json"))
-    let versions = ["app": String(cString: ng_build_version()), "abi": String(ng_abi_version()),
-                    "os": ProcessInfo.processInfo.operatingSystemVersionString]
+    try encoder.encode(Configuration(settings)).write(
+      to: source.appendingPathComponent("settings.json"))
+    let versions = [
+      "app": String(cString: ng_build_version()), "abi": String(ng_abi_version()),
+      "os": ProcessInfo.processInfo.operatingSystemVersionString,
+    ]
     try encoder.encode(versions).write(to: source.appendingPathComponent("versions.json"))
     let store = try OSLogStore(scope: .currentProcessIdentifier)
     let start = Date().addingTimeInterval(-3600)
-    let entries = try store.getEntries(at: store.position(date: start),
-      matching: NSPredicate(format: "subsystem == %@ AND category == %@", "io.github.flamingoff.netglobe", "engine"))
+    let entries = try store.getEntries(
+      at: store.position(date: start),
+      matching: NSPredicate(
+        format: "subsystem == %@ AND category == %@", "io.github.flamingoff.netglobe", "engine"))
     let allowed: Set<String> = ["engine.open", "engine.ready", "engine.failed", "engine.stop"]
     let iso = ISO8601DateFormatter()
     var events: [String] = []
-    for case let line as OSLogEntryLog in entries where line.date >= start && allowed.contains(line.composedMessage) {
+    for case let line as OSLogEntryLog in entries
+    where line.date >= start && allowed.contains(line.composedMessage) {
       events.append(iso.string(from: line.date) + " " + line.composedMessage)
     }
-    try events.joined(separator: "\n").write(to: source.appendingPathComponent("engine.log"), atomically: true, encoding: .utf8)
+    try events.joined(separator: "\n").write(
+      to: source.appendingPathComponent("engine.log"), atomically: true, encoding: .utf8)
     let task = Process()
     task.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
     task.arguments = ["-c", "-k", "--norsrc", source.path, archive.path]
@@ -85,7 +94,9 @@ struct DiagnosticsView: View {
             ForEach(helper.keys.sorted(), id: \.self) { key in
               LabeledContent {
                 Text(verbatim: (helper[key] ?? 0).formatted())
-              } label: { Text(verbatim: key) }
+              } label: {
+                Text(verbatim: key)
+              }
             }
           }
         }
@@ -101,14 +112,18 @@ struct DiagnosticsView: View {
             let current = try await model.client.diagnostics()
             guard !Task.isCancelled else { return }
             stats = current
-          } catch { if !model.connecting && !Task.isCancelled { self.error = error.localizedDescription } }
+          } catch {
+            if !model.connecting && !Task.isCancelled { self.error = error.localizedDescription }
+          }
           do { try await Task.sleep(for: .seconds(1)) } catch { return }
         }
       }
       .confirmationDialog("Export diagnostics?", isPresented: $confirm) {
         Button("Choose destination…") { export() }
       } message: {
-        Text("Includes counters, versions, recording preferences and engine start/stop events from the past hour.")
+        Text(
+          "Includes counters, versions, recording preferences and engine start/stop events from the past hour."
+        )
       }
   }
   private func export() {

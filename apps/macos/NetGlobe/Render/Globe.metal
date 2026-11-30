@@ -103,8 +103,9 @@ fragment float4 routeFragment(LineVertex in [[stage_in]]) {
     float t = in.t, time = in.effects.z;
     float up = pow(max(0.0, cos(2*M_PI_F*(3*t-time*.65))),18.0) * step(.001,in.effects.x);
     float down = pow(max(0.0, cos(2*M_PI_F*(4*t+time*.52+.43))),22.0) * step(.001,in.effects.y);
-    float3 c = mix(in.color.rgb, float3(.91,.97,1), max(up,down)*.86);
-    return float4(c, in.color.a*(.66+.34*max(up,down)));
+    float3 c = mix(in.color.rgb, float3(1.55,1.82,2.0), max(up,down)*.86);
+    float alpha = in.color.a*(.66+.34*max(up,down));
+    return float4(c*alpha,alpha);
 }
 vertex PointVertex nodeVertex(uint id [[vertex_id]], constant Uniforms &u [[buffer(0)]],
                               const device NodeGPU *nodes [[buffer(1)]]) {
@@ -121,5 +122,29 @@ fragment float4 nodeFragment(PointVertex in [[stage_in]], float2 coord [[point_c
     if (dist > 1.0 || in.color.a < .005) discard_fragment();
     float fill = (in.kind == 1 || in.kind == 5) ? smoothstep(.40,.65,dist) : 1.0;
     float alpha = (1.0 - smoothstep(.8,1.0,dist)) * fill * in.color.a;
-    return float4(mix(in.color.rgb,float3(1),.25*(1.0-dist)),alpha);
+    return float4(mix(in.color.rgb,float3(1.8),.38*(1.0-dist))*alpha,alpha);
+}
+
+kernel void extractHighlights(texture2d<float,access::sample> scene [[texture(0)]],
+                              texture2d<float,access::write> dst [[texture(1)]],
+                              uint2 pixel [[thread_position_in_grid]]) {
+    if (pixel.x >= dst.get_width() || pixel.y >= dst.get_height()) return;
+    constexpr sampler linearFilter(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 uv = (float2(pixel)+.5)/float2(dst.get_width(),dst.get_height());
+    float3 c = scene.sample(linearFilter,uv,level(0)).rgb;
+    float l = max(c.r,max(c.g,c.b));
+    float knee = clamp(l-.5,0.0,1.0);
+    float weight = max(l-1.0,.5*knee*knee)/max(l,.0001);
+    dst.write(float4(c*weight,1),pixel);
+}
+fragment float4 compositeGlobe(SkyVertex in [[stage_in]], texture2d<float> scene [[texture(0)]],
+                               texture2d<float> narrow [[texture(1)]],texture2d<float> wide [[texture(2)]],
+                               constant uint &count [[buffer(0)]]) {
+    constexpr sampler linearFilter(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 uv = in.position.xy/float2(scene.get_width(),scene.get_height());
+    float3 c = scene.sample(linearFilter,uv).rgb;
+    if (count > 0) c += (count == 1 ? .6 : .36)*narrow.sample(linearFilter,uv).rgb;
+    if (count > 1) c += .24*wide.sample(linearFilter,uv).rgb;
+    float3 mapped = clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.0,1.0);
+    return float4(mapped,1);
 }

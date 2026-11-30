@@ -24,13 +24,11 @@ fn measure(c: &mut Criterion) {
     };
     c.bench_function("frame_build_caps", |b| {
         b.iter(|| {
-            let frame = builder.build_for_engine(&engine,header);
+            let frame = builder.build_for_engine(&engine, header);
             black_box(frame.view());
         })
     });
-    let mut apps = builder
-        .build_for_engine(&engine,header)
-        .apps;
+    let mut apps = builder.build_for_engine(&engine, header).apps;
     let hashes: Vec<_> = apps
         .iter()
         .map(|a| xxhash_rust::xxh64::xxh64(&a.app_id.to_le_bytes(), 0))

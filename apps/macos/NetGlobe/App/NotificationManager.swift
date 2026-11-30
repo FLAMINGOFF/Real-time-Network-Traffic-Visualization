@@ -17,13 +17,14 @@ struct NotificationBudget: Codable {
   var issue: String?
   var openMain: (() -> Void)?
   var onOpen: ((UInt64?, Bool) -> Void)?
-  private let center = UNUserNotificationCenter.current()
+  private let center: UNUserNotificationCenter
   private var initialized = false
   private var seen: Set<UInt64> = []
   private var epoch = 0
   private var budget: NotificationBudget
 
-  override init() {
+  init(center: UNUserNotificationCenter = .current()) {
+    self.center = center
     let data = UserDefaults.standard.data(forKey: "notifications.budget") ?? Data()
     budget =
       (try? JSONDecoder().decode(NotificationBudget.self, from: data)) ?? NotificationBudget()

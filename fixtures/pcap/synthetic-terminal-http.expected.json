@@ -1,0 +1,28 @@
+[
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "path:/usr/bin/curl",
+        "Unknown",
+        63.90142822265625,
+        31.752262115478516
+      ]
+    ],
+    "downBps": 31.752262115478516,
+    "flows": [
+      [
+        "path:/usr/bin/curl",
+        "203.0.113.9",
+        161,
+        80
+      ]
+    ],
+    "frameXxh64": "e865fcc7ffdb2465",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 100,
+    "upBps": 63.90142822265625
+  }
+]

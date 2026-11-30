@@ -6,7 +6,7 @@ XCODE = xcodebuild -project apps/macos/NetGlobe.xcodeproj -scheme NetGlobe \
 	-configuration "$(CONFIGURATION)" -derivedDataPath build/DerivedData \
 	-destination "platform=macOS,arch=$$(uname -m)"
 
-.PHONY: rust bootstrap bootstrap-bindings xcframework project helper app test rust-test swift-test \
+.PHONY: rust bootstrap bootstrap-bindings bootstrap-metal xcframework project helper app test rust-test swift-test \
 	lint check-header fuzz-smoke e2e-capture bench dev-helper assets dbip release
 
 rust:
@@ -17,7 +17,10 @@ bootstrap-bindings:
 		cargo install cbindgen --locked --version $(CBINDGEN_VERSION); \
 	fi
 
-bootstrap: bootstrap-bindings
+bootstrap-metal:
+	@xcrun --sdk macosx metal -v >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
+bootstrap: bootstrap-bindings bootstrap-metal
 	rustup target add aarch64-apple-darwin x86_64-apple-darwin
 	@set -e; for tool in xcodegen cargo-deny cargo-fuzz cargo-about cargo-llvm-cov; do \
 		command -v "$$tool" >/dev/null || brew install "$$tool"; \
@@ -26,7 +29,7 @@ bootstrap: bootstrap-bindings
 xcframework:
 	CONFIGURATION="$(CONFIGURATION)" bash scripts/build-xcframework.sh
 
-project: xcframework
+project: bootstrap-metal xcframework
 	xcodegen generate --spec apps/macos/project.yml
 
 app: project

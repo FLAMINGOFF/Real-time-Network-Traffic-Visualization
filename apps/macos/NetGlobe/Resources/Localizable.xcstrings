@@ -52,6 +52,23 @@
         }
       }
     },
+    "%lld entries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld entries"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条规则"
+          }
+        }
+      }
+    },
     "1 hour": {
       "extractionState": "manual",
       "localizations": {
@@ -82,6 +99,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 分钟"
+          }
+        }
+      }
+    },
+    "ASN": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASN"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自治系统号"
           }
         }
       }
@@ -137,6 +171,23 @@
         }
       }
     },
+    "Accuracy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accuracy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精度"
+          }
+        }
+      }
+    },
     "Acknowledge": {
       "extractionState": "manual",
       "localizations": {
@@ -167,6 +218,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已确认"
+          }
+        }
+      }
+    },
+    "Active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活动"
           }
         }
       }
@@ -222,6 +290,74 @@
         }
       }
     },
+    "All categories": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All categories"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有类别"
+          }
+        }
+      }
+    },
+    "All history": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部历史"
+          }
+        }
+      }
+    },
+    "All interfaces": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All interfaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有接口"
+          }
+        }
+      }
+    },
+    "All levels": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All levels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有级别"
+          }
+        }
+      }
+    },
     "All protocols": {
       "extractionState": "manual",
       "localizations": {
@@ -235,6 +371,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有协议"
+          }
+        }
+      }
+    },
+    "All states": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All states"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有状态"
           }
         }
       }
@@ -269,6 +422,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在系统设置中允许 NetGlobe 发送通知。"
+          }
+        }
+      }
+    },
+    "Allow this tracker domain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow this tracker domain"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许此跟踪器域名"
           }
         }
       }
@@ -409,6 +579,40 @@
         }
       }
     },
+    "Approximate location": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approximate location"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "估计位置"
+          }
+        }
+      }
+    },
+    "Attribution confidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attribution confidence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归属置信度"
+          }
+        }
+      }
+    },
     "Automatic": {
       "extractionState": "manual",
       "localizations": {
@@ -545,6 +749,23 @@
         }
       }
     },
+    "Capture mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抓包模式"
+          }
+        }
+      }
+    },
     "Capture settings": {
       "extractionState": "manual",
       "localizations": {
@@ -558,6 +779,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "抓包设置"
+          }
+        }
+      }
+    },
+    "Category": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Category"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "类别"
           }
         }
       }
@@ -609,6 +847,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择流量来源"
+          }
+        }
+      }
+    },
+    "Choose destination…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose destination…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择位置…"
           }
         }
       }
@@ -698,6 +953,23 @@
         }
       }
     },
+    "Code signature": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code signature"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代码签名"
+          }
+        }
+      }
+    },
     "Color-blind palette": {
       "extractionState": "manual",
       "localizations": {
@@ -745,6 +1017,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在连接"
+          }
+        }
+      }
+    },
+    "Connection state": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection state"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接状态"
           }
         }
       }
@@ -885,6 +1174,23 @@
         }
       }
     },
+    "Data link type": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data link type"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据链路类型"
+          }
+        }
+      }
+    },
     "Database": {
       "extractionState": "manual",
       "localizations": {
@@ -1021,6 +1327,23 @@
         }
       }
     },
+    "Diagnostics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断"
+          }
+        }
+      }
+    },
     "Disconnected": {
       "extractionState": "manual",
       "localizations": {
@@ -1140,6 +1463,40 @@
         }
       }
     },
+    "Ended": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ended"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已结束"
+          }
+        }
+      }
+    },
+    "Engine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎"
+          }
+        }
+      }
+    },
     "Engine unavailable.": {
       "extractionState": "manual",
       "localizations": {
@@ -1187,6 +1544,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入 MaxMind 账户 ID 和许可密钥。"
+          }
+        }
+      }
+    },
+    "Evicted connections": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evicted connections"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已逐出连接"
           }
         }
       }
@@ -1293,6 +1667,40 @@
         }
       }
     },
+    "Export diagnostics?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export diagnostics?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出诊断？"
+          }
+        }
+      }
+    },
+    "Export diagnostics…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export diagnostics…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出诊断…"
+          }
+        }
+      }
+    },
     "Filter traffic": {
       "extractionState": "manual",
       "localizations": {
@@ -1323,6 +1731,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已筛选"
+          }
+        }
+      }
+    },
+    "Filters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选"
           }
         }
       }
@@ -1425,6 +1850,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "地球视图不可用"
+          }
+        }
+      }
+    },
+    "Glow around bright traffic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glow around bright traffic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示流量光晕"
           }
         }
       }
@@ -1565,6 +2007,23 @@
         }
       }
     },
+    "Hostnames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hostnames"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机名"
+          }
+        }
+      }
+    },
     "IP to Country Lite data by DB-IP, licensed under CC BY 4.0.": {
       "extractionState": "manual",
       "localizations": {
@@ -1650,6 +2109,40 @@
         }
       }
     },
+    "Include loopback control traffic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include loopback control traffic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含回环控制流量"
+          }
+        }
+      }
+    },
+    "Includes counters, versions, recording preferences and engine start/stop events from the past hour.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes counters, versions, recording preferences and engine start/stop events from the past hour."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含计数器、版本、记录偏好，以及最近一小时内引擎的启动和停止事件。"
+          }
+        }
+      }
+    },
     "Inspector": {
       "extractionState": "manual",
       "localizations": {
@@ -1697,6 +2190,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "可用内存不足。"
+          }
+        }
+      }
+    },
+    "Interfaces": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interfaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络接口"
           }
         }
       }
@@ -1752,6 +2262,23 @@
         }
       }
     },
+    "Last 24 hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 24 hours"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 24 小时"
+          }
+        }
+      }
+    },
     "Last 5 minutes": {
       "extractionState": "manual",
       "localizations": {
@@ -1765,6 +2292,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近 5 分钟"
+          }
+        }
+      }
+    },
+    "Last 7 days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 7 days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 7 天"
           }
         }
       }
@@ -1786,6 +2330,57 @@
         }
       }
     },
+    "Launched by": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launched by"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动方"
+          }
+        }
+      }
+    },
+    "Learning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learning"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学习"
+          }
+        }
+      }
+    },
+    "Learning for %lld more days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learning for %lld more days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学习期还剩 %lld 天"
+          }
+        }
+      }
+    },
     "License key": {
       "extractionState": "manual",
       "localizations": {
@@ -1799,6 +2394,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "许可密钥"
+          }
+        }
+      }
+    },
+    "Live connections": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live connections"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前连接"
           }
         }
       }
@@ -1939,6 +2551,23 @@
         }
       }
     },
+    "Median round-trip time": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Median round-trip time"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往返时间中位数"
+          }
+        }
+      }
+    },
     "Medium": {
       "extractionState": "manual",
       "localizations": {
@@ -1956,6 +2585,23 @@
         }
       }
     },
+    "Merge correlated proxy traffic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge correlated proxy traffic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合并已关联的代理流量"
+          }
+        }
+      }
+    },
     "Metal or map resources are unavailable.": {
       "extractionState": "manual",
       "localizations": {
@@ -1969,6 +2615,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Metal 或地图资源不可用。"
+          }
+        }
+      }
+    },
+    "Minimum risk": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum risk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低风险"
           }
         }
       }
@@ -2041,6 +2704,23 @@
         }
       }
     },
+    "Network": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络"
+          }
+        }
+      }
+    },
     "Network globe": {
       "extractionState": "manual",
       "localizations": {
@@ -2054,6 +2734,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "网络地球"
+          }
+        }
+      }
+    },
+    "Networks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Networks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络"
           }
         }
       }
@@ -2177,6 +2874,23 @@
         }
       }
     },
+    "No trust rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trust rules"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有信任规则"
+          }
+        }
+      }
+    },
     "None": {
       "extractionState": "manual",
       "localizations": {
@@ -2241,6 +2955,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "实时"
+          }
+        }
+      }
+    },
+    "Occurrences": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Occurrences"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发生次数"
           }
         }
       }
@@ -2347,6 +3078,40 @@
         }
       }
     },
+    "PID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PID"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程 ID"
+          }
+        }
+      }
+    },
+    "Packets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Packets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据包"
+          }
+        }
+      }
+    },
     "Path": {
       "extractionState": "manual",
       "localizations": {
@@ -2415,6 +3180,23 @@
         }
       }
     },
+    "Privacy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐私"
+          }
+        }
+      }
+    },
     "Protocol": {
       "extractionState": "manual",
       "localizations": {
@@ -2428,6 +3210,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "协议"
+          }
+        }
+      }
+    },
+    "Proxy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proxy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理"
           }
         }
       }
@@ -2602,6 +3401,57 @@
         }
       }
     },
+    "Restart learning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart learning"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新学习"
+          }
+        }
+      }
+    },
+    "Restart learning…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart learning…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新学习…"
+          }
+        }
+      }
+    },
+    "Restart the learning period?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart the learning period?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新开始学习期？"
+          }
+        }
+      }
+    },
     "Retry local capture": {
       "extractionState": "manual",
       "localizations": {
@@ -2670,6 +3520,23 @@
         }
       }
     },
+    "Round-trip time": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Round-trip time"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "往返时间"
+          }
+        }
+      }
+    },
     "Running": {
       "extractionState": "manual",
       "localizations": {
@@ -2687,6 +3554,40 @@
         }
       }
     },
+    "Save trust rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save trust rule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存信任规则"
+          }
+        }
+      }
+    },
+    "Scope": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scope"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适用范围"
+          }
+        }
+      }
+    },
     "Search": {
       "extractionState": "manual",
       "localizations": {
@@ -2700,6 +3601,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索"
+          }
+        }
+      }
+    },
+    "Security": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Security"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全"
           }
         }
       }
@@ -2891,6 +3809,23 @@
         }
       }
     },
+    "Source": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源"
+          }
+        }
+      }
+    },
     "Stalled": {
       "extractionState": "manual",
       "localizations": {
@@ -3027,6 +3962,40 @@
         }
       }
     },
+    "TCP state": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TCP state"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TCP 状态"
+          }
+        }
+      }
+    },
+    "Team ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team ID"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "团队标识"
+          }
+        }
+      }
+    },
     "The database checksum did not match.": {
       "extractionState": "manual",
       "localizations": {
@@ -3074,6 +4043,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "合成流量演示无需管理员批准。"
+          }
+        }
+      }
+    },
+    "This alert has no registrable domain to allow.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This alert has no registrable domain to allow."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此告警没有可允许的可注册域名。"
           }
         }
       }
@@ -3180,6 +4166,23 @@
         }
       }
     },
+    "Tracker lists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracker lists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟踪器列表"
+          }
+        }
+      }
+    },
     "Traffic history": {
       "extractionState": "manual",
       "localizations": {
@@ -3214,6 +4217,40 @@
         }
       }
     },
+    "Trust rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust rule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信任规则"
+          }
+        }
+      }
+    },
+    "Trust rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust rules"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信任规则"
+          }
+        }
+      }
+    },
     "Trust this app": {
       "extractionState": "manual",
       "localizations": {
@@ -3227,6 +4264,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "信任此应用"
+          }
+        }
+      }
+    },
+    "Trust this app and domain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust this app and domain"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信任此应用连接此域名"
           }
         }
       }
@@ -3265,6 +4319,23 @@
         }
       }
     },
+    "Trust this country for this app": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust this country for this app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信任此应用连接此国家或地区"
+          }
+        }
+      }
+    },
     "Trust this domain": {
       "extractionState": "manual",
       "localizations": {
@@ -3278,6 +4349,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "信任此域名"
+          }
+        }
+      }
+    },
+    "Trust this network": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust this network"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信任此网络"
+          }
+        }
+      }
+    },
+    "Trust this signal for this app": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust this signal for this app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对该应用信任此信号"
           }
         }
       }
@@ -3312,6 +4417,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "信任…"
+          }
+        }
+      }
+    },
+    "Unable to create the diagnostics archive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to create the diagnostics archive."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建诊断归档。"
           }
         }
       }

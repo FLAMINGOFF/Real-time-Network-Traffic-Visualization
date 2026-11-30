@@ -12,6 +12,7 @@ name = "netglobe_core"
 crate-type = ["staticlib"]
 
 [dependencies]
+foldhash.workspace = true
 ng-engine.workspace = true
 ng-proto.workspace = true
 serde_json.workspace = true

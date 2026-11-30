@@ -13,8 +13,20 @@ pub(crate) struct Seen {
 pub(crate) struct Baseline {
     apps: BTreeMap<u32, BTreeMap<String, Seen>>,
     pub until: u64,
+    #[serde(default)]
+    daily: BTreeMap<u64, Daily>,
     #[serde(skip)]
     pub dirty: bool,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Daily {
+    bytes: u64,
+    countries: BTreeMap<String, DailyCountry>,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct DailyCountry {
+    bytes: u64,
+    apps: Vec<u32>,
 }
 impl Baseline {
     pub fn ensure_started(&mut self, now: u64) {
@@ -40,28 +52,60 @@ impl Baseline {
                 }
             })
     }
-    pub fn rare_countries(&self, now: u64) -> std::collections::BTreeSet<String> {
-        let mut countries: BTreeMap<&str, (u64, usize)> = BTreeMap::new();
-        for app in self.apps.values() {
-            for (key, s) in app
-                .range("country:".to_string()..)
-                .take_while(|(k, _)| k.starts_with("country:"))
-            {
-                if now.saturating_sub(s.last) > 7 * crate::DAY {
-                    continue;
-                }
-                let x = countries.entry(&key[8..]).or_default();
-                x.0 = x.0.saturating_add(s.bytes);
-                x.1 += 1;
+    /// Aggregate packet bytes and up to four distinct app IDs per country per UTC day.
+    /// Four proves the country has exceeded the three-app rarity threshold.
+    pub fn record_traffic(&mut self, ts: u64, app: u32, country: Option<&str>, bytes: u32) {
+        let day = ts / crate::DAY;
+        let newest = self
+            .daily
+            .last_key_value()
+            .map(|(d, _)| *d)
+            .unwrap_or(day)
+            .max(day);
+        if day.saturating_add(7) < newest {
+            return;
+        }
+        self.daily.retain(|d, _| d.saturating_add(7) >= newest);
+        let bucket = self.daily.entry(day).or_default();
+        bucket.bytes = bucket.bytes.saturating_add(u64::from(bytes));
+        if let Some(iso) = country
+            && iso.len() == 2
+            && iso.bytes().all(|b| b.is_ascii_uppercase())
+        {
+            let c = bucket.countries.entry(iso.to_owned()).or_default();
+            c.bytes = c.bytes.saturating_add(u64::from(bytes));
+            if c.apps.len() < 4 && !c.apps.contains(&app) {
+                c.apps.push(app);
             }
         }
-        let total = countries
-            .values()
-            .fold(0_u64, |a, (b, _)| a.saturating_add(*b));
-        countries
-            .into_iter()
-            .filter(|(_, (bytes, apps))| *apps <= 3 && bytes.saturating_mul(100) < total)
-            .map(|(s, _)| s.to_owned())
+        self.dirty = true;
+    }
+    pub fn rare_countries(&self, now: u64) -> std::collections::BTreeSet<String> {
+        let today = now / crate::DAY;
+        let mut total: u128 = 0;
+        let mut combined: BTreeMap<&str, DailyCountry> = BTreeMap::new();
+        for (_, day) in self.daily.range(today.saturating_sub(7)..today) {
+            total += u128::from(day.bytes);
+            for (iso, stats) in &day.countries {
+                let c = combined.entry(iso).or_default();
+                c.bytes = c.bytes.saturating_add(stats.bytes);
+                for &app in &stats.apps {
+                    if c.apps.len() < 4 && !c.apps.contains(&app) {
+                        c.apps.push(app);
+                    }
+                }
+            }
+        }
+        if total == 0 {
+            return Default::default();
+        }
+        ng_geo::country_codes()
+            .filter(|iso| {
+                combined
+                    .get(*iso)
+                    .is_none_or(|v| v.apps.len() <= 3 && u128::from(v.bytes) * 100 < total)
+            })
+            .map(str::to_owned)
             .collect()
     }
     pub fn observe(&mut self, f: &mut Flow, now: u64) {

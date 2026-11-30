@@ -66,6 +66,15 @@ struct ConnectionsView: View {
       HStack {
         Text("Connections").font(.title2.weight(.semibold))
         Spacer()
+        Picker("Source", selection: $model.filter.historyDays) {
+          Text("Live connections").tag(nil as Int?)
+          Text("Last 24 hours").tag(Optional(1))
+          Text("Last 7 days").tag(Optional(7))
+          Text("All history").tag(Optional(0))
+        }.labelsHidden().fixedSize().onChange(of: model.filter.historyDays) { _, _ in
+          model.filter.offset = 0
+          model.filter.state = "all"
+        }
         Picker("Protocol", selection: $model.filter.proto) {
           Text("All protocols").tag(nil as String?)
           ForEach(["TCP", "UDP", "ICMP", "OTHER"], id: \.self) {
@@ -80,12 +89,25 @@ struct ConnectionsView: View {
           Text("Host").tag("host")
           Text("Country").tag("country")
           Text("Risk").tag("risk")
-        }.fixedSize()
+        }.fixedSize().disabled(model.filter.historyDays != nil)
         Button {
           model.filter.descending.toggle()
         } label: {
           Image(systemName: model.filter.descending ? "arrow.down" : "arrow.up")
-        }.help("Reverse sort")
+        }.help("Reverse sort").disabled(model.filter.historyDays != nil)
+        Menu("Filters") {
+          Picker("Connection state", selection: $model.filter.state) {
+            Text("All states").tag("all")
+            Text("Active").tag("active")
+            Text("Ended").tag("ended")
+          }.disabled(model.filter.historyDays != nil)
+          Picker("Minimum risk", selection: $model.filter.minRisk) {
+            Text("All levels").tag(nil as String?)
+            Text("Low").tag(Optional("low"))
+            Text("Medium").tag(Optional("medium"))
+            Text("High").tag(Optional("high"))
+          }
+        }
         Menu {
           Button("Export CSV…") { model.export(format: "csv") }
           Button("Export JSON…") { model.export(format: "json") }
@@ -161,17 +183,38 @@ func riskText(_ risk: String) -> String {
 
 struct AlertsView: View {
   @Bindable var model: Workspace
+  @State private var category = "all"
+  @State private var state = "all"
+  private var rows: [AlertRow] {
+    model.alerts.filter {
+      (category == "all" || $0.category == category) && (state == "all" || $0.status == state)
+    }
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("Alerts").font(.title2.weight(.semibold)).padding(14)
-      if model.alerts.isEmpty {
+      HStack {
+        Text("Alerts").font(.title2.weight(.semibold))
+        Spacer()
+        Picker("Category", selection: $category) {
+          Text("All categories").tag("all")
+          Text("Security").tag("security")
+          Text("Privacy").tag("privacy")
+        }.fixedSize()
+        Picker("Status", selection: $state) {
+          Text("All states").tag("all")
+          ForEach(["new", "acknowledged", "muted", "trusted"], id: \.self) {
+            Text(verbatim: alertStatus($0)).tag($0)
+          }
+        }.fixedSize()
+      }.padding(14)
+      if rows.isEmpty {
         ContentUnavailableView(
           "No alerts", systemImage: "bell",
           description: Text("Alerts appear here when a connection matches a detection rule.")
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        List(model.alerts) { alert in
+        List(rows) { alert in
           Button {
             model.select(.alert(alert.id))
           } label: {
@@ -227,6 +270,7 @@ func alertStatus(_ raw: String) -> String {
 
 struct Inspector: View {
   @Bindable var model: Workspace
+  @State private var extra: InspectorInfo?
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 13) {
@@ -285,6 +329,22 @@ struct Inspector: View {
             field("Local endpoint", "\(f.localIp) · \(f.localPort)")
             field("Remote endpoint", "\(f.remoteIp) · \(f.remotePort)")
             if let c = f.city ?? f.country { field("Location", c) }
+            if let org = f.organization { field("Network", org) }
+            if let asn = f.asn { field("ASN", "AS" + String(asn)) }
+            if let accuracy = f.locationAccuracyKm {
+              field("Accuracy", String(format: "%.0f km", accuracy))
+            }
+            if f.locationUncertain == true { Text("Approximate location").foregroundStyle(.orange) }
+            if let tcp = f.tcpState, f.proto == "TCP" { field("TCP state", tcp) }
+            if let rtt = f.rttUs {
+              field("Round-trip time", String(format: "%.1f ms", Double(rtt) / 1000))
+            }
+            if let proxy = f.proxyApp { field("Proxy", proxy) }
+            if let signed = f.signing { field("Code signature", signed) }
+            if let team = f.teamId { field("Team ID", team) }
+            if let attribution = f.confidence { field("Attribution confidence", "\(attribution)%") }
+            if let process = f.pid, process > 0 { field("PID", String(process)) }
+            if let app = f.launchedBy { field("Launched by", app) }
             field("Upload", Rate.string(Double(f.bytesUp), perSecond: false))
             field("Download", Rate.string(Double(f.bytesDown), perSecond: false))
             field("Risk", riskText(f.risk))
@@ -296,25 +356,57 @@ struct Inspector: View {
             field("Destination", a.host ?? a.remoteIp ?? "—")
             field("Risk", "\(riskText(a.risk)) · \(a.score)")
             field("Status", alertStatus(a.status))
+            if let hits = a.hitCount { field("Occurrences", String(hits)) }
             ForEach(a.reasons, id: \.self) { Text(verbatim: signalText($0)).font(.callout) }
             Divider()
             Button("Acknowledge") { model.send("alerts.ack", ["ids": [id]]) }
             Button("Mute for 24 hours") { model.send("alerts.mute", ["ids": [id], "hours": 24]) }
-            Menu("Trust…") {
-              Button("Trust this app") {
-                model.send("trust.add", ["scope": "app", "appId": a.appId, "alertId": id])
-              }
-              if let domain = a.host, !domain.isEmpty {
-                Button("Trust this domain") {
-                  model.send(
-                    "trust.add", ["scope": "domain", "registrable": domain, "alertId": id])
-                }
-              }
-            }
+            Button("Trust…") { model.confirmNotificationTrust = a }
           }
         case nil: EmptyView()
         }
+        if let extra {
+          if let names = extra.hosts, !names.isEmpty {
+            field("Hostnames", names.joined(separator: "\n"))
+          }
+          if let values = extra.asns, !values.isEmpty {
+            field("Networks", values.map { "AS\($0)" }.joined(separator: ", "))
+          }
+          if let median = extra.medianRttUs {
+            field("Median round-trip time", String(format: "%.1f ms", Double(median) / 1000))
+          }
+          if extra.locationUncertain == true {
+            Text("Approximate location").foregroundStyle(.orange)
+          }
+          if let apps = extra.apps, !apps.isEmpty {
+            Text("Applications").font(.headline)
+            ForEach(apps) { app in Button(app.name) { model.select(.app(app.id)) } }
+          }
+          if let flows = extra.flows, !flows.isEmpty {
+            Text("Connections").font(.headline)
+            ForEach(flows) { flow in
+              Button(flow.endpoint) {
+                model.pinnedFlow = flow
+                model.select(.flow(flow.id))
+              }
+              .lineLimit(1)
+            }
+          }
+        }
       }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+    }.task(id: model.selection) {
+      extra = nil
+      guard let selected = model.selection else { return }
+      switch selected {
+      case .place, .route, .star: break
+      default: return
+      }
+      while !Task.isCancelled {
+        let result = try? await model.client.inspect(selected)
+        guard !Task.isCancelled && model.selection == selected else { return }
+        extra = result
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+      }
     }
   }
   @ViewBuilder private func counters(_ up: Float, _ down: Float, _ count: Int) -> some View {

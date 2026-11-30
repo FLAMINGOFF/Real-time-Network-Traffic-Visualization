@@ -8,3 +8,5 @@
 Run `python3 fixtures/pcap/generate-synthetic-http.py` to reproduce the bytes. This fixture has no recording OS or observed process-attribution ground truth. The expected handshake RTT is 20 ms. The fixture uses 120 bytes of outgoing TCP/IP headers plus the request, and 80 bytes of incoming TCP/IP headers.
 
 Real-host recordings require anonymization and separate, independently checked attribution metadata.
+
+The synthetic capture has a checked-in per-second frame summary, an ABI byte hash with zeroed padding, and independently specified TCP attribution. Run `cargo test -p ng-ffi --lib replay_matches_golden` to compare them. To refresh the frame summary after a reviewed change, set `UPDATE_GOLDEN=1` for that test and inspect the resulting diff. The attribution file is maintained separately.

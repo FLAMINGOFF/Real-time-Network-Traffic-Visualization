@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
-import Observation
 import OSLog
+import Observation
 import UniformTypeIdentifiers
 
 struct ActivityPoint: Identifiable {
@@ -182,7 +182,8 @@ final class Workspace {
               if next.localCapture { Task { await geo.refreshIfDue(client: client) } }
             }
             if let failure = await client.lastFailure(), token == generation { issue = failure }
-            await refreshTables(token: token)
+            await refreshTables(
+              token: token, includeFlows: filter.historyDays == nil || tick % 100 == 0)
             if generation == token, frame.sequence > 0 {
               let second = frame.timeUs / 1_000_000
               if history.last?.id != second {
@@ -208,14 +209,14 @@ final class Workspace {
     }
   }
 
-  private func refreshTables(token: Int) async {
+  private func refreshTables(token: Int, includeFlows: Bool) async {
     do {
       let current = filter
-      let flows = try await client.flows(current)
+      let flows = includeFlows ? try await client.flows(current) : nil
       let alertRows = try await client.alerts()
       let ranking = try await client.countries()
       guard token == generation else { return }
-      if filter == current { flowPage = flows }
+      if let flows, filter == current { flowPage = flows }
       alerts = alertRows
       countries = ranking
       if source.localCapture { await notifications.receive(alertRows) }

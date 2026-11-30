@@ -196,6 +196,22 @@ fn caps_preserve_risky_arcs_stable_order_and_valid_references() {
         referenced[a.app_slot as usize] += 1;
     }
     assert!(f.apps.iter().zip(referenced).all(|(a, n)| a.arc_count == n));
+    let mut builder = FrameBuilder {
+        selection: Selection::Flow(rows[5004].flow_id),
+        ..Default::default()
+    };
+    let pinned = builder.build(
+        rows.iter(),
+        header(6_000_000),
+        (&HashSet::new(), None, "", true, 0),
+    );
+    assert!(
+        pinned
+            .arcs
+            .iter()
+            .any(|arc| arc.app_id == rows[5004].app_id)
+    );
+    assert!(pinned.arcs.iter().any(|arc| arc.risk == 3));
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use crate::layout::{NgAppSlot, NgStarEdge, NgStarEntity};
-use std::{collections::HashMap, f32::consts::TAU};
+use foldhash::HashMap;
+use std::f32::consts::TAU;
 use xxhash_rust::xxh64::xxh64;
 type Point = [f32; 3];
 const MIN_DISTANCE: f32 = 0.045;

@@ -58,8 +58,12 @@ final class EngineClientTests: XCTestCase {
   func testAppAndAccessibleColorsMatchTheSharedPalette() throws {
     let source = URL(fileURLWithPath: #filePath)
     let root = (0..<4).reduce(source) { path, _ in path.deletingLastPathComponent() }
-    struct Colors: Decodable { let `default`: [String]; let colorblind: [String] }
-    let colors = try JSONDecoder().decode(Colors.self, from: Data(contentsOf: root.appendingPathComponent("assets/palette.json")))
+    struct Colors: Decodable {
+      let `default`: [String]
+      let colorblind: [String]
+    }
+    let colors = try JSONDecoder().decode(
+      Colors.self, from: Data(contentsOf: root.appendingPathComponent("assets/palette.json")))
     func values(_ strings: [String]) -> [UInt32] {
       strings.compactMap { UInt32($0.dropFirst(), radix: 16) }
     }

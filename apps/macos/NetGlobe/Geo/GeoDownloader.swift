@@ -241,7 +241,9 @@ enum GeoDownloader {
       message = String(localized: "Database installed.")
     } catch {
       message = error.localizedDescription
-      if defaults.bool(forKey: prefix + edition + ".managed") { await reportFailure(edition, client) }
+      if defaults.bool(forKey: prefix + edition + ".managed") {
+        await reportFailure(edition, client)
+      }
     }
   }
 
@@ -269,7 +271,8 @@ enum GeoDownloader {
         }
         let modified = try await GeoDownloader.install(
           edition: edition, account: account, password: secret,
-          client: client, previousModified: slot?.active == true ? defaults.string(forKey: key + ".modified") : nil)
+          client: client,
+          previousModified: slot?.active == true ? defaults.string(forKey: key + ".modified") : nil)
         schedule(edition, modified)
         message = String(localized: "Geographic databases are up to date.")
       } catch {

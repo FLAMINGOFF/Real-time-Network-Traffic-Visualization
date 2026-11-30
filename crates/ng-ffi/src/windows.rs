@@ -1,8 +1,9 @@
 //! Sparse minute buckets for the 5-minute and 1-hour views. Record byte deltas
 //! during live publication too, so switching view needs no warm-up.
 use super::{PlaceKey, ServiceKey};
+use foldhash::HashMap;
 use ng_engine::FlowRow;
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 use std::net::IpAddr;
 
 const MINUTE: u64 = 60_000_000;
@@ -29,6 +30,27 @@ struct Totals {
     updated: u64,
     count_tick: u64,
     active: u32,
+}
+fn route_metadata(row: &FlowRow) -> FlowRow {
+    let mut route = row.clone();
+    // Minute buckets need rendered endpoint and application metadata. Discard
+    // per-connection identity, local addressing, transport counters and names.
+    route.flow_id = 0;
+    route.pid = 0;
+    route.local_ip = std::net::Ipv4Addr::UNSPECIFIED.into();
+    route.local_port = 0;
+    if !row.remote_ip.is_loopback() || row.proxy_app_id.is_some() {
+        route.remote_port = 0;
+    }
+    route.pkts_up = 0;
+    route.pkts_down = 0;
+    route.bytes_up = 0;
+    route.bytes_down = 0;
+    route.launched_by = None;
+    route.host = None;
+    route.rtt_us = None;
+    route.linked_flow_id = None;
+    route
 }
 #[derive(Default)]
 pub(super) struct Windows {
@@ -92,7 +114,7 @@ impl Windows {
                 self.routes.remove(&old);
             }
             let route = self.routes.entry(key).or_insert_with(|| Totals {
-                row: r.clone(),
+                row: route_metadata(r),
                 bytes: VecDeque::new(),
                 updated: 0,
                 count_tick: 0,

@@ -1,5 +1,4 @@
 import NetGlobeCore
-
 import SwiftUI
 
 struct MainWindow: View {
@@ -8,6 +7,7 @@ struct MainWindow: View {
   @Environment(\.openSettings) private var openSettings
   @Environment(\.colorSchemeContrast) private var contrast
   @AppStorage("ui.quality") private var quality = "auto"
+  @AppStorage("ui.bloom") private var bloom = true
   @AppStorage("ui.autoRotate") private var autoRotate = true
   @AppStorage("ui.colorblind") private var alternate = false
   @AppStorage("ui.homeCity") private var homeCity = ""
@@ -122,19 +122,7 @@ struct MainWindow: View {
         model.cameraReset += 1
       }
     }
-    .alert(
-      "Trust this app?",
-      isPresented: Binding(
-        get: { model.confirmNotificationTrust != nil },
-        set: { if !$0 { model.confirmNotificationTrust = nil } }
-      ), presenting: model.confirmNotificationTrust
-    ) { alert in
-      Button("Trust this app") {
-        model.send("trust.add", ["scope": "app", "appId": alert.appId, "alertId": alert.id])
-      }
-      Button("Cancel", role: .cancel) {}
-    } message: { alert in
-      Text("Trust future connections from \(alert.app)?")
+    .sheet(item: $model.confirmNotificationTrust) { alert in TrustEditor(model: model, alert: alert)
     }
   }
 
@@ -208,7 +196,7 @@ struct MainWindow: View {
         Color(red: 0.025, green: 0.05, blue: 0.09)
         GlobeView(
           model: model, reducedMotion: reduced, autoRotate: autoRotate, alternate: alternate,
-          quality: quality, contrast: contrast == .increased,
+          quality: quality, contrast: contrast == .increased, bloom: bloom,
           home: CityCatalog.coordinate(for: homeCity), hover: $hover, renderError: $renderError)
         if let renderError {
           ContentUnavailableView(

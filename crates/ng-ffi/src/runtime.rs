@@ -32,6 +32,7 @@ pub(crate) struct Config {
     pub version: String,
     pub data: PathBuf,
     pub resources: PathBuf,
+    pub locale: String,
     pub timezone: String,
 }
 
@@ -165,6 +166,7 @@ impl NgEngine {
         } else {
             Engine::new()
         };
+        engine.set_locale(&config.locale);
         if config.kind < NG_SOURCE_SYNTHETIC && config.flags & NG_CFG_IN_MEMORY_STORE == 0 {
             if !config.data.is_dir() {
                 let mut builder = std::fs::DirBuilder::new();
@@ -505,6 +507,11 @@ fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSen
                 };
                 if let Some(id) = request.get("requestId") {
                     envelope["requestId"] = id.clone();
+                }
+                if envelope["ok"] == true && request["op"] == "data.clear_all" {
+                    let engine = shared.engine.lock().unwrap();
+                    *shared.frame_builder.lock().unwrap() = FrameBuilder::default();
+                    shared.publish(&engine, engine.now_us());
                 }
                 #[cfg(target_os = "macos")]
                 if envelope["ok"] == true {

@@ -109,6 +109,17 @@ jobs:
           make bootstrap-bindings
           command -v xcodegen >/dev/null || brew install xcodegen
           make swift-test TEST_SELECTION=-only-testing:NetGlobeTests
+      - name: Archive the tested native debug app
+        run: |
+          app=build/DerivedData/Build/Products/Debug/NetGlobe.app
+          test -x "$app/Contents/MacOS/NetGlobe"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "build/NetGlobe-Debug-$(uname -m).zip"
+      - name: Upload native debug app
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: NetGlobe-Debug-${{ runner.arch }}
+          path: build/NetGlobe-Debug-*.zip
+          retention-days: 14
       - name: Upload failing Xcode test results
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

@@ -1,7 +1,5 @@
 import AppKit
-
 import SwiftUI
-
 import UniformTypeIdentifiers
 
 struct GeoSetup: View {
@@ -18,8 +16,9 @@ struct GeoSetup: View {
           HStack {
             Text(verbatim: slot.type ?? (key == "fallback" ? "DB-IP" : "GeoLite2"))
             Spacer()
-            if slot.expired { Text("Expired").foregroundStyle(.orange) }
-            else if let epoch = slot.buildEpoch {
+            if slot.expired {
+              Text("Expired").foregroundStyle(.orange)
+            } else if let epoch = slot.buildEpoch {
               Text(Date(timeIntervalSince1970: Double(epoch)), style: .date)
             }
           }

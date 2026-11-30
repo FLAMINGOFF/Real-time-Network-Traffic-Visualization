@@ -13,6 +13,7 @@ struct GlobeView: NSViewRepresentable {
   let alternate: Bool
   let quality: String
   let contrast: Bool
+  let bloom: Bool
   let home: Coordinate?
   @Binding var hover: String
   @Binding var renderError: String?
@@ -28,12 +29,14 @@ struct GlobeView: NSViewRepresentable {
   }
 
   func updateNSView(_ surface: GlobeSurface, context: Context) {
+    let focus: UInt32?
+    if case .app(let id) = model.selection { focus = id } else { focus = model.filter.appId }
     surface.update(
       frame: model.frame, selection: model.selection, hidden: model.hiddenApps,
-      focused: model.filter.appId, search: model.filter.text, stars: model.tab == .stars,
+      focused: focus, search: model.filter.text, stars: model.tab == .stars,
       paused: model.animationPaused, reduced: reducedMotion, autoRotate: autoRotate,
       alternate: alternate, reset: model.cameraReset, home: home, quality: quality,
-      contrast: contrast)
+      contrast: contrast, bloom: bloom)
   }
 }
 
@@ -64,13 +67,22 @@ final class GlobeSurface: MTKView {
   private var paused = false
   private var reduced = false
   private var autoRotate = true
-  private var arcSegments = 48
+  private var arcSegments = 64
+  private var samples = 1
+  private var bloomLevels = 2
+  private var automatic = false
+  private var adaptiveTier = -1
+  private var lastAdjustment = 0.0
+  private var gpuSampleCount = 0
+  private var gpuTimes: [(time: Double, duration: Double)] = []
   private var highContrast = false
   private var scene: SceneGeometry?
   private var commandQueue: MTLCommandQueue?
-  private var surfacePipeline: MTLRenderPipelineState?
-  private var routePipeline: MTLRenderPipelineState?
-  private var pointPipeline: MTLRenderPipelineState?
+  private struct Pipelines {
+    let globe, routes, points: MTLRenderPipelineState
+  }
+  private var pipelines: [Int: Pipelines] = [:]
+  private var post: GlobePostProcessing?
   private var globeDepth: MTLDepthStencilState?
   private var overlayDepth: MTLDepthStencilState?
   private var texture: MTLTexture?
@@ -83,7 +95,7 @@ final class GlobeSurface: MTKView {
   override init(frame: CGRect, device: MTLDevice?) {
     super.init(frame: frame, device: device)
     colorPixelFormat = .bgra8Unorm_srgb
-    depthStencilPixelFormat = .depth32Float
+    depthStencilPixelFormat = .invalid
     clearColor = MTLClearColor(red: 0.01, green: 0.02, blue: 0.04, alpha: 1)
     preferredFramesPerSecond = 60
     setAccessibilityElement(true)
@@ -104,23 +116,30 @@ final class GlobeSurface: MTKView {
         options: [
           .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft.rawValue,
         ])
-      func pipeline(_ vertex: String, _ fragment: String, blend: Bool) throws
+      func pipeline(_ vertex: String, _ fragment: String, samples: Int, blend: Bool) throws
         -> MTLRenderPipelineState
       {
         let p = MTLRenderPipelineDescriptor()
         p.vertexFunction = library.makeFunction(name: vertex)
         p.fragmentFunction = library.makeFunction(name: fragment)
         p.depthAttachmentPixelFormat = .depth32Float
+        p.rasterSampleCount = samples
         let attachment = p.colorAttachments[0]!
-        attachment.pixelFormat = .bgra8Unorm_srgb
+        attachment.pixelFormat = .rgba16Float
         attachment.isBlendingEnabled = blend
-        attachment.sourceRGBBlendFactor = .sourceAlpha
+        attachment.sourceRGBBlendFactor = .one
         attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        attachment.sourceAlphaBlendFactor = .one
+        attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         return try device.makeRenderPipelineState(descriptor: p)
       }
-      surfacePipeline = try pipeline("skyVertex", "skyFragment", blend: false)
-      routePipeline = try pipeline("routeVertex", "routeFragment", blend: true)
-      pointPipeline = try pipeline("nodeVertex", "nodeFragment", blend: true)
+      for count in [1, 4] where device.supportsTextureSampleCount(count) {
+        pipelines[count] = try Pipelines(
+          globe: pipeline("skyVertex", "skyFragment", samples: count, blend: false),
+          routes: pipeline("routeVertex", "routeFragment", samples: count, blend: true),
+          points: pipeline("nodeVertex", "nodeFragment", samples: count, blend: true))
+      }
+      post = try GlobePostProcessing(device: device, library: library)
       let depth = MTLDepthStencilDescriptor()
       depth.depthCompareFunction = .always
       depth.isDepthWriteEnabled = true
@@ -137,20 +156,30 @@ final class GlobeSurface: MTKView {
   func update(
     frame: TrafficFrame, selection: Selection?, hidden: Set<UInt32>, focused: UInt32?,
     search: String, stars: Bool, paused: Bool, reduced: Bool, autoRotate: Bool,
-    alternate: Bool, reset: Int, home: Coordinate?, quality: String = "high", contrast: Bool = false
+    alternate: Bool, reset: Int, home: Coordinate?, quality: String = "high",
+    contrast: Bool = false, bloom: Bool = true
   ) {
     self.stars = stars
     self.paused = paused
     self.reduced = reduced
     self.autoRotate = autoRotate
     highContrast = contrast
-    switch quality {
-    case "low": arcSegments = 16
-    case "medium": arcSegments = 32
-    case "auto": arcSegments = frame.routes.count > 3000 ? 32 : 48
-    default: arcSegments = 48
+    let hz = window?.screen?.maximumFramesPerSecond ?? 60
+    let fast = hz >= 120 && device?.supportsFamily(.apple7) == true
+    if adaptiveTier < 0 {
+      adaptiveTier = fast ? 0 : (device?.supportsFamily(.apple7) == true ? 1 : 2)
     }
-    preferredFramesPerSecond = (paused || reduced) ? 20 : (arcSegments == 16 ? 30 : 60)
+    automatic = quality == "auto"
+    var tier =
+      automatic ? adaptiveTier : (quality == "low" ? 3 : (quality == "medium" ? 2 : (fast ? 0 : 1)))
+    let process = ProcessInfo.processInfo
+    if process.thermalState == .serious { tier = min(4, tier + 1) }
+    if process.isLowPowerModeEnabled || process.thermalState == .critical { tier = 4 }
+    arcSegments = tier >= 3 ? 32 : (tier == 2 ? 48 : 64)
+    samples = tier < 3 && pipelines[4] != nil ? 4 : 1
+    bloomLevels = (contrast || !bloom || tier >= 3) ? 0 : (tier == 2 ? 1 : 2)
+    preferredFramesPerSecond =
+      (paused || reduced) ? 20 : (tier >= 4 ? 30 : (tier == 0 && fast ? 120 : 60))
     if frame.sequence > 0 && resetKey != reset {
       resetKey = reset
       let origin = home ?? frame.home
@@ -214,16 +243,53 @@ final class GlobeSurface: MTKView {
         blend: blend, time: clock)
     else { return }
     command.present(drawable)
+    if automatic {
+      gpuSampleCount += 1
+      if gpuSampleCount % 4 == 0 {
+        command.addCompletedHandler { [weak self] completed in
+          let duration = completed.gpuEndTime - completed.gpuStartTime
+          if duration > 0 { Task { @MainActor in self?.recordGPU(duration) } }
+        }
+      }
+    }
     command.commit()
+  }
+
+  private func recordGPU(_ duration: Double) {
+    let now = ProcessInfo.processInfo.systemUptime
+    gpuTimes.append((now, duration))
+    gpuTimes.removeAll { now - $0.time > 31 }
+    guard !reduced && !paused && now - lastAdjustment >= 10, let first = gpuTimes.first else {
+      return
+    }
+    let hz = window?.screen?.maximumFramesPerSecond ?? 60
+    func p95(_ seconds: Double) -> Double {
+      let recent = gpuTimes.filter { now - $0.time <= seconds }.map(\.duration).sorted()
+      return recent[Int(Double(recent.count - 1) * 0.95)]
+    }
+    if adaptiveTier < 4, now - first.time >= 5,
+      p95(5) > 0.75 / Double(max(1, preferredFramesPerSecond))
+    {
+      adaptiveTier += 1
+      lastAdjustment = now
+    } else if adaptiveTier > (hz >= 120 && device?.supportsFamily(.apple7) == true ? 0 : 1),
+      now - first.time >= 30, ProcessInfo.processInfo.thermalState != .serious,
+      p95(30) < 0.35 / Double(adaptiveTier == 1 ? 120 : 60)
+    {
+      adaptiveTier -= 1
+      lastAdjustment = now
+    }
   }
 
   private func encode(
     command: MTLCommandBuffer, pass: MTLRenderPassDescriptor, size: CGSize, scale: Float,
     blend: Float, time: Float
   ) -> Bool {
-    guard let sky = surfacePipeline, let line = routePipeline, let point = pointPipeline,
-      let texture,
-      let encoder = command.makeRenderCommandEncoder(descriptor: pass)
+    guard let pipeline = pipelines[samples], let texture, let post,
+      let target = pass.colorAttachments[0].texture,
+      let scenePass = post.begin(
+        width: target.width, height: target.height, samples: samples, bloomLevels: bloomLevels),
+      let encoder = command.makeRenderCommandEncoder(descriptor: scenePass)
     else { return false }
     var uniforms = Uniforms(
       rotation: camera.rotation,
@@ -234,25 +300,33 @@ final class GlobeSurface: MTKView {
       options: SIMD4(Float(arcSegments), highContrast ? 1 : 0, reduced ? 1 : 0, 0))
     encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-    encoder.setRenderPipelineState(sky)
+    encoder.setRenderPipelineState(pipeline.globe)
     encoder.setDepthStencilState(globeDepth)
     encoder.setFragmentTexture(texture, index: 0)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.setDepthStencilState(overlayDepth)
     if let scene, let routeBuffer, !scene.routes.isEmpty {
-      encoder.setRenderPipelineState(line)
+      encoder.setRenderPipelineState(pipeline.routes)
       encoder.setVertexBuffer(routeBuffer, offset: 0, index: 1)
-      encoder.drawPrimitives(
-        type: .triangleStrip, vertexStart: 0, vertexCount: 2 * (arcSegments + 1),
-        instanceCount: scene.routes.count)
+      func draw(_ range: Range<Int>) {
+        let count = arcSegments == 32 ? min(2000, range.count) : range.count
+        if count > 0 {
+          encoder.drawPrimitives(
+            type: .triangleStrip, vertexStart: 0,
+            vertexCount: 2 * (arcSegments + 1), instanceCount: count,
+            baseInstance: range.upperBound - count)
+        }
+      }
+      if blend < 1 { draw(0..<scene.globeRouteCount) }
+      if blend > 0 { draw(scene.globeRouteCount..<scene.routes.count) }
     }
     if let scene, let pointBuffer, !scene.nodes.isEmpty {
-      encoder.setRenderPipelineState(point)
+      encoder.setRenderPipelineState(pipeline.points)
       encoder.setVertexBuffer(pointBuffer, offset: 0, index: 1)
       encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.nodes.count)
     }
     encoder.endEncoding()
-    return true
+    return post.finish(command, target: target)
   }
 
   #if DEBUG
@@ -268,15 +342,10 @@ final class GlobeSurface: MTKView {
         let command = commandQueue?.makeCommandBuffer(),
         let buffer = device.makeBuffer(length: row * height, options: .storageModeShared)
       else { throw SnapshotError.allocation }
-      desc.pixelFormat = .depth32Float
-      guard let depth = device.makeTexture(descriptor: desc) else { throw SnapshotError.allocation }
       let pass = MTLRenderPassDescriptor()
       pass.colorAttachments[0].texture = target
       pass.colorAttachments[0].loadAction = .clear
       pass.colorAttachments[0].storeAction = .store
-      pass.depthAttachment.texture = depth
-      pass.depthAttachment.clearDepth = 1
-      pass.depthAttachment.loadAction = .clear
       guard
         encode(
           command: command, pass: pass, size: CGSize(width: width, height: height), scale: 1,

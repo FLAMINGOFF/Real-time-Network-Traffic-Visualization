@@ -72,6 +72,8 @@ pub fn classify(ip: IpAddr) -> AddrClass {
 #[derive(Clone, Default, Serialize, Deserialize, Debug)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GeoInfo {
+    pub country_level: bool,
+    pub dbip: bool,
     pub is_anycast: bool,
     pub accuracy_km: Option<f64>,
     pub country: Option<String>,
@@ -161,6 +163,32 @@ fn open_if_exists(path: &Path, edition: &str) -> Result<Option<Reader<Vec<u8>>>,
     Ok(Some(reader))
 }
 
+#[derive(Deserialize)]
+struct CountryPoint {
+    lat: f64,
+    lon: f64,
+    en: String,
+    zh: String,
+}
+fn country_points() -> &'static BTreeMap<String, CountryPoint> {
+    static POINTS: std::sync::OnceLock<BTreeMap<String, CountryPoint>> = std::sync::OnceLock::new();
+    POINTS.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/countries.json"))
+            .expect("valid bundled Natural Earth points")
+    })
+}
+pub fn country_codes() -> impl Iterator<Item = &'static str> {
+    country_points().keys().map(String::as_str)
+}
+pub fn country_name(code: &str, locale: &str) -> Option<&'static str> {
+    country_points().get(code).map(|p| {
+        if locale.starts_with("zh") {
+            p.zh.as_str()
+        } else {
+            p.en.as_str()
+        }
+    })
+}
 impl GeoDb {
     pub fn open(dir: &Path, fallback: Option<&Path>) -> Result<Self, String> {
         let city = open_if_exists(&dir.join("GeoLite2-City.mmdb"), "city")?;
@@ -205,6 +233,7 @@ impl GeoDb {
             .as_ref()
             .and_then(|r| r.lookup(ip).ok()?.decode::<Entry>().ok().flatten())
             .unwrap_or_default();
+        let fallback_needed = primary.country.iso_code.is_none();
         let country = primary.country.iso_code.or_else(|| {
             self.fallback
                 .as_ref()?
@@ -220,9 +249,29 @@ impl GeoDb {
             .as_ref()
             .and_then(|r| r.lookup(ip).ok()?.decode::<Entry>().ok().flatten())
             .unwrap_or_default();
+        let country_level = country.is_some()
+            && (primary.location.latitude.is_none() || primary.location.longitude.is_none());
+        let point = country.as_deref().and_then(|s| country_points().get(s));
+        let (lat, lon) = if country_level {
+            (point.map(|p| p.lat), point.map(|p| p.lon))
+        } else {
+            (primary.location.latitude, primary.location.longitude)
+        };
+        let dbip = country.is_some()
+            && fallback_needed
+            && self.fallback.as_ref().is_some_and(|r| {
+                let name = r.metadata.database_type.to_ascii_lowercase();
+                name.contains("dbip") || name.contains("db-ip")
+            });
         GeoInfo {
+            country_level,
+            dbip,
             is_anycast: primary.traits.is_anycast || known_anycast(ip),
-            accuracy_km: primary.location.accuracy_radius,
+            accuracy_km: if country_level {
+                Some(500.)
+            } else {
+                primary.location.accuracy_radius
+            },
             country,
             city: primary
                 .city
@@ -230,8 +279,8 @@ impl GeoDb {
                 .get(lang)
                 .or_else(|| primary.city.names.get("en"))
                 .cloned(),
-            lat: primary.location.latitude,
-            lon: primary.location.longitude,
+            lat,
+            lon,
             asn: org.autonomous_system_number,
             organization: org.autonomous_system_organization,
         }
