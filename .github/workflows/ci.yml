@@ -15,6 +15,7 @@ concurrency:
 env:
   XCODE_VERSION: "26.3"
   CARGO_TERM_COLOR: always
+  RUNNER_LABEL: macos-26
 
 jobs:
   lint:
@@ -35,7 +36,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: rust-${{ matrix.runner || 'macos-26' }}-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: rust-${{ env.RUNNER_LABEL }}-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
       - name: Check commits and pull request text
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -52,6 +53,8 @@ jobs:
         run: python3 scripts/ci/check-guards.py
 
   rust-test:
+    env:
+      RUNNER_LABEL: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
@@ -80,6 +83,8 @@ jobs:
           retention-days: 14
 
   swift-test:
+    env:
+      RUNNER_LABEL: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
