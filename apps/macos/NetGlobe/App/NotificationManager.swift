@@ -53,7 +53,16 @@ struct NotificationBudget: Codable {
     issue = nil
     if requested {
       do {
-        guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+        let granted: Bool = try await withCheckedThrowingContinuation { continuation in
+          center.requestAuthorization(options: [.alert, .sound]) { @Sendable granted, error in
+            if let error {
+              continuation.resume(throwing: error)
+            } else {
+              continuation.resume(returning: granted)
+            }
+          }
+        }
+        guard granted else {
           enabled = false
           UserDefaults.standard.set(false, forKey: "notifications.enabled")
           issue = String(localized: "Allow notifications for NetGlobe in System Settings.")
@@ -134,7 +143,13 @@ struct NotificationBudget: Codable {
   private func deliver(_ content: UNMutableNotificationContent, id: String) async -> Bool {
     content.sound = .default
     do {
-      try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+      let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+      try await withCheckedThrowingContinuation {
+        (continuation: CheckedContinuation<Void, Error>) in
+        center.add(request) { @Sendable error in
+          if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        }
+      }
       return true
     } catch {
       issue = error.localizedDescription
