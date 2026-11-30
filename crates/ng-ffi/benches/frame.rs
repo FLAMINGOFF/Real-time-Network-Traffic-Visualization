@@ -12,45 +12,57 @@ use ng_engine::Engine;
 use std::hint::black_box;
 
 fn measure(c: &mut Criterion) {
-    let mut engine = Engine::demo();
-    engine.demo_tick_profile(2_000_000, "stress-5k");
-    let mut builder = model::FrameBuilder::default();
     let header = layout::NgFrameHeader {
         magic: 0x3146474e,
         abi_version: 2,
-        engine_time_us: engine.now_us(),
+        engine_time_us: 2_000_000,
         source_kind: 2,
         ..Default::default()
     };
+    for (name, window) in [
+        ("frame_publish_changing_5k_of_100k", "live"),
+        ("frame_publish_history_5k_of_100k", "5m"),
+    ] {
+        let mut changing = Engine::demo();
+        let mut clock = header.engine_time_us;
+        changing.demo_tick_profile(clock, "stress-5k");
+        let response = changing.command(
+            &serde_json::json!({"op":"view.set_window", "args":{"window":window}}).to_string(),
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&response).unwrap()["ok"],
+            true
+        );
+        let mut changing_builder = model::FrameBuilder::default();
+        changing_builder.publish(&changing, header);
+        c.bench_function(name, |b| {
+            b.iter_custom(|iterations| {
+                let mut elapsed = std::time::Duration::ZERO;
+                for _ in 0..iterations {
+                    clock += 100_000;
+                    changing.demo_tick_profile(clock, "stress-5k");
+                    let start = std::time::Instant::now();
+                    let frame = changing_builder.publish(
+                        &changing,
+                        layout::NgFrameHeader {
+                            engine_time_us: clock,
+                            ..header
+                        },
+                    );
+                    elapsed += start.elapsed();
+                    black_box(frame.view());
+                }
+                elapsed
+            })
+        });
+    }
+    let mut engine = Engine::demo();
+    engine.demo_tick_profile(header.engine_time_us, "stress-5k");
+    let mut builder = model::FrameBuilder::default();
     c.bench_function("frame_build_caps", |b| {
         b.iter(|| {
             let frame = builder.publish(&engine, header);
             black_box(frame.view());
-        })
-    });
-    let mut changing = Engine::demo();
-    let mut clock = 2_000_000;
-    changing.demo_tick_profile(clock, "stress-5k");
-    let mut changing_builder = model::FrameBuilder::default();
-    changing_builder.publish(&changing, header);
-    c.bench_function("frame_publish_changing_5k_of_100k", |b| {
-        b.iter_custom(|iterations| {
-            let mut elapsed = std::time::Duration::ZERO;
-            for _ in 0..iterations {
-                clock += 100_000;
-                changing.demo_tick_profile(clock, "stress-5k");
-                let start = std::time::Instant::now();
-                let frame = changing_builder.publish(
-                    &changing,
-                    layout::NgFrameHeader {
-                        engine_time_us: clock,
-                        ..header
-                    },
-                );
-                elapsed += start.elapsed();
-                black_box(frame.view());
-            }
-            elapsed
         })
     });
     let indexed: Vec<_> = engine.frame_rows().collect();
