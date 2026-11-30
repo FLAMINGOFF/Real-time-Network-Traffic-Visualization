@@ -10,9 +10,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = env::args_os().nth(1).ok_or("expected database path")?;
     let reader = Reader::open_readfile(path)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-    let epoch = reader.metadata.build_epoch;
+    let epoch = reader.metadata().build_epoch;
     if !reader
-        .metadata
+        .metadata()
         .database_type
         .to_lowercase()
         .contains("country")
