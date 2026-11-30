@@ -35,6 +35,7 @@ final class Workspace {
   var history: [ActivityPoint] = []
   var issue: String?
   var connecting = false
+  var restartAvailable = false
   var animationPaused = false
   var inspectorVisible = true
   var cameraReset = 0
@@ -129,7 +130,7 @@ final class Workspace {
     } catch { helper.issue = error.localizedDescription }
   }
 
-  func activate(_ next: TrafficSource) {
+  func activate(_ next: TrafficSource, retry: Int = 0) {
     awaitingApproval = false
     UserDefaults.standard.set(next == .helper, forKey: "capture.preferLocal")
     generation += 1
@@ -142,6 +143,7 @@ final class Workspace {
     notifications.reset()
     subscriptions.reset(localCapture: next.localCapture)
     connecting = true
+    restartAvailable = false
     issue = nil
     frame = TrafficFrame()
     flowPage = FlowPage(total: 0, rows: [])
@@ -170,11 +172,36 @@ final class Workspace {
           send("settings.set", ["patch": ["notificationsEnabled": notifications.enabled]])
         }
         var tick = 0
+        var consecutive = retry
         var lastAlertCount = 0
         while !Task.isCancelled {
+          if await client.failed() {
+            guard generation == token else { return }
+            log.error("engine.failed")
+            presence.stop()
+            await client.close()
+            guard generation == token else { return }
+            if consecutive >= 5 {
+              connecting = false
+              restartAvailable = true
+              frame = TrafficFrame()
+              issue = String(localized: "Traffic analysis stopped after repeated failures.")
+              return
+            }
+            let delay = 1 << consecutive
+            connecting = true
+            issue = String(localized: "Traffic analysis stopped. Restarting in \(delay) seconds.")
+            try await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled && generation == token { activate(next, retry: consecutive + 1) }
+            return
+          }
           let snapshot = await client.frame(after: frame.sequence)
           guard generation == token else { return }
-          if let snapshot { frame = snapshot }
+          if let snapshot {
+            frame = snapshot
+            let hidden = Set(snapshot.apps.filter(\.hidden).map(\.id))
+            if hiddenApps != hidden { hiddenApps = hidden }
+          }
           if tick % 10 == 0 {
             if tick != 0 && tick % 300 == 0 { presence.idle() }
             if tick % 600 == 0 {
@@ -197,6 +224,7 @@ final class Workspace {
             }
           }
           tick += 1
+          if tick >= 600 { consecutive = 0 }
           try await Task.sleep(for: .milliseconds(100))
         }
       } catch is CancellationError {

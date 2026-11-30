@@ -1,0 +1,27 @@
+{
+  "localAddresses": [
+    "192.0.2.10",
+    "127.0.0.1"
+  ],
+  "processes": [
+    {
+      "bundleId": null,
+      "comm": "nsurlsessiond",
+      "path": "/usr/libexec/nsurlsessiond",
+      "pid": 300,
+      "ppid": 1,
+      "responsiblePid": null,
+      "startUs": 1
+    },
+    {
+      "bundleId": "example.fixture.Updater",
+      "comm": "Updater",
+      "path": "/Applications/Updater.app/Contents/MacOS/Updater",
+      "pid": 301,
+      "ppid": 1,
+      "responsiblePid": null,
+      "startUs": 1
+    }
+  ],
+  "sockets": []
+}

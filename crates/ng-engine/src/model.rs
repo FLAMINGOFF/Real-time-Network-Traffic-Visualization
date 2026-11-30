@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
 
 pub struct Packet {
+    pub new_interface: Option<(ng_proto::IfaceKind, String)>,
     pub ts_us: u64,
     pub record: PacketRecord,
     pub comm: String,
@@ -82,6 +83,8 @@ pub struct FlowRow {
     pub country_level: bool,
     pub dbip: bool,
     pub path: String,
+    pub nat_copy: bool,
+    pub iface: Option<String>,
     pub proxy_app: Option<String>,
     pub proxy_app_id: Option<u32>,
     pub linked_flow_id: Option<u64>,
@@ -105,6 +108,7 @@ pub(crate) struct Flow {
     pub tls_ip: bool,
     pub background: bool,
     pub apple: bool,
+    pub anycast: bool,
     pub signing: ng_identity::Signing,
     pub exec_path: Option<String>,
     pub baseline_bytes: u64,
@@ -174,6 +178,8 @@ impl Flow {
                 organization: geo.organization,
                 rtt_consistency: "unchecked".into(),
                 path: "unknown".into(),
+                nat_copy: false,
+                iface: None,
                 proxy_app: None,
                 proxy_app_id: None,
                 linked_flow_id: None,
@@ -192,6 +198,7 @@ impl Flow {
             tls_ip: false,
             background: false,
             apple: false,
+            anycast: geo.is_anycast,
             signing: ng_identity::Signing::Unknown,
             exec_path: None,
             baseline_bytes: 0,
@@ -252,6 +259,9 @@ impl Flow {
     }
     pub fn check_rtt(&mut self, home: Option<(f64, f64, f64)>) {
         let row = &mut self.row;
+        row.rtt_consistency.clear();
+        row.rtt_consistency.push_str("unchecked");
+        row.location_uncertain = self.anycast;
         if row.path != "direct" || row.initiated_locally != Some(true) {
             return;
         }

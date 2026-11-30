@@ -216,7 +216,7 @@ impl Engine {
                     entry.2 += r.down_bps;
                     entry.3 += 1;
                 }
-                let mut rows:Vec<Value>=apps.into_iter().map(|(id,(app,up,down,flows))|json!({"appId":id,"app":app,"upBps":up,"downBps":down,"flows":flows,"colorIndex":id.saturating_sub(1)%24})).collect();
+                let mut rows:Vec<Value>=apps.into_iter().map(|(id,(app,up,down,flows))|json!({"appId":id,"app":app,"upBps":up,"downBps":down,"flows":flows,"colorIndex":id.saturating_sub(1)%24,"colorOverride":self.app_color(id).map(|rgb|format!("#{rgb:06X}")),"hidden":self.hidden.contains(&id)})).collect();
                 rows.sort_by(|a, b| {
                     (b["upBps"].as_f64().unwrap_or(0.) + b["downBps"].as_f64().unwrap_or(0.))
                         .total_cmp(
@@ -355,15 +355,54 @@ impl Engine {
     }
     fn command_op(&mut self, op: &str, a: &Value) -> Route {
         match op {
-            "apps.set_hidden" => {
-                let id = number(a, "appId")? as u32;
-                let hidden = a["hidden"]
-                    .as_bool()
-                    .ok_or_else(|| bad("missing hidden flag"))?;
-                if hidden {
+            "apps.set_hidden" | "apps.set_color" => {
+                let id = u32::try_from(number(a, "appId")?).map_err(|_| bad("invalid app id"))?;
+                let group = self
+                    .apps
+                    .iter()
+                    .find_map(|(group, value)| (*value == id).then_some(group))
+                    .ok_or_else(|| missing("app"))?;
+                let mut next = self.appearance.clone();
+                let pref = next.entry(group.clone()).or_default();
+                if op == "apps.set_hidden" {
+                    pref.hidden = a["hidden"]
+                        .as_bool()
+                        .ok_or_else(|| bad("missing hidden flag"))?;
+                } else {
+                    pref.color = match a.get("rgb") {
+                        Some(Value::Null) => None,
+                        Some(Value::String(s))
+                            if s.len() == 7
+                                && s.starts_with('#')
+                                && s.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit) =>
+                        {
+                            Some(
+                                u32::from_str_radix(&s[1..], 16)
+                                    .map_err(|_| bad("invalid RGB color"))?,
+                            )
+                        }
+                        _ => return Err(bad("expected #RRGGBB or null")),
+                    };
+                }
+                let pref = pref.clone();
+                if !pref.hidden && pref.color.is_none() {
+                    next.remove(group);
+                }
+                if let Some(store) = &self.store {
+                    store
+                        .pref("app_appearance", &json!(next))
+                        .map_err(internal)?;
+                }
+                self.appearance = next;
+                if pref.hidden {
                     self.hidden.insert(id);
                 } else {
                     self.hidden.remove(&id);
+                }
+                if let Some(color) = pref.color {
+                    self.colors.insert(id, color);
+                } else {
+                    self.colors.remove(&id);
                 }
             }
             "ui.user_idle" => {
@@ -573,7 +612,10 @@ impl Engine {
                 self.trust = rules;
                 self.next_rule += 1;
                 if let Some(id) = a["alertId"].as_u64() {
-                    for alert in self.alerts.values_mut().filter(|v| v["alertId"] == id) {
+                    for (key, alert) in self.alerts.iter_mut().filter(|(_, v)| v["alertId"] == id) {
+                        if let Some(changes) = &mut self.alert_changes {
+                            changes.entry(key.clone()).or_insert(false);
+                        }
                         alert["status"] = json!("trusted");
                     }
                 }
@@ -583,11 +625,14 @@ impl Engine {
                 if ids.len() > 1000 || ids.iter().any(|v| !v.is_u64()) {
                     return Err(bad("invalid alert ids"));
                 }
-                for alert in self
+                for (key, alert) in self
                     .alerts
-                    .values_mut()
-                    .filter(|v| ids.contains(&v["alertId"]))
+                    .iter_mut()
+                    .filter(|(_, v)| ids.contains(&v["alertId"]))
                 {
+                    if let Some(changes) = &mut self.alert_changes {
+                        changes.entry(key.clone()).or_insert(false);
+                    }
                     if op == "alerts.mute" {
                         alert["muteUntilUs"] = if a["permanent"] == true {
                             Value::Null
@@ -668,6 +713,9 @@ impl Engine {
                     store.clear().map_err(internal)?;
                 }
                 let mut fresh = Self::new();
+                if self.alert_changes.is_some() {
+                    fresh.enable_alert_events();
+                }
                 fresh.store = self.store.take();
                 fresh.source = self.source.clone();
                 fresh.status = self.status.clone();

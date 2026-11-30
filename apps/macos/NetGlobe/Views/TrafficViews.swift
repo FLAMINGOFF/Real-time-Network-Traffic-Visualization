@@ -130,6 +130,10 @@ struct ConnectionsView: View {
           Spacer()
         }.padding(.horizontal, 14).padding(.bottom, 8)
       }
+      if model.filter.historyDays != nil {
+        HistoryChart(model: model)
+        Divider()
+      }
       Table(
         model.flowPage.rows,
         selection: Binding<UInt64?>(

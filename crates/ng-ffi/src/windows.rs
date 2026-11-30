@@ -76,7 +76,7 @@ impl Windows {
             self.minute = minute;
         }
     }
-    pub(super) fn observe(&mut self, r: &FlowRow) {
+    pub(super) fn observe(&mut self, r: &FlowRow, count_active: bool) {
         if self.counters.len() >= MAX_FLOWS && !self.counters.contains_key(&r.flow_id) {
             return;
         }
@@ -92,6 +92,9 @@ impl Windows {
         let down = r.bytes_down.saturating_sub(c.down);
         c.up = r.bytes_up;
         c.down = r.bytes_down;
+        if up == 0 && down == 0 && !count_active {
+            return;
+        }
         if up != 0 || down != 0 {
             let Some(place) = PlaceKey::from_row(r) else {
                 return;
@@ -152,7 +155,7 @@ impl Windows {
             bucket.up = bucket.up.saturating_add(up);
             bucket.down = bucket.down.saturating_add(down);
         }
-        if let Some(route) = c.route.and_then(|id| self.routes.get_mut(&id)) {
+        if count_active && let Some(route) = c.route.and_then(|id| self.routes.get_mut(&id)) {
             if route.count_tick != self.tick {
                 route.count_tick = self.tick;
                 route.active = 0;
@@ -161,7 +164,9 @@ impl Windows {
         }
     }
     pub(super) fn end(&mut self) {
-        self.counters.retain(|_, c| c.seen == self.tick);
+        if self.counters.len() > MAX_FLOWS / 2 {
+            self.counters.retain(|_, c| c.seen == self.tick);
+        }
     }
     pub(super) fn rows(&self, window: u8) -> impl Iterator<Item = (&FlowRow, f32, f32, u32)> {
         let span = if window == 1 { 5 } else { 60 };

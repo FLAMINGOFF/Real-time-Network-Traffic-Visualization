@@ -6,6 +6,7 @@ use std::net::Ipv4Addr;
 
 fn packet(index: u32, time: u64) -> Packet {
     Packet {
+        new_interface: None,
         ts_us: time,
         comm: String::new(),
         record: PacketRecord {

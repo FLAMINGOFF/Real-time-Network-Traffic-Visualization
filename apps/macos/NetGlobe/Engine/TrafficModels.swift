@@ -66,6 +66,8 @@ struct AppRow: Identifiable, Sendable {
   let risk: Int
   let spark: [Float]
   let star: SIMD3<Float>
+  var customColor: UInt32? = nil
+  var hidden = false
 }
 
 struct Place: Identifiable, Sendable {
@@ -249,6 +251,16 @@ struct FlowFilter: Equatable, Sendable {
   var descending = true
   var offset = 0
   static let pageSize = 100
+}
+
+struct SearchOption: Decodable, Identifiable, Sendable {
+  let kind, label, value: String
+  var id: String { kind + ":" + value }
+}
+struct HistoryMinute: Decodable, Sendable {
+  let minute: Int64
+  let group: String
+  let bytesUp, bytesDown, flows: UInt64
 }
 
 enum Rate {

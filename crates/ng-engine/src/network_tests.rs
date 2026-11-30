@@ -12,6 +12,7 @@ fn packet(
     let src: SocketAddr = endpoints.0.parse().unwrap();
     let dst: SocketAddr = endpoints.1.parse().unwrap();
     Packet {
+        new_interface: None,
         ts_us: time,
         comm: format!("proc{pid}"),
         record: PacketRecord {

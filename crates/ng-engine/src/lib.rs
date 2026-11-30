@@ -46,6 +46,11 @@ type DnsKey = (u16, SocketAddr, SocketAddr);
 type SocketChunk = (u64, u16, BTreeMap<u16, Vec<SocketEntry>>);
 type Snapshots = VecDeque<(u64, u64, Vec<u64>)>;
 
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+struct AppAppearance {
+    color: Option<u32>,
+    hidden: bool,
+}
 pub struct Engine {
     flows: HashMap<Key, Flow>,
     by_id: BTreeMap<u64, Key>,
@@ -53,6 +58,8 @@ pub struct Engine {
     apps: BTreeMap<String, u32>,
     locals: HashSet<IpAddr>,
     interfaces: HashMap<u16, ng_proto::IfaceKind>,
+    iface_names: HashMap<u16, String>,
+    bridges: HashMap<(u8, SocketAddr), u64>,
     home: Option<(f64, f64, f64)>,
     home_country: Option<String>,
     procs: HashMap<i32, Process>,
@@ -95,6 +102,7 @@ pub struct Engine {
     trust: Vec<rules::TrustRule>,
     next_rule: u64,
     alerts: BTreeMap<String, Value>,
+    alert_changes: Option<BTreeMap<String, bool>>,
     next_alert: u64,
     store: Option<store::Store>,
     history_error: bool,
@@ -108,6 +116,8 @@ pub struct Engine {
     stress_keys: Vec<Key>,
     focus: Option<u32>,
     hidden: HashSet<u32>,
+    colors: HashMap<u32, u32>,
+    appearance: BTreeMap<String, AppAppearance>,
     search: String,
     window: u8,
 }
@@ -125,6 +135,8 @@ impl Engine {
             apps: BTreeMap::new(),
             locals: HashSet::new(),
             interfaces: HashMap::new(),
+            iface_names: HashMap::new(),
+            bridges: HashMap::new(),
             home: None,
             home_country: None,
             procs: HashMap::new(),
@@ -167,6 +179,7 @@ impl Engine {
             trust: vec![],
             next_rule: 1,
             alerts: BTreeMap::new(),
+            alert_changes: None,
             next_alert: 1,
             store: None,
             history_error: false,
@@ -180,6 +193,8 @@ impl Engine {
             stress_keys: Vec::new(),
             focus: None,
             hidden: HashSet::new(),
+            colors: HashMap::new(),
+            appearance: BTreeMap::new(),
             search: String::new(),
             window: 0,
         }
@@ -210,6 +225,9 @@ impl Engine {
     pub fn clear_home(&mut self) {
         self.home = None;
         self.home_country = None;
+        for f in self.flows.values_mut() {
+            f.check_rtt(None);
+        }
     }
     pub fn set_home(&mut self, lat: f64, lon: f64, radius_km: f64, country: Option<&str>) {
         if (-90.0..=90.0).contains(&lat)
@@ -224,6 +242,7 @@ impl Engine {
     }
     pub fn set_interfaces(&mut self, interfaces: &[ng_proto::InterfaceInfo]) {
         self.interfaces = interfaces.iter().map(|i| (i.idx, i.kind)).collect();
+        self.iface_names = interfaces.iter().map(|i| (i.idx, i.name.clone())).collect();
         self.set_local_addresses(
             interfaces
                 .iter()
@@ -252,6 +271,7 @@ impl Engine {
             f.row.lat = g.lat;
             f.row.lon = g.lon;
             f.row.asn = g.asn;
+            f.anycast = g.is_anycast;
             f.row.location_uncertain = g.is_anycast;
             f.row.organization = g.organization;
             f.row.location_accuracy_km = g.accuracy_km;
@@ -289,6 +309,20 @@ impl Engine {
         self.next_rule = self.trust.iter().map(|t| t.rule_id).max().unwrap_or(0) + 1;
         if let Some(value) = store.read_pref("trackers")? {
             self.lists = serde_json::from_value(value).map_err(|e| e.to_string())?;
+            self.lists.refresh_builtin();
+        }
+        if let Some(value) = store.read_pref("app_appearance")? {
+            self.appearance = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        }
+        for (group, id) in &self.apps {
+            if let Some(pref) = self.appearance.get(group) {
+                if pref.hidden {
+                    self.hidden.insert(*id);
+                }
+                if let Some(rgb) = pref.color {
+                    self.colors.insert(*id, rgb);
+                }
+            }
         }
         self.store = Some(store);
         Ok(())
@@ -309,6 +343,42 @@ impl Engine {
             .filter(|a| a["status"] == "new")
             .count()
             .min(u32::MAX as usize) as u32
+    }
+    pub fn enable_alert_events(&mut self) {
+        self.alert_changes.get_or_insert_with(BTreeMap::new);
+    }
+    pub fn take_alert_events(&mut self) -> Vec<(&'static str, Value)> {
+        let Some(changes) = self.alert_changes.as_mut() else {
+            return Vec::new();
+        };
+        std::mem::take(changes)
+            .into_iter()
+            .filter_map(|(key, created)| {
+                let mut alert = self.alerts.get(&key)?.clone();
+                alert["appName"] = alert["app"].clone();
+                Some((
+                    if created {
+                        "alert.new"
+                    } else {
+                        "alert.updated"
+                    },
+                    alert,
+                ))
+            })
+            .collect()
+    }
+    pub fn store_state(&self) -> (bool, bool) {
+        (
+            self.store.as_ref().is_some_and(|s| s.read_only),
+            self.history_error,
+        )
+    }
+    pub fn is_learning(&self) -> bool {
+        self.now < self.baseline.until
+    }
+    pub fn has_location_database(&self) -> bool {
+        let [city, _, fallback] = self.geo.status();
+        city || fallback
     }
     pub fn merge_proxy_traffic(&self) -> bool {
         self.settings["mergeProxyTraffic"].as_bool().unwrap_or(true)
@@ -352,6 +422,19 @@ impl Engine {
             }
         }
     }
+    pub fn app_color(&self, app_id: u32) -> Option<u32> {
+        self.colors.get(&app_id).copied()
+    }
+    pub fn unordered_frame_rows(&self) -> impl Iterator<Item = &FlowRow> {
+        self.flows.values().map(|f| &f.row)
+    }
+    pub fn frame_id_range(&self) -> Option<(u64, u64, usize)> {
+        Some((
+            *self.by_id.first_key_value()?.0,
+            *self.by_id.last_key_value()?.0,
+            self.by_id.len(),
+        ))
+    }
     fn app_id(&mut self, key: &str) -> u32 {
         if let Some(id) = self.apps.get(key) {
             return *id;
@@ -364,6 +447,14 @@ impl Engine {
             .unwrap_or(0)
             .saturating_add(1);
         self.apps.insert(key.into(), id);
+        if let Some(pref) = self.appearance.get(key) {
+            if pref.hidden {
+                self.hidden.insert(id);
+            }
+            if let Some(rgb) = pref.color {
+                self.colors.insert(id, rgb);
+            }
+        }
         id
     }
     fn assign(&mut self, key: Key, pid: i32, comm: &str, confidence: u8) {
@@ -512,6 +603,10 @@ impl Engine {
         self.now = self.now.max(now);
         self.packets += 1;
         let p = &packet.record;
+        if let Some((kind, name)) = &packet.new_interface {
+            self.interfaces.insert(p.iface, *kind);
+            self.iface_names.insert(p.iface, name.clone());
+        }
         if matches!(p.proto, 6 | 17) && (p.sport == 53 || p.dport == 53) {
             self.observe_dns(&packet);
         }
@@ -863,6 +958,14 @@ impl Engine {
                             || muted
                             || f.row.last_seen_us.saturating_sub(last) <= DAY
                         {
+                            if let Some(changes) = &mut self.alert_changes
+                                && (a["status"] == "muted" && !muted
+                                    || f.row.flow_id > a["lastFlowId"].as_u64().unwrap_or(0)
+                                    || f.row.last_seen_us > last
+                                    || score as u64 > a["score"].as_u64().unwrap_or(0))
+                            {
+                                changes.entry(k.clone()).or_insert(false);
+                            }
                             if a["status"] == "muted" && !muted {
                                 a["status"] = json!("new");
                             }
@@ -885,6 +988,9 @@ impl Engine {
                         }
                     }
                     if self.alerts.len() < 10_000 {
+                        if let Some(changes) = &mut self.alert_changes {
+                            changes.insert(k.clone(), true);
+                        }
                         self.alerts.insert(k,json!({"alertId":self.next_alert,"hitCount":1,"lastFlowId":f.row.flow_id,"primarySignal":signal,"appId":f.row.app_id,"app":f.row.app,"host":f.row.host,"registrable":f.row.registrable,"asn":f.row.asn,"teamId":f.row.team_id,"remoteIp":f.row.remote_ip,"country":f.row.country,"category":category,"risk":risk,"score":score,"reasons":f.row.reasons,"status":"new","firstSeenUs":f.row.first_seen_us,"lastSeenUs":f.row.last_seen_us,"flowId":f.row.flow_id}));
                         self.next_alert += 1;
                     }

@@ -1,0 +1,18 @@
+[
+  {
+    "groupKey": "bundle:com.apple.Safari",
+    "localPort": 50030,
+    "path": "vpn",
+    "proto": "TCP",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 443
+  },
+  {
+    "groupKey": "bundle:example.fixture.Tunnel",
+    "localPort": 50031,
+    "path": "direct",
+    "proto": "UDP",
+    "remoteIp": "198.51.100.222",
+    "remotePort": 51820
+  }
+]

@@ -28,6 +28,8 @@ pub(crate) fn limited_file(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
 struct Fixture {
     processes: Vec<Process>,
     local_addresses: Vec<IpAddr>,
+    interfaces: Vec<ng_proto::InterfaceInfo>,
+    sockets: Vec<SocketEntry>,
 }
 
 pub enum ReplayEvent {
@@ -39,6 +41,7 @@ pub struct ReplaySource {
     reader: ng_decode::PcapReader<BufReader<File>>,
     decoder: ng_decode::Decoder,
     fixture: Fixture,
+    names: BTreeMap<String, u16>,
 }
 impl ReplaySource {
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -51,7 +54,11 @@ impl ReplaySource {
         let fixture = if side.exists() {
             let fixture: Fixture = serde_json::from_slice(&limited_file(&side, 8 * 1024 * 1024)?)
                 .map_err(|e| e.to_string())?;
-            if fixture.processes.len() > 20_000 || fixture.local_addresses.len() > 4096 {
+            if fixture.processes.len() > 20_000
+                || fixture.local_addresses.len() > 4096
+                || fixture.interfaces.len() > 512
+                || fixture.sockets.len() > 200_000
+            {
                 return Err("oversized pcap sidecar".into());
             }
             fixture
@@ -61,6 +68,11 @@ impl ReplaySource {
         Ok(Self {
             reader,
             decoder: ng_decode::Decoder::default(),
+            names: fixture
+                .interfaces
+                .iter()
+                .map(|i| (i.name.clone(), i.idx))
+                .collect(),
             fixture,
         })
     }
@@ -73,7 +85,15 @@ impl ReplaySource {
             .cloned()
             .map(|p| (p.pid, p))
             .collect();
-        engine.set_local_addresses(self.fixture.local_addresses.iter().copied());
+        engine.set_interfaces(&self.fixture.interfaces);
+        engine.locals.extend(
+            self.fixture
+                .local_addresses
+                .iter()
+                .copied()
+                .map(ng_geo::normalized),
+        );
+        engine.update_sockets(self.fixture.sockets.clone());
     }
     pub fn next_event(&mut self) -> Result<ReplayEvent, String> {
         let Some(frame) = self.reader.next_packet().map_err(|e| e.to_string())? else {
@@ -95,12 +115,36 @@ impl ReplaySource {
         } else {
             d.comm
         };
+        let (iface, new_interface) = if let Some(index) = self.names.get(d.iface) {
+            (*index, None)
+        } else if !d.iface.is_empty() && self.names.len() < 512 {
+            let Some(index) = (1..=u16::MAX).find(|i| !self.names.values().any(|used| used == i))
+            else {
+                return Err("interface capacity exceeded".into());
+            };
+            let kind = if d.iface.starts_with("utun") || d.iface.starts_with("tun") {
+                ng_proto::IfaceKind::Tunnel
+            } else if d.iface.starts_with("bridge") {
+                ng_proto::IfaceKind::Bridge
+            } else if d.iface.starts_with("lo") {
+                ng_proto::IfaceKind::Loopback
+            } else if d.iface.starts_with("en") {
+                ng_proto::IfaceKind::Ethernet
+            } else {
+                ng_proto::IfaceKind::Other
+            };
+            self.names.insert(d.iface.to_string(), index);
+            (index, Some((kind, d.iface.to_owned())))
+        } else {
+            (0, None)
+        };
         Ok(ReplayEvent::Packet(Packet {
+            new_interface,
             ts_us: frame.ts_us,
             comm: comm.to_string(),
             record: PacketRecord {
                 ts_off_us: 0,
-                iface: 0,
+                iface,
                 dir,
                 proto: d.proto,
                 src: d.src,
@@ -269,6 +313,7 @@ impl Engine {
                         record.pid
                     };
                     self.ingest(Packet {
+                        new_interface: None,
                         ts_us: batch.base_ts_us.saturating_add(record.ts_off_us.into()),
                         comm: labels.get(&pid).cloned().unwrap_or_default(),
                         record,

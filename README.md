@@ -14,6 +14,8 @@ make app
 open build/DerivedData/Build/Products/Debug/NetGlobe.app
 ```
 
+For country locations in live traffic, run `make dbip` before `make app` to bundle the offline country database. You can also import your own MaxMind City database in Settings. Endpoints without location data appear as Unknown.
+
 In the first-run setup, choose demo mode to explore simulated connections without capture privileges. Switch between the globe, star map, connection table and alerts from the toolbar. Use **File → Open capture…** to replay a local classic pcap. To try the bundled fixture from a terminal:
 
 ```sh

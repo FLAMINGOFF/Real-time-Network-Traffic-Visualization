@@ -30,6 +30,11 @@ impl Default for Trackers {
     }
 }
 impl Trackers {
+    pub fn refresh_builtin(&mut self) {
+        if let Some(list) = self.lists.get_mut(&0) {
+            list.rules = TrackerList::builtin();
+        }
+    }
     pub fn matches(&self, host: &str) -> bool {
         let mut hit = false;
         for list in self.lists.values().filter(|x| x.enabled) {

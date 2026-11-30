@@ -28,15 +28,21 @@ private final class NativeSession {
 }
 
 // Rust can deliver callbacks on its own thread. Its destroy call joins the dispatcher.
-private final class EngineMessages: @unchecked Sendable {
+final class EngineMessages: @unchecked Sendable {
   private let lock = NSLock()
   private var failure: String?
+  private var fatal = false
   private var results: [String: Data] = [:]
   private var pending: Set<String> = []
   func receive(_ data: Data) {
     guard let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      event["type"] as? String == "command.result", let result = event["data"] as? [String: Any]
+      let type = event["type"] as? String, let result = event["data"] as? [String: Any]
     else { return }
+    if type == "engine.state", result["state"] as? String == "failed" {
+      lock.withLock { fatal = true }
+      return
+    }
+    guard type == "command.result" else { return }
     if let id = result["requestId"] as? String,
       let encoded = try? JSONSerialization.data(withJSONObject: result)
     {
@@ -51,6 +57,12 @@ private final class EngineMessages: @unchecked Sendable {
     lock.withLock {
       defer { failure = nil }
       return failure
+    }
+  }
+  func takeFatal() -> Bool {
+    lock.withLock {
+      defer { fatal = false }
+      return fatal
     }
   }
   func expect(_ id: String) { lock.withLock { _ = pending.insert(id) } }
@@ -73,6 +85,9 @@ actor EngineClient {
   }
 
   func open(_ source: TrafficSource) throws {
+    #if os(macOS)
+      EngineLogging.install()
+    #endif
     session = nil
     let directory = try FileManager.default.url(
       for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
@@ -123,6 +138,7 @@ actor EngineClient {
 
   func close() { session = nil }
   func lastFailure() -> String? { session?.messages.take() }
+  func failed() -> Bool { session?.messages.takeFatal() ?? false }
 
   private func query<T: Decodable>(_ name: String, _ args: [String: Any], as: T.Type) throws -> T {
     guard let session else {
@@ -236,6 +252,13 @@ actor EngineClient {
   func countries() throws -> [CountryRow] {
     try query("countries.top", ["limit": 10], as: [CountryRow].self)
   }
+  func search(_ value: String) throws -> [SearchOption] {
+    try query("search.suggest", ["text": value, "limit": 8], as: [SearchOption].self)
+  }
+  func history(from: UInt64, to: UInt64, group: String) throws -> [HistoryMinute] {
+    try query(
+      "history.minutes", ["fromUs": from, "toUs": to, "groupBy": group], as: [HistoryMinute].self)
+  }
 
   struct GeoSlot: Decodable, Sendable {
     let active: Bool
@@ -340,7 +363,8 @@ actor EngineClient {
           id: a.app_id, name: label(a.display_name), group: label(a.group_key),
           iconPath: label(a.icon_path), color: Int(a.color_index), up: a.up_bps, down: a.down_bps,
           flows: Int(a.flows_active), risk: Int(a.risk), spark: spark,
-          star: SIMD3(a.star_pos.0, a.star_pos.1, a.star_pos.2))
+          star: SIMD3(a.star_pos.0, a.star_pos.1, a.star_pos.2),
+          customColor: (a.flags & 0x10) == 0 ? nil : a.color_override, hidden: (a.flags & 1) != 0)
       }
     }
     if let p = view.nodes {

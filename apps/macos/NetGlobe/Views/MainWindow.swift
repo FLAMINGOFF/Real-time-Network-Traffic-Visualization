@@ -15,7 +15,9 @@ struct MainWindow: View {
   @State private var intro = false
   @State private var hover = ""
   @State private var renderError: String?
-  @FocusState private var searching: Bool
+  @State private var searching = false
+  @State private var suggestions: [SearchOption] = []
+  @State private var colorApp: AppRow?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -24,6 +26,7 @@ struct MainWindow: View {
           Image(systemName: "exclamationmark.triangle")
           Text(verbatim: message).textSelection(.enabled)
           Spacer()
+          if model.restartAvailable { Button("Restart analysis") { model.activate(model.source) } }
           Button {
             model.issue = nil
           } label: {
@@ -77,11 +80,6 @@ struct MainWindow: View {
           Text("5 min").tag("5m")
           Text("1 hour").tag("1h")
         }.fixedSize()
-        HStack(spacing: 5) {
-          Image(systemName: "magnifyingglass")
-          TextField("Filter traffic", text: $model.filter.text).textFieldStyle(.plain)
-            .focused($searching).frame(width: 105)
-        }
         Button {
           model.animationPaused.toggle()
         } label: {
@@ -99,6 +97,24 @@ struct MainWindow: View {
       Button("Search") { searching = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(
         true)
     }
+    .searchable(
+      text: $model.filter.text, isPresented: $searching, placement: .toolbar,
+      prompt: Text("Filter traffic")
+    )
+    .searchSuggestions {
+      ForEach(suggestions) { item in Text(verbatim: item.label).searchCompletion(item.value) }
+    }
+    .task(id: model.filter.text) {
+      let text = model.filter.text
+      suggestions = []
+      guard !text.isEmpty else { return }
+      do {
+        try await Task.sleep(for: .milliseconds(140))
+        let found = try await model.client.search(text)
+        if !Task.isCancelled && text == model.filter.text { suggestions = found }
+      } catch {}
+    }
+    .sheet(item: $colorApp) { item in AppColorEditor(model: model, app: item) }
     .onExitCommand { model.select(nil) }
     .onChange(of: model.filter.text) { _, text in
       model.filter.offset = 0
@@ -134,18 +150,16 @@ struct MainWindow: View {
         ForEach(model.frame.apps) { app in
           HStack(spacing: 8) {
             Button {
-              if model.hiddenApps.contains(app.id) {
-                model.hiddenApps.remove(app.id)
-              } else {
-                model.hiddenApps.insert(app.id)
-              }
+              model.send("apps.set_hidden", ["appId": app.id, "hidden": !app.hidden])
             } label: {
               Image(systemName: model.hiddenApps.contains(app.id) ? "circle" : "circle.fill")
-                .foregroundStyle(Palette.color(app.color, accessible: alternate))
+                .foregroundStyle(
+                  Palette.color(app.color, accessible: alternate, override: app.customColor))
             }.buttonStyle(.plain).accessibilityLabel("Show \(app.name) on the globe")
               .accessibilityValue(
                 model.hiddenApps.contains(app.id)
                   ? String(localized: "Hidden") : String(localized: "Visible"))
+            AppIcon(app: app).frame(width: 23, height: 23).accessibilityHidden(true)
             Button {
               model.select(.app(app.id))
             } label: {
@@ -155,14 +169,18 @@ struct MainWindow: View {
                   verbatim: "↑ \(Rate.string(Double(app.up)))   ↓ \(Rate.string(Double(app.down)))"
                 )
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Sparkline(samples: app.spark, tint: Palette.color(app.color, accessible: alternate))
-                  .frame(height: 13).accessibilityHidden(true)
+                Sparkline(
+                  samples: app.spark,
+                  tint: Palette.color(app.color, accessible: alternate, override: app.customColor)
+                )
+                .frame(height: 13).accessibilityHidden(true)
               }.frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.plain)
           }
           .padding(5)
           .background(model.selection == .app(app.id) ? Color.accentColor.opacity(0.12) : .clear)
           .contextMenu {
+            Button("Change color…") { colorApp = app }
             Button("Focus this app") {
               model.filter.appId = app.id
               model.filter.offset = 0

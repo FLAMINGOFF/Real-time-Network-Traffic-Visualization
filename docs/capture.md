@@ -12,6 +12,10 @@ The decoder accepts PKTAP DLT 149 and LINKTYPE 258, v1 fixed headers and v2 offs
 
 ## Offline checks
 
+The GitHub Actions workflow **Validate native curl recording** records an HTTP exchange between two loopback sockets on its isolated macOS runner. Its recorder accepts the two test ports, checks the exact application bytes and verifies curl's process ID against the spawned child. The saved PKTAP v1 records retain TCP flags and timing relative to the exchange. They use documentation addresses, normalized TCP sequence numbers, fixed ports and PID 500 for the observed curl process. A Python reader independently validates the packet checksums and reconstructs both HTTP byte streams before invoking CLI replay.
+
+Download the `sanitized-native-curl` artifact from a successful run. After unpacking it, run `python3 scripts/ci/native-fixture.py verify /path/to/unpacked --cli target/debug/netglobe`. The script prints the packet count and SHA-256. The provenance file records the runner OS, architecture and attribution method. This fixture exercises native loopback PKTAP and command-line attribution. Wi-Fi, VPN and browser attribution still require their own recordings.
+
 Run `cargo test -p ng-decode -p ng-capture -p ng-proto` on any supported Rust host. The packet tests exercise synthetic PKTAP v1/v2 headers, VLAN, truncated inputs, fragment association and overlap, extension-chain limits, pcap framing and payload windows. The wire tests include four frozen handshake frames.
 
 To curate a classic pcap fixture from a dedicated test account, first record only traffic to a public test destination. Then select the exact pair with `cargo run -p pcapanon -- input.pcap sample.pcap --local 10.0.0.42 --peer 198.51.100.12`. Output is a new LINKTYPE_PKTAP file, with the local address replaced by a documentation address and IP/transport checksums adjusted. Only selected TCP/UDP packets survive. Application bytes, short process names and the peer address can remain in the file. Review the output and process sidecar before adding it to the fixture inventory.

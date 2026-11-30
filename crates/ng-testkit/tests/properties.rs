@@ -8,7 +8,7 @@ proptest! {
     fn concatenated_directional_frames_round_trip(
         nonce in any::<u64>(),
         ports in prop::collection::vec(1..=65535u16, 0..65),
-        request_id in any::<u32>(),
+        request_id in 1..=u32::MAX,
         pids in prop::collection::vec(1..i32::MAX, 0..129),
     ) {
         let mut buffer = Vec::new();
@@ -49,11 +49,22 @@ proptest! {
     fn public_suffix_and_tracker_rules_are_stable(
         label in "[a-z][a-z0-9]{0,14}", child in "[a-z][a-z0-9]{0,12}"
     ) {
-        let domain = format!("{label}.com");
+        let domain = format!("{label}.example");
         let host = format!("{child}.{domain}");
         let base = registrable(&host).unwrap();
         prop_assert_eq!(registrable(&base), Some(base));
         let list = TrackerList::parse(&domain).unwrap();
         prop_assert!(list.matches(&host));
     }
+}
+
+#[test]
+fn tracker_suffix_stops_at_private_psl_boundary() {
+    assert_eq!(registrable("a.sa.com").as_deref(), Some("a.sa.com"));
+    assert!(!TrackerList::parse("sa.com").unwrap().matches("a.sa.com"));
+    assert!(
+        TrackerList::parse("a.sa.com")
+            .unwrap()
+            .matches("child.a.sa.com")
+    );
 }

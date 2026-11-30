@@ -1,0 +1,19 @@
+[
+  {
+    "groupKey": "synthetic:forwarded:bridge100",
+    "localPort": 50050,
+    "natCopy": false,
+    "path": "forwarded",
+    "proto": "TCP",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 443
+  },
+  {
+    "groupKey": "synthetic:unknown",
+    "localPort": 50150,
+    "natCopy": true,
+    "proto": "TCP",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 443
+  }
+]

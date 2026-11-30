@@ -106,6 +106,25 @@ impl TrackerList {
 mod tests {
     use super::*;
     #[test]
+    fn bundled_rules_are_registrable_and_keep_shared_hosts_unlisted() {
+        let list = TrackerList::builtin();
+        assert!(list.len() >= 270);
+        for host in &list.block {
+            assert_eq!(registrable(host).as_deref(), Some(host.as_str()), "{host}");
+        }
+        assert!(list.matches("sdk.fpjs.io"));
+        assert!(list.matches("pagead2.googlesyndication.com"));
+        for host in [
+            "www.google.com",
+            "www.yahoo.com",
+            "customer.amazonaws.com",
+            "www.facebook.com",
+            "example.test",
+        ] {
+            assert!(!list.matches(host), "{host}");
+        }
+    }
+    #[test]
     fn matches_per_label_with_exceptions() {
         let list = TrackerList::parse(
             "||ads.example.co.uk^\n@@||stats.ads.example.co.uk^\n0.0.0.0 track.example.org",

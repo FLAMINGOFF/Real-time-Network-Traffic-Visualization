@@ -21,6 +21,8 @@ enum Work {
     Command(String),
     #[cfg(target_os = "macos")]
     Helper(Box<ng_proto::HelperMsg>),
+    #[cfg(target_os = "macos")]
+    HelperPanicked,
 }
 
 #[derive(Clone)]
@@ -45,6 +47,7 @@ struct Shared {
     frame_builder: Mutex<FrameBuilder>,
     seq: AtomicU64,
     source_state: AtomicU8,
+    capture_gap_until: AtomicU64,
     failed: AtomicBool,
     home: Mutex<Home>,
     sink: Option<Sink>,
@@ -119,11 +122,13 @@ impl Shared {
             alert_new_count: engine.new_alert_count(),
             source_kind: self.config.kind as u8,
             source_state: self.source_state.load(Ordering::Acquire),
-            flags: if self.config.kind >= NG_SOURCE_SYNTHETIC {
-                64
-            } else {
-                0
-            },
+            flags: u32::from(engine.is_learning())
+                | (u32::from(time < self.capture_gap_until.load(Ordering::Relaxed)) << 1)
+                | (u32::from(
+                    !engine.has_location_database() && self.config.kind != NG_SOURCE_SYNTHETIC,
+                ) << 3)
+                | (u32::from(self.config.kind >= NG_SOURCE_SYNTHETIC) << 6)
+                | (u32::from(engine.store_state().0) << 7),
             ..Default::default()
         };
         let frame = self
@@ -167,6 +172,9 @@ impl NgEngine {
             Engine::new()
         };
         engine.set_locale(&config.locale);
+        if sink.is_some() {
+            engine.enable_alert_events();
+        }
         if config.kind < NG_SOURCE_SYNTHETIC && config.flags & NG_CFG_IN_MEMORY_STORE == 0 {
             if !config.data.is_dir() {
                 let mut builder = std::fs::DirBuilder::new();
@@ -202,6 +210,7 @@ impl NgEngine {
                 frame_builder: Mutex::new(FrameBuilder::default()),
                 seq: 0.into(),
                 source_state: 7.into(),
+                capture_gap_until: 0.into(),
                 failed: false.into(),
                 sink,
             }),
@@ -243,15 +252,17 @@ impl NgEngine {
         let worker = thread::Builder::new()
             .name("engine-core".into())
             .spawn(move || {
+                let mut sender = crate::events::Events::new(&events);
                 if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    core(&shared, &cancelled, rx, &events)
+                    core(&shared, &cancelled, rx, &mut sender)
                 }))
                 .is_err()
                 {
                     shared.failed.store(true, Ordering::Release);
-                    let _ = events.try_send(
-                        br#"{"type":"engine.state","data":{"state":"failed","reason":"panic"}}"#
-                            .to_vec(),
+                    cancelled.store(true, Ordering::Release);
+                    sender.emit(
+                        "engine.state",
+                        json!({"state":"failed","reason":"panic","thread":"engine-core"}),
                     );
                 }
             });
@@ -265,8 +276,15 @@ impl NgEngine {
             let sender = tx.clone();
             match thread::Builder::new()
                 .name("engine-helper".into())
-                .spawn(move || helper_loop(&shared, &cancelled, &sender))
-            {
+                .spawn(move || {
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        helper_loop(&shared, &cancelled, &sender)
+                    }))
+                    .is_err()
+                    {
+                        let _ = sender.send(Work::HelperPanicked);
+                    }
+                }) {
                 Ok(thread) => threads.push(thread),
                 Err(_) => {
                     stop.store(true, Ordering::Release);
@@ -367,6 +385,9 @@ impl NgEngine {
     }
 
     pub(crate) fn frame(&self, after: u64) -> Option<Arc<NgFrame>> {
+        if self.shared.failed.load(Ordering::Acquire) {
+            return None;
+        }
         self.shared
             .frame
             .load_full()
@@ -407,7 +428,10 @@ impl Replay {
                 None => match self.source.next_event()? {
                     ng_engine::ReplayEvent::Packet(p) => p,
                     ng_engine::ReplayEvent::Skipped => continue,
-                    ng_engine::ReplayEvent::End => return Ok(None),
+                    ng_engine::ReplayEvent::End => {
+                        engine.advance(engine.now_us());
+                        return Ok(None);
+                    }
                 },
             };
             if self.realtime {
@@ -421,22 +445,25 @@ impl Replay {
                     return Ok(Some(wait));
                 }
             }
-            let ts = packet.ts_us;
             engine.ingest(packet);
-            engine.advance(ts);
         }
         Ok(Some(Duration::ZERO))
     }
 }
 
-fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSender<Vec<u8>>) {
+fn core(
+    shared: &Shared,
+    stop: &AtomicBool,
+    rx: Receiver<Work>,
+    events: &mut crate::events::Events<'_>,
+) {
     let cfg = &shared.config;
-    let mut events = crate::events::Events::new(events);
     events.emit("engine.state", json!({"state":"running"}));
     {
         let mut engine = shared.engine.lock().unwrap();
         let fallback = cfg.resources.join("GeoFallback/dbip-country-lite.mmdb");
         let _ = engine.load_geo(&cfg.data.join("geo"), Some(&fallback));
+        events.query_result(&engine, "geo.status");
     }
     let mut replay = None;
     if cfg.kind == NG_SOURCE_PCAP_FILE {
@@ -452,6 +479,12 @@ fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSen
         shared.set_status(1, "running");
     }
     let mut last_state = u8::MAX;
+    let mut last_store = None;
+    let mut learning = false;
+    #[cfg(target_os = "macos")]
+    let mut last_batch: Option<(u64, u64)> = None;
+    #[cfg(target_os = "macos")]
+    let mut last_drops = None;
     let mut deadline = Instant::now();
     while !stop.load(Ordering::Acquire) {
         let mut replay_wait = Duration::MAX;
@@ -478,7 +511,10 @@ fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSen
             if state != last_state {
                 events.emit(
                     "source.status",
-                    json!({"kind":source_name(cfg.kind),"status":state}),
+                    json!({"kind":source_name(cfg.kind),"status":match state {
+                        0 => "connecting", 1 => "running", 2 => "stalled", 3 => "disconnected",
+                        4 => "versionMismatch", 5 => "unauthorized", 6 => "finished", _ => "stopped",
+                    }}),
                 );
                 last_state = state;
             }
@@ -488,7 +524,28 @@ fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSen
             } else if cfg.kind != NG_SOURCE_PCAP_FILE {
                 engine.advance(time);
             }
+            for (kind, data) in engine.take_alert_events() {
+                events.emit(kind, data);
+            }
+            if learning && !engine.is_learning() {
+                events.emit("learning.finished", json!({}));
+            }
+            learning = engine.is_learning();
+            let store = engine.store_state();
+            if last_store != Some(store) {
+                events.emit(
+                    "store.status",
+                    json!({"readOnly":store.0,
+                    "error":if store.1 { Some("history_write_failed") } else { None }}),
+                );
+                last_store = Some(store);
+            }
             shared.publish(&engine, engine.now_us());
+            if shared.sink.is_some()
+                && let Some(frame) = shared.frame.load().as_ref()
+            {
+                events.update_apps(frame);
+            }
             deadline = Instant::now() + Duration::from_millis(100);
         }
         match rx.recv_timeout(replay_wait.min(deadline.saturating_duration_since(Instant::now()))) {
@@ -557,11 +614,84 @@ fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSen
                     Some("geo.install_archive" | "geo.import_mmdb")
                 ) {
                     events.emit("geo.installed",json!({"edition":request["args"]["edition"],"ok":envelope["ok"],"error":envelope.get("error")}));
+                    if envelope["ok"] == true {
+                        events.query_result(&shared.engine.lock().unwrap(), "geo.status");
+                    }
+                }
+                if matches!(
+                    request["op"].as_str(),
+                    Some(
+                        "trackers.import"
+                            | "trackers.apply_update"
+                            | "trackers.remove"
+                            | "trackers.set_enabled"
+                    )
+                ) {
+                    events.emit("trackers.updated",json!({"listId":envelope["result"].get("listId").unwrap_or(&request["args"]["listId"]),
+                        "error":envelope.get("error")}));
                 }
                 events.emit("command.result", envelope);
             }
             #[cfg(target_os = "macos")]
+            Ok(Work::HelperPanicked) => {
+                shared.failed.store(true, Ordering::Release);
+                stop.store(true, Ordering::Release);
+                events.emit(
+                    "engine.state",
+                    json!({"state":"failed","reason":"panic","thread":"engine-helper"}),
+                );
+                return;
+            }
+            #[cfg(target_os = "macos")]
             Ok(Work::Helper(message)) => {
+                match &*message {
+                    ng_proto::HelperMsg::CaptureStarted(_) => {
+                        last_batch = None;
+                        last_drops = None;
+                    }
+                    ng_proto::HelperMsg::Stats(stats) => {
+                        let drops = stats
+                            .ps_drop
+                            .saturating_add(stats.ps_ifdrop)
+                            .saturating_add(stats.client_drops)
+                            .saturating_add(stats.records_dropped);
+                        let now = now_us();
+                        if let Some((old, from)) = last_drops
+                            && drops > old
+                        {
+                            shared
+                                .capture_gap_until
+                                .store(now.saturating_add(60_000_000), Ordering::Relaxed);
+                            events.emit(
+                                "capture.gap",
+                                json!({"fromUs":from,"toUs":now,"dropped":drops-old}),
+                            );
+                        }
+                        last_drops = Some((drops, now));
+                    }
+                    ng_proto::HelperMsg::PacketBatch(batch) => {
+                        if let Some((seq, time)) = last_batch
+                            && let Some(missing) = batch
+                                .seq
+                                .checked_sub(seq)
+                                .and_then(|delta| delta.checked_sub(1))
+                            && missing > 0
+                        {
+                            shared.capture_gap_until.store(
+                                batch.base_ts_us.saturating_add(60_000_000),
+                                Ordering::Relaxed,
+                            );
+                            events.emit("capture.gap",json!({"fromUs":time,"toUs":batch.base_ts_us,"missingBatches":missing}));
+                        }
+                        last_batch = Some((
+                            batch.seq,
+                            batch.base_ts_us.saturating_add(u64::from(
+                                batch.records.last().map_or(0, |record| record.ts_off_us),
+                            )),
+                        ));
+                    }
+                    _ => {}
+                }
                 if let ng_proto::HelperMsg::Error(error) = &*message {
                     events.emit(
                         "helper.error",

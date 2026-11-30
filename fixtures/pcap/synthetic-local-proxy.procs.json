@@ -1,0 +1,36 @@
+{
+  "localAddresses": [
+    "192.0.2.10",
+    "127.0.0.1"
+  ],
+  "processes": [
+    {
+      "bundleId": "com.apple.Safari",
+      "comm": "Safari",
+      "path": "/Applications/Safari.app/Contents/MacOS/Safari",
+      "pid": 100,
+      "ppid": 1,
+      "responsiblePid": null,
+      "startUs": 1
+    },
+    {
+      "bundleId": "example.fixture.LocalProxy",
+      "comm": "LocalProxy",
+      "path": "/Applications/LocalProxy.app/Contents/MacOS/LocalProxy",
+      "pid": 500,
+      "ppid": 1,
+      "responsiblePid": null,
+      "startUs": 1
+    }
+  ],
+  "sockets": [
+    {
+      "local": "127.0.0.1:7890",
+      "pid": 500,
+      "proto": 6,
+      "remote": null,
+      "so_handle": 1,
+      "tcp_state": 1
+    }
+  ]
+}

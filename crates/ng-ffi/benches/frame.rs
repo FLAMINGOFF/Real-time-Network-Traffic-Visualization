@@ -28,6 +28,61 @@ fn measure(c: &mut Criterion) {
             black_box(frame.view());
         })
     });
+    let indexed: Vec<_> = engine.frame_rows().collect();
+    let dense = engine.flow_rows();
+    let checksum = |r: &ng_engine::FlowRow| r.bytes_down.wrapping_add(r.bytes_up);
+    c.bench_function("frame_scan_id_index", |b| {
+        b.iter(|| {
+            black_box(
+                engine
+                    .frame_rows()
+                    .map(checksum)
+                    .fold(0u64, u64::wrapping_add),
+            )
+        })
+    });
+    c.bench_function("frame_scan_hash_table", |b| {
+        b.iter(|| {
+            black_box(
+                engine
+                    .unordered_frame_rows()
+                    .map(checksum)
+                    .fold(0u64, u64::wrapping_add),
+            )
+        })
+    });
+    c.bench_function("frame_scan_borrowed", |b| {
+        b.iter(|| {
+            black_box(
+                indexed
+                    .iter()
+                    .copied()
+                    .map(checksum)
+                    .fold(0u64, u64::wrapping_add),
+            )
+        })
+    });
+    c.bench_function("frame_scan_dense", |b| {
+        b.iter(|| black_box(dense.iter().map(checksum).fold(0u64, u64::wrapping_add)))
+    });
+    c.bench_function("frame_build_borrowed", |b| {
+        b.iter(|| {
+            black_box(
+                builder
+                    .build(indexed.iter().copied(), header, engine.frame_filter())
+                    .view(),
+            )
+        })
+    });
+    c.bench_function("frame_build_dense", |b| {
+        b.iter(|| {
+            black_box(
+                builder
+                    .build(dense.iter(), header, engine.frame_filter())
+                    .view(),
+            )
+        })
+    });
     let mut apps = builder.build_for_engine(&engine, header).apps;
     let hashes: Vec<_> = apps
         .iter()

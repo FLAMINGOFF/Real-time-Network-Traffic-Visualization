@@ -12,6 +12,25 @@ fn header(time: u64) -> NgFrameHeader {
         ..Default::default()
     }
 }
+#[test]
+fn custom_app_color_reaches_the_abi_and_clears_to_palette() {
+    let mut engine = Engine::demo();
+    let id = engine.frame_rows().next().unwrap().app_id;
+    let mut b = FrameBuilder::default();
+    for (color, want) in [(Some("#1234ab"), Some(0x1234ab)), (None, None)] {
+        let reply = engine.command(
+            &serde_json::json!({"op":"apps.set_color","args":{"appId":id,"rgb":color}}).to_string(),
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&reply).unwrap()["ok"],
+            true
+        );
+        let f = b.build_for_engine(&engine, header(engine.now_us()));
+        let slot = f.apps.iter().find(|s| s.app_id == id).unwrap();
+        assert_eq!(slot.flags & 16 != 0, want.is_some());
+        assert_eq!(slot.color_override, want.unwrap_or(0));
+    }
+}
 fn base() -> FlowRow {
     let mut r = Engine::demo().flow_rows().remove(0);
     r.first_seen_us = 1_000_000;

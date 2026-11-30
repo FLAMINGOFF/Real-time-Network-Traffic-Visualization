@@ -3,7 +3,7 @@ import SwiftUI
 import simd
 
 private struct Uniforms {
-  var rotation, lens, screen, options: SIMD4<Float>
+  var rotation, lens, screen, options, starView: SIMD4<Float>
 }
 
 struct GlobeView: NSViewRepresentable {
@@ -64,7 +64,9 @@ final class GlobeSurface: MTKView {
   private var focusTarget: SIMD2<Float>?
   private var stars = false
   private var blend: Float = 0
-  private var paused = false
+  private var phase: Float = 0
+  private var starTarget: SIMD2<Float>?
+  private var animationStopped = false
   private var reduced = false
   private var autoRotate = true
   private var arcSegments = 64
@@ -160,7 +162,7 @@ final class GlobeSurface: MTKView {
     contrast: Bool = false, bloom: Bool = true
   ) {
     self.stars = stars
-    self.paused = paused
+    animationStopped = paused
     self.reduced = reduced
     self.autoRotate = autoRotate
     highContrast = contrast
@@ -186,6 +188,9 @@ final class GlobeSurface: MTKView {
       camera.latitude = origin.latitude * .pi / 180
       camera.longitude = origin.longitude * .pi / 180
       camera.radius = 4.3
+      camera.starPan = .zero
+      camera.starRadius = 5
+      starTarget = nil
       velocity = .zero
       focusTarget = nil
     }
@@ -216,20 +221,22 @@ final class GlobeSurface: MTKView {
     let dt = Float(min(0.1, now - lastDraw))
     lastDraw = now
     let goal: Float = stars ? 1 : 0
-    if reduced || paused {
-      blend = goal
-    } else {
-      blend += (goal - blend) * min(1, dt * 8)
-      if abs(goal - blend) < 0.002 { blend = goal }
-    }
-    if !paused && !reduced {
+    let step = dt / (reduced ? 0.3 : 1.2)
+    phase = animationStopped ? goal : (stars ? min(1, phase + step) : max(0, phase - step))
+    blend =
+      reduced ? phase : (phase < 0.5 ? 4 * phase * phase * phase : 1 - pow(-2 * phase + 2, 3) / 2)
+    if !animationStopped && !reduced {
       clock += dt
       if let target = focusTarget {
         let angle = atan2(sin(target.x - camera.longitude), cos(target.x - camera.longitude))
         camera.longitude += angle * min(1, dt * 7)
         camera.latitude += (target.y - camera.latitude) * min(1, dt * 7)
         if abs(angle) + abs(target.y - camera.latitude) < 0.003 { focusTarget = nil }
-      } else if !dragged {
+      } else if stars, let target = starTarget {
+        let delta = target - camera.starPan
+        camera.starPan += delta * min(1, dt * 12)
+        if abs(delta.x) + abs(delta.y) < 0.001 { starTarget = nil }
+      } else if !dragged && phase == 0 {
         camera.longitude += velocity.x * dt
         camera.latitude = max(-1.52, min(1.52, camera.latitude + velocity.y * dt))
         velocity *= exp(-5 * dt)
@@ -259,7 +266,8 @@ final class GlobeSurface: MTKView {
     let now = ProcessInfo.processInfo.systemUptime
     gpuTimes.append((now, duration))
     gpuTimes.removeAll { now - $0.time > 31 }
-    guard !reduced && !paused && now - lastAdjustment >= 10, let first = gpuTimes.first else {
+    guard !reduced && !animationStopped && now - lastAdjustment >= 10, let first = gpuTimes.first
+    else {
       return
     }
     let hz = window?.screen?.maximumFramesPerSecond ?? 60
@@ -294,10 +302,12 @@ final class GlobeSurface: MTKView {
     var uniforms = Uniforms(
       rotation: camera.rotation,
       lens: SIMD4(
-        Float(size.width / max(1, size.height)), camera.radius, OrbitCamera.tangent, blend),
+        Float(size.width / max(1, size.height)),
+        camera.radius * (1 - blend) + camera.starRadius * blend, OrbitCamera.tangent, blend),
       screen: SIMD4(
         Float(size.width), Float(size.height), scale, time),
-      options: SIMD4(Float(arcSegments), highContrast ? 1 : 0, reduced ? 1 : 0, 0))
+      options: SIMD4(Float(arcSegments), highContrast ? 1 : 0, reduced ? 1 : 0, 0),
+      starView: SIMD4(camera.starPan.x, camera.starPan.y, 0, 0))
     encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setRenderPipelineState(pipeline.globe)
@@ -390,6 +400,7 @@ final class GlobeSurface: MTKView {
   }
 
   private func hit(_ point: CGPoint) -> PickTarget? {
+    guard stars ? blend == 1 : blend == 0 else { return nil }
     guard let scene else { return nil }
     var best: PickTarget?
     var distance: CGFloat = 13
@@ -451,6 +462,7 @@ final class GlobeSurface: MTKView {
     lastInput = ProcessInfo.processInfo.systemUptime
     velocity = .zero
     focusTarget = nil
+    starTarget = nil
     dragged = false
   }
   override func mouseDragged(with event: NSEvent) {
@@ -460,6 +472,12 @@ final class GlobeSurface: MTKView {
       return
     }
     dragged = true
+    if stars {
+      let scale = Float(2 * OrbitCamera.tangent * camera.starRadius) / Float(max(1, bounds.height))
+      camera.starPan += SIMD2(-Float(event.deltaX), Float(event.deltaY)) * scale
+      lastInput = ProcessInfo.processInfo.systemUptime
+      return
+    }
     let delta =
       SIMD2(Float(-event.deltaX), Float(event.deltaY)) * Float(3.0 / max(1, bounds.height))
     camera.longitude += delta.x
@@ -472,9 +490,14 @@ final class GlobeSurface: MTKView {
     guard !dragged else { return }
     let target = hit(convert(event.locationInWindow, from: nil))
     onPick?(target?.selection)
+    if event.clickCount == 2, stars, let target {
+      let point = SIMD2(target.position.x, target.position.y)
+      if reduced || animationStopped { camera.starPan = point } else { starTarget = point }
+      return
+    }
     if event.clickCount == 2, let location = target?.coordinate {
       let target = SIMD2(location.longitude, location.latitude) * (.pi / 180)
-      if reduced || paused {
+      if reduced || animationStopped {
         camera.longitude = target.x
         camera.latitude = target.y
       } else {
@@ -484,11 +507,18 @@ final class GlobeSurface: MTKView {
   }
   override func scrollWheel(with event: NSEvent) {
     lastInput = ProcessInfo.processInfo.systemUptime
-    camera.radius = max(1.7, min(7, camera.radius * exp(Float(event.scrollingDeltaY) * 0.009)))
+    zoom(exp(Float(event.scrollingDeltaY) * 0.009))
   }
   override func magnify(with event: NSEvent) {
     lastInput = ProcessInfo.processInfo.systemUptime
-    camera.radius = max(1.7, min(7, camera.radius * exp(-Float(event.magnification))))
+    zoom(exp(-Float(event.magnification)))
+  }
+  private func zoom(_ change: Float) {
+    if stars {
+      camera.starRadius = max(1.25, min(10, camera.starRadius * change))
+    } else {
+      camera.radius = max(1.7, min(7, camera.radius * change))
+    }
   }
   override func keyDown(with event: NSEvent) {
     lastInput = ProcessInfo.processInfo.systemUptime
@@ -499,8 +529,8 @@ final class GlobeSurface: MTKView {
     case 126: camera.latitude = min(1.52, camera.latitude + 0.1)
     default:
       switch event.charactersIgnoringModifiers {
-      case "=", "+": camera.radius = max(1.7, camera.radius * 0.9)
-      case "-": camera.radius = min(7, camera.radius * 1.1)
+      case "=", "+": zoom(0.9)
+      case "-": zoom(1.1)
       default: super.keyDown(with: event)
       }
     }

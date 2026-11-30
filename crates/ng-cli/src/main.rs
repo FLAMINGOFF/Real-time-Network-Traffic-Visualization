@@ -152,6 +152,7 @@ fn capture(opt: Options, top: bool, raw: bool) -> Result<(), String> {
                 }
             });
             e.ingest(Packet {
+                new_interface: None,
                 ts_us,
                 record,
                 comm,

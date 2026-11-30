@@ -1,0 +1,18 @@
+[
+  {
+    "groupKey": "bundle:example.fixture.Updater",
+    "localPort": 50020,
+    "pid": 301,
+    "proto": "TCP",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 443
+  },
+  {
+    "groupKey": "path:/usr/libexec/nsurlsessiond",
+    "localPort": 50021,
+    "pid": 300,
+    "proto": "TCP",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 80
+  }
+]

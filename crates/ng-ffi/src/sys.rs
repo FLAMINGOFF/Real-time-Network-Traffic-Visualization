@@ -4,13 +4,39 @@ use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Once, OnceLock};
 
 const VERSION: &[u8] = concat!(env!("NETGLOBE_BUILD_VERSION"), "\0").as_bytes();
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 type Logger = (usize, extern "C" fn(*mut c_void, u8, *const u8, usize), u8);
 static LOGGER: OnceLock<Logger> = OnceLock::new();
+static PANIC_HOOK: Once = Once::new();
 thread_local! {static IN_EVENT:Cell<bool>=const{Cell::new(false)};}
+
+fn install_panic_hook() {
+    PANIC_HOOK.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let thread = std::thread::current();
+            if !thread.name().is_some_and(|name| {
+                matches!(name, "engine-core" | "engine-events" | "engine-helper")
+            }) {
+                previous(info);
+                return;
+            }
+            if let Some(&(ctx, callback, level)) = LOGGER.get()
+                && level >= 1
+            {
+                let mut message = format!("{} panicked", thread.name().unwrap_or("engine"));
+                if let Some(loc) = info.location() {
+                    let file = loc.file().rsplit(['/', '\\']).next().unwrap_or("unknown");
+                    message.push_str(&format!(" in {file}:{}", loc.line()));
+                }
+                callback(ctx as *mut c_void, 1, message.as_ptr(), message.len());
+            }
+        }));
+    });
+}
 
 fn guarded(action: impl FnOnce() -> i32) -> i32 {
     catch_unwind(AssertUnwindSafe(action)).unwrap_or_else(|_| {
@@ -108,6 +134,7 @@ pub extern "C" fn ng_engine_create(cfg: *const NgConfig, out: *mut *mut NgEngine
         }
         // SAFETY: The config size was checked, and cfg is borrowed only in this call.
         let cfg = unsafe { &*cfg };
+        install_panic_hook();
         if cfg._reserved != 0
             || cfg.source_kind > NG_SOURCE_PCAP_FILE
             || cfg.flags & !(NG_CFG_IN_MEMORY_STORE | NG_CFG_REPLAY_REALTIME) != 0

@@ -6,9 +6,10 @@ struct Uniforms {
     float4 lens;     // aspect ratio, camera radius, tan(vertical FOV / 2), star blend
     float4 screen;   // drawable width, height, backing scale, animation clock
     float4 options;  // arc segments, increased contrast, reduced motion, reserved
+    float4 starView; // pan in the plane facing the camera
 };
-struct RouteGPU { float4 start, end, color, rates; };
-struct NodeGPU { float4 position, color, style; };
+struct RouteGPU { float4 start, end, color, rates, anchorStart, anchorEnd; };
+struct NodeGPU { float4 position, color, style, anchor; };
 struct SkyVertex { float4 position [[position]]; float2 ndc; };
 struct Surface { float4 color [[color(0)]]; float depth [[depth(any)]]; };
 struct LineVertex { float4 position [[position]]; float4 color; float4 effects; float t; };
@@ -47,13 +48,15 @@ fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[b
     float3 eye = float3(0, 0, u.lens.y);
     float3 ray = normalize(float3(uv.x * u.lens.x * u.lens.z, uv.y * u.lens.z, -1));
     float b = dot(ray, eye);
-    float det = b*b - dot(eye, eye) + 1.0;
+    float fade = u.options.z > .5 ? u.lens.w : smoothstep(0.0,.6,u.lens.w);
+    float radius = u.options.z > .5 ? 1.0 : mix(1.0,.85,fade);
+    float det = b*b - dot(eye, eye) + radius*radius;
     if (det < 0 || u.lens.w >= .999) {
         float halo = exp(-max(-det, 0.0) * 20.0) * (1.0 - u.lens.w);
         return {float4(space + float3(.012,.062,.10)*halo, 1), 1};
     }
     float3 hit = eye + (-b - sqrt(det)) * ray;
-    float3 globe = unrotate(hit, u.rotation);
+    float3 globe = unrotate(hit/radius, u.rotation);
     float lon = atan2(globe.x, globe.z), lat = asin(clamp(globe.y, -1.0, 1.0));
     float2 map = float2(.5 + lon / (2*M_PI_F), .5 - lat/M_PI_F);
     constexpr sampler s(coord::normalized, s_address::repeat, t_address::clamp_to_edge, filter::linear);
@@ -69,7 +72,7 @@ fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[b
     surface = (surface + float3(.011, .021, .027)*graticule) * sun;
     if (u.options.y < .5 && u.options.x > 16) surface += pow(1.0 - max(0.0, dot(hit, -ray)), 3.8) * float3(.023,.16,.22);
     float4 cp = clip(hit,u);
-    return {float4(mix(surface, space, u.lens.w), 1), (u.lens.w > .51 ? 1.0 : cp.z/cp.w)};
+    return {float4(mix(surface, space, fade), 1), (u.lens.w > .001 ? 1.0 : cp.z/cp.w)};
 }
 
 float3 curve(RouteGPU r, float t) {
@@ -86,7 +89,12 @@ float3 curve(RouteGPU r, float t) {
 }
 float4 pathClip(RouteGPU r, float t, constant Uniforms &u) {
     float3 v = curve(r,t);
-    return clip(r.rates.w > .5 ? v : rotate(v,u.rotation), u);
+    if (r.rates.w > .5) {
+        float3 target = v-u.starView.xyz;
+        float3 anchor = rotate(mix(r.anchorStart.xyz,r.anchorEnd.xyz,t),u.rotation);
+        v = u.options.z > .5 ? target : mix(anchor,target,u.lens.w);
+    } else { v = rotate(v,u.rotation); }
+    return clip(v,u);
 }
 vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
     constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]]) {
@@ -96,7 +104,9 @@ vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[insta
     float2 tangent = (b.xy/b.w - a.xy/a.w)*u.screen.xy;
     float2 normal = float2(-tangent.y,tangent.x)/max(length(tangent),.001);
     p.xy += normal * (vertexID%2 == 0 ? -1.0 : 1.0) * max(r.start.w,2.0*u.options.y) * u.screen.z/u.screen.xy * p.w;
-    float opacity = (r.rates.w > .5 ? u.lens.w : 1.0-u.lens.w)*r.color.a;
+    float fade = r.rates.w > .5 ? smoothstep(.5,1.0,u.lens.w) : 1.0-smoothstep(0.0,.5,u.lens.w);
+    if (u.options.z > .5) fade = r.rates.w > .5 ? u.lens.w : 1.0-u.lens.w;
+    float opacity = fade*r.color.a;
     return {p,float4(r.color.rgb,opacity),float4(r.rates.xy,u.screen.w,r.end.w),t};
 }
 fragment float4 routeFragment(LineVertex in [[stage_in]]) {
@@ -111,8 +121,14 @@ vertex PointVertex nodeVertex(uint id [[vertex_id]], constant Uniforms &u [[buff
                               const device NodeGPU *nodes [[buffer(1)]]) {
     NodeGPU n = nodes[id];
     bool star = n.style.y > .5;
-    float opacity = n.color.a * (star ? u.lens.w : 1.0-u.lens.w);
-    float4 p = clip(star ? n.position.xyz : rotate(n.position.xyz,u.rotation),u);
+    float weight = u.options.z > .5 ? u.lens.w : smoothstep(0.0,.3,u.lens.w);
+    float opacity = n.color.a*(star ? weight : 1.0-weight);
+    float3 position = rotate(n.position.xyz,u.rotation);
+    if (star) {
+        float3 target = n.position.xyz-u.starView.xyz;
+        position = u.options.z > .5 ? target : mix(rotate(n.anchor.xyz,u.rotation),target,u.lens.w);
+    }
+    float4 p = clip(position,u);
     p.z -= .0001*p.w;
     float pulse = n.style.z >= 2.0 && u.options.z < .5 ? (1+.15*sin(4*u.screen.w + float(id))) : 1.0;
     return {p, n.position.w*u.screen.z*pulse, float4(n.color.rgb,opacity), n.style.x};

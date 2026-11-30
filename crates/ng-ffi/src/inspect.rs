@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl NgFrame {
-    pub(super) fn string_at(&self, reference: NgStrRef) -> &str {
+    pub(crate) fn string_at(&self, reference: NgStrRef) -> &str {
         let start = reference.off as usize;
         let end = start + reference.len as usize;
         std::str::from_utf8(&self.strings[start..end]).unwrap_or_default()

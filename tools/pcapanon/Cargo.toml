@@ -9,3 +9,7 @@ publish=false
 
 [dependencies]
 ng-decode.workspace=true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+ng-capture.workspace=true
+ng-proto.workspace=true

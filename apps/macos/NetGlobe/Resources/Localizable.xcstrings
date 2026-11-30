@@ -307,6 +307,23 @@
         }
       }
     },
+    "All groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All groups"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部分组"
+          }
+        }
+      }
+    },
     "All history": {
       "extractionState": "manual",
       "localizations": {
@@ -456,6 +473,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "应用"
+          }
+        }
+      }
+    },
+    "Application color": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application color"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用颜色"
           }
         }
       }
@@ -800,6 +834,23 @@
         }
       }
     },
+    "Change color…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change color…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改颜色…"
+          }
+        }
+      }
+    },
     "Changes saved.": {
       "extractionState": "manual",
       "localizations": {
@@ -813,6 +864,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存更改。"
+          }
+        }
+      }
+    },
+    "Chart limited to 10,000 recorded groups.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chart limited to 10,000 recorded groups."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图表最多显示一万组历史记录。"
           }
         }
       }
@@ -1888,6 +1956,23 @@
         }
       }
     },
+    "Group by": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group by"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组方式"
+          }
+        }
+      }
+    },
     "HTTPS subscription URL": {
       "extractionState": "manual",
       "localizations": {
@@ -2309,6 +2394,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近 7 天"
+          }
+        }
+      }
+    },
+    "Last hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last hour"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一小时"
           }
         }
       }
@@ -2857,6 +2959,23 @@
         }
       }
     },
+    "No recorded traffic in this period.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recorded traffic in this period."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此时段没有已记录的流量。"
+          }
+        }
+      }
+    },
     "No server name observed": {
       "extractionState": "manual",
       "localizations": {
@@ -3146,6 +3265,23 @@
         }
       }
     },
+    "Period": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间范围"
+          }
+        }
+      }
+    },
     "Permission required": {
       "extractionState": "manual",
       "localizations": {
@@ -3299,6 +3435,23 @@
         }
       }
     },
+    "Recorded traffic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded traffic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记录流量"
+          }
+        }
+      }
+    },
     "Remote endpoint": {
       "extractionState": "manual",
       "localizations": {
@@ -3401,6 +3554,23 @@
         }
       }
     },
+    "Restart analysis": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart analysis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新启动分析"
+          }
+        }
+      }
+    },
     "Restart learning": {
       "extractionState": "manual",
       "localizations": {
@@ -3448,6 +3618,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新开始学习期？"
+          }
+        }
+      }
+    },
+    "Restore default color": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore default color"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复默认颜色"
           }
         }
       }
@@ -3550,6 +3737,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "运行中"
+          }
+        }
+      }
+    },
+    "Save": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
           }
         }
       }
@@ -4098,6 +4302,40 @@
         }
       }
     },
+    "This color has low contrast against land.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This color has low contrast against land."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此颜色与陆地之间的对比度较低。"
+          }
+        }
+      }
+    },
+    "This color is close to the risk indicator colors.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This color is close to the risk indicator colors."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此颜色接近风险提示色。"
+          }
+        }
+      }
+    },
     "This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.": {
       "extractionState": "manual",
       "localizations": {
@@ -4179,6 +4417,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "跟踪器列表"
+          }
+        }
+      }
+    },
+    "Traffic analysis stopped after repeated failures.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic analysis stopped after repeated failures."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多次重试后流量分析已停止。"
+          }
+        }
+      }
+    },
+    "Traffic analysis stopped. Restarting in %lld seconds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic analysis stopped. Restarting in %lld seconds."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流量分析已停止，将在 %lld 秒后重启。"
           }
         }
       }

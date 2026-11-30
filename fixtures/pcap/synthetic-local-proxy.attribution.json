@@ -1,0 +1,40 @@
+[
+  {
+    "groupKey": "bundle:com.apple.Safari",
+    "host": "203.0.113.10",
+    "localPort": 50040,
+    "proto": "TCP",
+    "proxyLeg": true,
+    "remoteIp": "127.0.0.1",
+    "remotePort": 7890
+  },
+  {
+    "groupKey": "bundle:com.apple.Safari",
+    "host": "203.0.113.10",
+    "localPort": 50041,
+    "proto": "TCP",
+    "proxyLeg": true,
+    "remoteIp": "127.0.0.1",
+    "remotePort": 7890
+  },
+  {
+    "confidence": 60,
+    "groupKey": "bundle:com.apple.Safari",
+    "localPort": 50042,
+    "path": "proxy",
+    "proto": "TCP",
+    "proxyApp": "LocalProxy",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 443
+  },
+  {
+    "confidence": 60,
+    "groupKey": "bundle:com.apple.Safari",
+    "localPort": 50043,
+    "path": "proxy",
+    "proto": "TCP",
+    "proxyApp": "LocalProxy",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 8443
+  }
+]

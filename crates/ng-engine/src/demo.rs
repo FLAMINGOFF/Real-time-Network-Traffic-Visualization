@@ -190,6 +190,7 @@ impl Engine {
                 };
                 let size = if out { count } else { count * (i as u32 + 1) };
                 self.ingest(Packet {
+                    new_interface: None,
                     ts_us: now,
                     comm: APPS[app].into(),
                     record: PacketRecord {

@@ -1,0 +1,20 @@
+[
+  {
+    "groupKey": "bundle:com.google.Chrome",
+    "host": "example.com",
+    "localPort": 50010,
+    "nameSource": "quicSni",
+    "proto": "UDP",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 443
+  },
+  {
+    "groupKey": "bundle:com.google.Chrome",
+    "host": "example.com",
+    "localPort": 50011,
+    "nameSource": "quicSni",
+    "proto": "UDP",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 443
+  }
+]

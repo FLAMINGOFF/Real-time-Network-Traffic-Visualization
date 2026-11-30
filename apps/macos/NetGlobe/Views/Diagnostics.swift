@@ -44,7 +44,10 @@ enum DiagnosticArchive {
       at: store.position(date: start),
       matching: NSPredicate(
         format: "subsystem == %@ AND category == %@", "io.github.flamingoff.netglobe", "engine"))
-    let allowed: Set<String> = ["engine.open", "engine.ready", "engine.failed", "engine.stop"]
+    let allowed: Set<String> = [
+      "engine.open", "engine.ready", "engine.failed", "engine.stop",
+      "engine.ffi.failed", "engine.ffi.error", "engine.ffi.warning", "engine.ffi.event",
+    ]
     let iso = ISO8601DateFormatter()
     var events: [String] = []
     for case let line as OSLogEntryLog in entries

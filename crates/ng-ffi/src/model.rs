@@ -336,7 +336,42 @@ impl FrameBuilder {
             self.flow_arc = None;
             self.selection = selection;
         }
-        self.build(engine.frame_rows(), header, engine.frame_filter())
+        // Flow ids are usually dense. A sequential table scan followed by
+        // placement at the id offset preserves replay order without hashing
+        // each socket tuple a second time. Old long-lived flows can make the
+        // id span sparse; sort cached numeric ids in that case.
+        let frame_rows = engine
+            .frame_id_range()
+            .map(|(first, last, count)| {
+                let span = last.saturating_sub(first).saturating_add(1);
+                if span <= count.saturating_mul(2) as u64 {
+                    let mut slots = vec![None; span as usize];
+                    for row in engine.unordered_frame_rows() {
+                        slots[(row.flow_id - first) as usize] = Some(row);
+                    }
+                    slots
+                } else {
+                    let mut rows: Vec<_> = engine
+                        .unordered_frame_rows()
+                        .map(|r| (r.flow_id, r))
+                        .collect();
+                    rows.sort_unstable_by_key(|(id, _)| *id);
+                    rows.into_iter().map(|(_, r)| Some(r)).collect()
+                }
+            })
+            .unwrap_or_default();
+        let mut frame = self.build(
+            frame_rows.into_iter().flatten(),
+            header,
+            engine.frame_filter(),
+        );
+        for app in &mut frame.apps {
+            if let Some(rgb) = engine.app_color(app.app_id) {
+                app.flags |= 16;
+                app.color_override = rgb & 0x00ff_ffff;
+            }
+        }
+        frame
     }
     pub(crate) fn build<'a>(
         &mut self,
@@ -363,7 +398,7 @@ impl FrameBuilder {
             {
                 self.flow_arc = Some(pair_id(r.app_id, place.id()));
             }
-            self.windows.observe(r);
+            self.windows.observe(r, filter.4 != 0);
             (r, r.up_bps as f32, r.down_bps as f32, u32::from(!r.ended))
         });
         let (mut live_header, mut live_filter) = (header, filter);

@@ -131,13 +131,32 @@ fn byte_hash(frame: &NgFrame) -> String {
 
 #[test]
 fn replay_matches_golden_frames_and_independent_tcp_attribution() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pcap");
+    let mut captures: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|item| item.unwrap().path())
+        .filter(|path| {
+            path.extension().is_some_and(|ext| ext == "pcap")
+                && path.with_extension("attribution.json").exists()
+        })
+        .collect();
+    captures.sort();
+    assert!(!captures.is_empty());
+    for capture in captures {
+        check_capture(
+            &capture,
+            crate::NG_ABI_VERSION,
+            crate::NG_SOURCE_PCAP_FILE as u8,
+        );
+    }
+}
+
+#[cfg(test)]
+fn check_capture(fixture: &std::path::Path, abi_version: u32, source_kind: u8) {
     use ng_engine::{Engine, ReplayEvent, ReplaySource};
     use serde_json::{Value, json};
     use std::fs;
-    use std::path::Path;
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/pcap/synthetic-terminal-http.pcap");
-    let mut replay = ReplaySource::open(&fixture).unwrap();
+    let mut replay = ReplaySource::open(fixture).unwrap();
     let mut engine = Engine::new();
     replay.configure(&mut engine);
     let mut packets = Vec::new();
@@ -165,8 +184,8 @@ fn replay_matches_golden_frames_and_independent_tcp_attribution() {
                 seq: second - start + 1,
                 engine_time_us: boundary,
                 magic: 0x3146474e,
-                abi_version: crate::NG_ABI_VERSION,
-                source_kind: crate::NG_SOURCE_PCAP_FILE as u8,
+                abi_version,
+                source_kind,
                 ..Default::default()
             },
         );
@@ -207,7 +226,7 @@ fn replay_matches_golden_frames_and_independent_tcp_attribution() {
         .unwrap();
     }
     let expected: Value = serde_json::from_slice(&fs::read(expectation).unwrap()).unwrap();
-    assert_eq!(actual, expected);
+    assert_eq!(actual, expected, "{}", fixture.display());
 
     let truth: Value =
         serde_json::from_slice(&fs::read(fixture.with_extension("attribution.json")).unwrap())
@@ -217,20 +236,25 @@ fn replay_matches_golden_frames_and_independent_tcp_attribution() {
     assert_eq!(expected_flows.len(), rows.len());
     let mut matched = 0;
     let mut total = 0;
-    for row in rows.iter().filter(|row| row.proto == "TCP") {
+    for row in &rows {
         let bytes = row.bytes_up + row.bytes_down;
-        total += bytes;
         let expected = expected_flows
             .iter()
             .find(|f| {
                 f["localPort"] == row.local_port
                     && f["remotePort"] == row.remote_port
                     && f["remoteIp"] == row.remote_ip.to_string()
+                    && f["proto"].as_str().unwrap_or("TCP") == row.proto
             })
             .unwrap();
-        if expected["groupKey"] == row.group_key {
-            matched += bytes;
+        if row.proto == "TCP" {
+            total += bytes;
+            if expected["groupKey"] == row.group_key {
+                matched += bytes;
+            }
+        } else {
+            assert_eq!(expected["groupKey"], row.group_key);
         }
     }
-    assert!(total > 0 && matched * 100 >= total * 98);
+    assert!(matched * 100 >= total * 98, "{}", fixture.display());
 }

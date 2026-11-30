@@ -156,3 +156,32 @@ fn timeouts_release_flow_and_retention_zero_suppresses_history() {
     std::fs::remove_file(dir.join("netglobe.sqlite")).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+#[test]
+fn appearance_survives_reopening_and_can_restore_default_color() {
+    let dir = std::env::temp_dir().join(format!("ng-app-pref-{}", std::process::id()));
+    let mut e = Engine::new();
+    e.open_store(&dir).unwrap();
+    e.replay_file(&fixture()).unwrap();
+    let id = e.flow_rows()[0].app_id;
+    assert_eq!(
+        serde_json::from_str::<Value>(&e.command(
+            &json!({"op":"apps.set_color","args":{"appId":id,"rgb":"#03B0CE"}}).to_string()
+        ))
+        .unwrap()["ok"],
+        true
+    );
+    e.command(&json!({"op":"apps.set_hidden","args":{"appId":id,"hidden":true}}).to_string());
+    drop(e);
+    let mut e = Engine::new();
+    e.open_store(&dir).unwrap();
+    e.replay_file(&fixture()).unwrap();
+    assert_eq!(e.app_color(id), Some(0x03b0ce));
+    let app = query(&e, "apps.get", json!({"appId":id}));
+    assert_eq!(app["hidden"], true);
+    assert_eq!(app["colorOverride"], "#03B0CE");
+    e.command(&json!({"op":"apps.set_color","args":{"appId":id,"rgb":null}}).to_string());
+    assert_eq!(e.app_color(id), None);
+    drop(e);
+    std::fs::remove_file(dir.join("netglobe.sqlite")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

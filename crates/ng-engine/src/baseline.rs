@@ -65,14 +65,24 @@ impl Baseline {
         if day.saturating_add(7) < newest {
             return;
         }
-        self.daily.retain(|d, _| d.saturating_add(7) >= newest);
+        if self
+            .daily
+            .first_key_value()
+            .is_some_and(|(&first, _)| first.saturating_add(7) < newest)
+        {
+            self.daily.retain(|d, _| d.saturating_add(7) >= newest);
+        }
         let bucket = self.daily.entry(day).or_default();
         bucket.bytes = bucket.bytes.saturating_add(u64::from(bytes));
         if let Some(iso) = country
             && iso.len() == 2
             && iso.bytes().all(|b| b.is_ascii_uppercase())
         {
-            let c = bucket.countries.entry(iso.to_owned()).or_default();
+            let c = if let Some(existing) = bucket.countries.get_mut(iso) {
+                existing
+            } else {
+                bucket.countries.entry(iso.to_owned()).or_default()
+            };
             c.bytes = c.bytes.saturating_add(u64::from(bytes));
             if c.apps.len() < 4 && !c.apps.contains(&app) {
                 c.apps.push(app);
@@ -152,5 +162,30 @@ impl Baseline {
             note("direct".into());
         }
         self.dirty = true;
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::Baseline;
+    use crate::DAY;
+    #[test]
+    fn rarity_uses_previous_seven_complete_days_and_three_distinct_apps() {
+        let mut b = Baseline::default();
+        b.record_traffic(0, 1, Some("JP"), 1_000_000); // Old day falls outside day 8's window.
+        b.record_traffic(DAY, 1, None, 1_000_000); // Unlocated bytes still contribute to the denominator.
+        b.record_traffic(2 * DAY, 1, Some("JP"), 500);
+        b.record_traffic(3 * DAY, 1, Some("JP"), 500);
+        for d in 1..=4 {
+            b.record_traffic(d * DAY, d as u32, Some("DE"), 1);
+        }
+        b.record_traffic(7 * DAY, 1, Some("GB"), 60_000);
+        b.record_traffic(8 * DAY, 1, Some("JP"), 500_000); // Partial current day is excluded.
+        let rare = b.rare_countries(8 * DAY);
+        assert!(rare.contains("JP"));
+        assert!(!rare.contains("DE"));
+        assert!(!rare.contains("GB"));
+        let restored: Baseline = serde_json::from_value(serde_json::to_value(&b).unwrap()).unwrap();
+        assert_eq!(restored.rare_countries(8 * DAY), rare);
+        assert!(!restored.rare_countries(9 * DAY).contains("JP"));
     }
 }

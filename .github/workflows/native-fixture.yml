@@ -1,0 +1,41 @@
+name: Validate native curl recording
+on:
+  workflow_dispatch:
+  push:
+    branches: [v1-source, main]
+    paths:
+      - ".github/workflows/native-fixture.yml"
+      - "scripts/ci/native-fixture.py"
+      - "tools/pcapanon/**"
+      - "crates/ng-capture/**"
+      - "crates/ng-decode/**"
+      - "crates/ng-engine/src/source.rs"
+      - "crates/ng-cli/src/**"
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Build recorder and replay
+        run: |
+          cargo build --locked -p pcapanon --example record_loopback
+          cargo build --locked -p ng-cli
+      - name: Capture only the local test connection
+        run: |
+          python3 scripts/ci/native-fixture.py record build/native-fixture --recorder target/debug/examples/record_loopback --cli target/debug/netglobe
+          python3 scripts/ci/native-fixture.py verify build/native-fixture --cli target/debug/netglobe
+      - name: Save validated fixture and provenance
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: sanitized-native-curl
+          path: |
+            build/native-fixture/terminal-loopback-http.pcap
+            build/native-fixture/terminal-loopback-http.procs.json
+            build/native-fixture/terminal-loopback-http.provenance.json
+          if-no-files-found: error
+          retention-days: 14

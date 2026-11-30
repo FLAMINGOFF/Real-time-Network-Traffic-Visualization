@@ -1,0 +1,18 @@
+[
+  {
+    "groupKey": "bundle:com.apple.Safari",
+    "localPort": 50001,
+    "proto": "UDP",
+    "remoteIp": "198.51.100.53",
+    "remotePort": 53
+  },
+  {
+    "groupKey": "bundle:com.apple.Safari",
+    "host": "safari.example",
+    "localPort": 50002,
+    "nameSource": "sni",
+    "proto": "TCP",
+    "remoteIp": "203.0.113.10",
+    "remotePort": 443
+  }
+]

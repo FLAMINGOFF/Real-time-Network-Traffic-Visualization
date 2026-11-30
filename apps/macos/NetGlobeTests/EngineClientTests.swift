@@ -3,6 +3,17 @@ import XCTest
 @testable import NetGlobe
 
 final class EngineClientTests: XCTestCase {
+  func testFatalEngineEventIsConsumedOnceAndSeparateFromCommandErrors() {
+    let messages = EngineMessages()
+    messages.receive(Data(#"{"type":"source.status","data":{"state":"failed"}}"#.utf8))
+    XCTAssertFalse(messages.takeFatal())
+    messages.receive(
+      Data(#"{"type":"engine.state","data":{"state":"failed","reason":"panic"}}"#.utf8))
+    XCTAssertTrue(messages.takeFatal())
+    XCTAssertFalse(messages.takeFatal())
+    XCTAssertNil(messages.take())
+  }
+
   @MainActor
   func testSyntheticSourceSuppliesRenderableArcsAndAFlowPage() async throws {
     let engine = EngineClient()

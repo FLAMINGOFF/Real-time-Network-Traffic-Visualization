@@ -73,6 +73,7 @@ jobs:
           rustup component add llvm-tools-preview
           cargo llvm-cov --workspace --locked --lcov --output-path lcov.info
           cargo llvm-cov report --summary-only >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/ci/coverage.py lcov.info
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: coverage

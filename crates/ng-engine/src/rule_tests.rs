@@ -152,3 +152,140 @@ fn frequent_port_and_known_country_become_common_during_learning() {
         assert!(fresh.row.reasons.iter().any(|s| s == signal));
     }
 }
+#[test]
+fn reference_scores_and_signal_exclusions() {
+    let mut baseline = Baseline::default();
+    baseline.ensure_started(100);
+    let trackers = Trackers::default();
+    // Scores and levels for the 15 reference scenarios in design section 11.9.
+    let expected = [
+        (76, 0, "high"),
+        (2, 0, "none"),
+        (3, 0, "none"),
+        (17, 0, "none"),
+        (37, 0, "low"),
+        (57, 0, "medium"),
+        (33, 0, "low"),
+        (50, 0, "medium"),
+        (0, 35, "none"),
+        (17, 0, "none"),
+        (23, 0, "none"),
+        (17, 0, "none"),
+        (0, 0, "none"),
+        (50, 0, "medium"),
+        (51, 0, "medium"),
+    ];
+    for (index, &(security, privacy, risk)) in expected.iter().enumerate() {
+        let scenario = index + 1;
+        let mut f = sample();
+        let mut trust = Vec::new();
+        let mut watch = BTreeSet::new();
+        let mut uploads = HashMap::new();
+        let mut idle = 0;
+        f.row.country = Some("FR".into());
+        f.row.host = Some("service.example".into());
+        let home = if matches!(scenario, 4 | 8 | 9 | 13 | 14) {
+            Some("FR")
+        } else {
+            Some("DE")
+        };
+        let now = if scenario == 10 {
+            4_000_000
+        } else {
+            baseline.until + 1
+        };
+        match scenario {
+            1 => {
+                f.row.host = None;
+                f.background = true;
+                f.exec_path = Some("/Users/demo/Downloads/tool".into());
+                f.signing = Signing::Unsigned;
+                f.tls_seen = true;
+            }
+            2 => {
+                f.signing = Signing::Apple;
+                f.row.category = "app".into();
+                f.row.group_key = "bundle:com.apple.Safari".into();
+            }
+            3 => {
+                f.signing = Signing::DeveloperId;
+                f.row.group_key = "bundle:com.google.Chrome".into();
+                f.row.asn = Some(13335);
+            }
+            4 | 5 | 6 | 10 | 11 | 12 => {
+                f.signing = Signing::DeveloperId;
+                f.background = true;
+                if scenario == 6 {
+                    f.row.bytes_up = 50_000_000;
+                    uploads.insert(1, 50_000_000);
+                    idle = 301;
+                }
+                if scenario == 11 {
+                    f.row.location_uncertain = true;
+                }
+                if scenario == 12 {
+                    trust.push(TrustRule {
+                        app_id: Some(1),
+                        scope: "appCountry".into(),
+                        country: Some("FR".into()),
+                        ..Default::default()
+                    });
+                }
+            }
+            7 => {
+                f.signing = Signing::Apple;
+                f.apple = true;
+                f.row.category = "commandLine".into();
+                f.row.launched_by = Some("Terminal".into());
+                f.row.host = None;
+                f.tls_seen = true;
+            }
+            8 => {
+                f.signing = Signing::Invalid;
+            }
+            9 => {
+                f.row.host = Some("ad.doubleclick.net".into());
+            }
+            13 => {
+                f.tls_seen = true;
+                f.ech = true;
+            }
+            14 => {
+                f.row.team_id = Some("NEW".into());
+                trust.push(TrustRule {
+                    app_id: Some(1),
+                    scope: "app".into(),
+                    team_id: Some("OLD".into()),
+                    ..Default::default()
+                });
+            }
+            15 => {
+                f.signing = Signing::DeveloperId;
+                watch.insert("FR".to_owned());
+            }
+            _ => unreachable!(),
+        }
+        evaluate(
+            &mut f,
+            &Policy {
+                lists: &trackers,
+                trust: &trust,
+                sensitivity: "standard",
+                watch: &watch,
+                baseline: &baseline,
+                rare: &BTreeSet::new(),
+                browsers: &[],
+                home,
+                now,
+                idle_secs: idle,
+                uploads: &uploads,
+            },
+        );
+        assert_eq!(
+            (f.row.score, f.row.privacy_score, f.row.risk.as_str()),
+            (security, privacy, risk),
+            "reference scenario {scenario}; {:?}",
+            f.row.reasons
+        );
+    }
+}
