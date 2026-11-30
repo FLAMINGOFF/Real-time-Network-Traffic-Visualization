@@ -1,0 +1,161 @@
+{
+  "date": "2026-11-30",
+  "machine": {
+    "model": "Mac15,12",
+    "chip": "Apple M3",
+    "ramBytes": 8589934592,
+    "os": "macOS 27.2 (26B123)",
+    "architecture": "arm64"
+  },
+  "source": {
+    "baselineCommit": "e20279043c0d17195b98c9536aef152760451d37",
+    "candidateDeltaManifestSha256": "49cf7df097ddf7e74345816dd108f7d81404818c5634cd84db18df2146f8f1c0",
+    "sourceManifest": "tick-latency.json",
+    "harness": "Standalone probes linked with the same optimized ng-engine release libraries as the resident tick comparison."
+  },
+  "scope": "Four separate processes, one per revision and workload, with one update each. The GUI, helper and history store were absent.",
+  "workloads": {
+    "udp": "Seed 100000 UDP flows with 96-byte packets at 1000000 us. Ingest 1000 updates at 1099999 us, then advance to 1100000 us.",
+    "stress": "Run demo_tick_profile(1000000, \"stress-5k\") and one update at 1100000 us, rotating 5000 of 100000 flows."
+  },
+  "fields": {
+    "rssBytes": "proc_pid_rusage(RUSAGE_INFO_V4).ri_resident_size",
+    "footprintBytes": "ri_phys_footprint",
+    "maxFootprintBytes": "ri_lifetime_max_phys_footprint",
+    "pageIns": "ri_pageins",
+    "liveHeapBlocks": "malloc_zone_statistics(NULL).blocks_in_use",
+    "heapBytes": "size_in_use",
+    "zoneReservedBytes": "size_allocated"
+  },
+  "phases": [
+    "empty engine",
+    "after loading 100000 flows",
+    "after one update"
+  ],
+  "runs": {
+    "baseline-udp": {
+      "snapshotsInPhaseOrder": [
+        {
+          "rssBytes": 6406144,
+          "footprintBytes": 1720776,
+          "maxFootprintBytes": 1720776,
+          "pageIns": 21,
+          "liveHeapBlocks": 1183,
+          "heapBytes": 101136,
+          "zoneReservedBytes": 16777216
+        },
+        {
+          "rssBytes": 286294016,
+          "footprintBytes": 304759504,
+          "maxFootprintBytes": 304759504,
+          "pageIns": 21,
+          "liveHeapBlocks": 917856,
+          "heapBytes": 166757488,
+          "zoneReservedBytes": 194248704
+        },
+        {
+          "rssBytes": 287244288,
+          "footprintBytes": 304775888,
+          "maxFootprintBytes": 304775888,
+          "pageIns": 21,
+          "liveHeapBlocks": 917856,
+          "heapBytes": 166757488,
+          "zoneReservedBytes": 194248704
+        }
+      ]
+    },
+    "candidate-udp": {
+      "snapshotsInPhaseOrder": [
+        {
+          "rssBytes": 6455296,
+          "footprintBytes": 1737160,
+          "maxFootprintBytes": 1737160,
+          "pageIns": 2,
+          "liveHeapBlocks": 1183,
+          "heapBytes": 101104,
+          "zoneReservedBytes": 16777216
+        },
+        {
+          "rssBytes": 140918784,
+          "footprintBytes": 136168024,
+          "maxFootprintBytes": 136168024,
+          "pageIns": 2,
+          "liveHeapBlocks": 917857,
+          "heapBytes": 145392720,
+          "zoneReservedBytes": 175783936
+        },
+        {
+          "rssBytes": 141000704,
+          "footprintBytes": 136184408,
+          "maxFootprintBytes": 136184408,
+          "pageIns": 2,
+          "liveHeapBlocks": 917857,
+          "heapBytes": 145392720,
+          "zoneReservedBytes": 175783936
+        }
+      ]
+    },
+    "baseline-stress": {
+      "snapshotsInPhaseOrder": [
+        {
+          "rssBytes": 6406144,
+          "footprintBytes": 1720776,
+          "maxFootprintBytes": 1720776,
+          "pageIns": 0,
+          "liveHeapBlocks": 1183,
+          "heapBytes": 101136,
+          "zoneReservedBytes": 16777216
+        },
+        {
+          "rssBytes": 327581696,
+          "footprintBytes": 322978536,
+          "maxFootprintBytes": 322978536,
+          "pageIns": 1,
+          "liveHeapBlocks": 1219007,
+          "heapBytes": 184856528,
+          "zoneReservedBytes": 205291520
+        },
+        {
+          "rssBytes": 327581696,
+          "footprintBytes": 322978536,
+          "maxFootprintBytes": 322978536,
+          "pageIns": 1,
+          "liveHeapBlocks": 1219007,
+          "heapBytes": 184856528,
+          "zoneReservedBytes": 205291520
+        }
+      ]
+    },
+    "candidate-stress": {
+      "snapshotsInPhaseOrder": [
+        {
+          "rssBytes": 6455296,
+          "footprintBytes": 1737160,
+          "maxFootprintBytes": 1737160,
+          "pageIns": 0,
+          "liveHeapBlocks": 1183,
+          "heapBytes": 101104,
+          "zoneReservedBytes": 16777216
+        },
+        {
+          "rssBytes": 157335552,
+          "footprintBytes": 152633944,
+          "maxFootprintBytes": 152633944,
+          "pageIns": 0,
+          "liveHeapBlocks": 1219008,
+          "heapBytes": 163491760,
+          "zoneReservedBytes": 182632448
+        },
+        {
+          "rssBytes": 157335552,
+          "footprintBytes": 152633944,
+          "maxFootprintBytes": 152633944,
+          "pageIns": 0,
+          "liveHeapBlocks": 1219008,
+          "heapBytes": 163491760,
+          "zoneReservedBytes": 182632448
+        }
+      ]
+    }
+  }
+}
