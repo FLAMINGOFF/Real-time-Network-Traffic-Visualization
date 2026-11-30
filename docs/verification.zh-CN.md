@@ -18,7 +18,7 @@ macOS 26.7.2 的 arm64 虚拟机在本机回环分别接收约 1 和 5 Gbit/s �
 
 ## 本机验证 · 2026 年 11 月 30 日
 
-在 Apple M3（8 GiB、macOS 27.2、Xcode 16.2）上，`cargo test --workspace --locked` 通过 65 项测试，独立的抓包服务测试通过 2 项。`make lint` 和开发应用构建均通过。常规 XCTest 通过 11 项，`make swift-bench` 的 3 项性能测试也全部通过。Debug 下，从 10 万条连接中读取并解码 500 行平均耗时 264 ms，上传图元为 25 ms，离屏绘制带标签的地球为 24 ms。本机完成了首次设置，演示数据在地球、星图和连接表中可见，连接表显示六条连接。[演示窗口截图](measurements/m3-macos27-20261130/demo-window.jpg)
+在 Apple M3（8 GiB、macOS 27.2、Xcode 16.2）上，`cargo test --workspace --locked` 通过 66 项测试，独立的抓包服务测试通过 2 项。`make lint` 和开发应用构建均通过。常规 XCTest 通过 11 项，`make swift-bench` 的 3 项性能测试也全部通过。Debug 下，从 10 万条连接中读取并解码 500 行平均耗时 264 ms，上传图元为 25 ms，离屏绘制带标签的地球为 24 ms。本机完成了首次设置，演示数据在地球、星图和连接表中可见，连接表显示六条连接。[演示窗口截图](measurements/m3-macos27-20261130/demo-window.jpg)
 
 10 万条常驻连接的候选引擎在两次对照中的 tick p99 分别为 43.48 ms 和 56.24 ms，均超过 10 ms 预算。运行次序和整机换页影响了前后版本的比较。独立进程加载 10 万条 UDP 连接并更新一次后，候选引擎的内存占用为 129.9 MiB，5,000 路径演示场景为 145.6 MiB。完整应用的硬件指标仍待参考机验收。[逐 tick 原始数据](measurements/m3-macos27-20261130/tick-latency.json) · [引擎内存取样](measurements/m3-macos27-20261130/engine-memory.json) · [测量条件](perf.md)
 
