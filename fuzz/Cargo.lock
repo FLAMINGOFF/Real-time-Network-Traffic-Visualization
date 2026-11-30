@@ -453,6 +453,7 @@ version = "0.0.1"
 name = "ng-engine"
 version = "0.0.1"
 dependencies = [
+ "indexmap",
  "ng-decode",
  "ng-geo",
  "ng-identity",
