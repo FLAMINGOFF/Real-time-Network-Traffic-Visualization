@@ -14,4 +14,6 @@
 
 在仓库根目录运行 `cargo test -p ng-engine --test replay` 验证语义，运行 `cargo test -p ng-ffi --lib replay_matches_golden` 核对每秒帧与归属。回放样本分为一组真实、受控、脱敏的本机 curl 连接和十组合成场景。各自的生成方式、基准数据和用途见[夹具来源登记](../fixtures/SOURCES.md)。
 
-各次 CI 结果可在[仓库 Actions](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions)查看。硬件测量条件和数字见[性能记录](perf.md)，正式分发的逐项操作见[发布验收清单](release-checklist.md)。
+macOS 26.7.2 的 arm64 虚拟机在本机回环分别接收约 1 和 5 Gbit/s 的 TCP 流量，各持续 60 秒。两次的内核、接口和客户端丢包计数均为零，助手进程分别占用约 8% 和 31% 的单核 CPU。该次 10 万连接测试的引擎 tick 为 50.64 ms、帧构建为 65.89 ms（各取 10 组测量的 p99）。[原始记录与测试条件](perf.md)
+
+截至 2026 年 11 月 30 日，仓库的公开发行列表为空，设计指定的公开 Homebrew tap 尚不可访问。主仓库已提供其初始说明、安装测试工作流与两种软件包模板。[仓库 Actions](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions) · [发布验收清单](release-checklist.md)

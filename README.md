@@ -12,6 +12,8 @@ Build on a Mac with Xcode 26, Homebrew and rustup. The application targets macOS
 make run
 ```
 
+The signed release will use `brew install --cask flamingoff/tap/netglobe` for the app and `brew install flamingoff/tap/netglobe-cli` for the CLI once the Homebrew packages are published.
+
 For country locations in live traffic, run `make dbip` before `make app` to bundle the offline country database. You can also import your own MaxMind City database in Settings. Endpoints without location data appear as Unknown.
 
 In the first-run setup, choose demo mode to explore simulated connections without capture privileges. Switch between the globe, star map, connection table and alerts from the toolbar. Use **File → Open capture…** to replay a local classic pcap. To try the bundled fixture from a terminal:

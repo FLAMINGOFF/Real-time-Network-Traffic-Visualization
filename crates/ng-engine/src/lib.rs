@@ -897,7 +897,17 @@ impl Engine {
             self.correlate_proxies(now);
         }
         let mut retired = vec![];
-        let mut samples = Vec::new();
+        // Active flow IDs usually occupy a dense range. Scatter the two
+        // counters by ID so a one-second sample can sum them deterministically.
+        let mut dense =
+            sample
+                .then(|| self.frame_id_range())
+                .flatten()
+                .and_then(|(first, last, count)| {
+                    let span = last.saturating_sub(first).saturating_add(1);
+                    (span <= 2 * count as u64).then(|| (first, vec![[0.0; 2]; span as usize]))
+                });
+        let mut sparse = Vec::new();
         if self.rare_day != Some(now / DAY) {
             self.rare_day = Some(now / DAY);
             self.rare = self.baseline.rare_countries(now);
@@ -948,7 +958,12 @@ impl Engine {
         for (key, f) in &mut self.flows {
             f.rates(now, previous, rate_step);
             if sample && !f.row.nat_copy {
-                samples.push((f.row.flow_id, f.row.up_bps, f.row.down_bps));
+                let rates = [f.row.up_bps, f.row.down_bps];
+                if let Some((first, slots)) = &mut dense {
+                    slots[(f.row.flow_id - *first) as usize] = rates;
+                } else {
+                    sparse.push((f.row.flow_id, rates));
+                }
             }
             let idle = now.saturating_sub(f.row.last_seen_us);
             if now.saturating_sub(f.row.first_seen_us) > 2_000_000 && f.handshake.take().is_some() {
@@ -959,7 +974,8 @@ impl Engine {
                 self.windows -= 1;
                 f.parse_done = true;
             }
-            if f.row.name_source == "none"
+            if !self.names.is_empty()
+                && f.row.name_source == "none"
                 && let Some((name, expiry)) = self.names.get(&key.remote.ip())
                 && *expiry >= now
             {
@@ -1076,10 +1092,16 @@ impl Engine {
         }
         if sample {
             // Floating-point sums keep the same order on all runs and CPUs.
-            samples.sort_unstable_by_key(|&(id, _, _)| id);
-            let total = samples
-                .into_iter()
-                .fold([0.0, 0.0], |[up, down], (_, a, b)| [up + a, down + b]);
+            let add = |[up, down]: [f64; 2], [a, b]: [f64; 2]| [up + a, down + b];
+            let total = if let Some((_, slots)) = dense {
+                slots.into_iter().fold([0.0; 2], add)
+            } else {
+                sparse.sort_unstable_by_key(|&(id, _)| id);
+                sparse
+                    .into_iter()
+                    .map(|(_, rates)| rates)
+                    .fold([0.0; 2], add)
+            };
             self.expire_snapshots();
             self.maintain_history(now);
             if self.last_flush == 0 || now.saturating_sub(self.last_flush) >= 60_000_000 {

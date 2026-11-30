@@ -13,6 +13,8 @@ The [bootstrap run](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visu
 
 ## Signed candidate
 
+Initialize the public `FLAMINGOFF/homebrew-tap` repository with the README and the hidden `.github/workflows/tests.yml` from `packaging/homebrew/tap/`. The release workflow renders both Ruby package definitions from `packaging/homebrew/*.rb.tmpl` using verified distribution hashes.
+
 - [ ] Configure the signing environment with a Developer ID Application identity, its matching Team ID and the App Store Connect notary credentials. Keep signing secrets outside source control.
 - [ ] Set the three-part version in Cargo and Xcode with `scripts/bump-version.sh`. Review the changelog and merge the version change into main.
 - [ ] Run the release workflow manually on main with dry run enabled. Download the candidate and verify both supplied hashes. Confirm the local third-party notices and DB-IP attribution.

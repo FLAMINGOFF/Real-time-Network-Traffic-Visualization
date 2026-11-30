@@ -102,12 +102,12 @@ jobs:
       - name: Build and test on Apple Silicon
         if: runner.arch == 'ARM64'
         run: |
-          make swift-test
+          bash scripts/ci/sample-app-during-tests.sh make swift-test
           make app
       - name: Run Intel unit tests
         if: runner.arch == 'X64'
         run: |
-          make swift-test TEST_SELECTION=-only-testing:NetGlobeTests
+          bash scripts/ci/sample-app-during-tests.sh make swift-test TEST_SELECTION=-only-testing:NetGlobeTests
       - name: Archive the tested native debug app
         run: |
           app=build/DerivedData/Build/Products/Debug/NetGlobe.app
@@ -124,7 +124,9 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: xcode-results-${{ matrix.runner }}
-          path: build/DerivedData/Logs/Test/*.xcresult
+          path: |
+            build/DerivedData/Logs/Test/*.xcresult
+            build/launch-samples/*.txt
           retention-days: 14
 
   fuzz-smoke:

@@ -1,0 +1,35 @@
+name: Test NetGlobe packages
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 17 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@b4c226ae32acab42c7c2c0745ad224a1e9958022
+        id: setup
+      - name: Check package definitions
+        working-directory: ${{ steps.setup.outputs.repository-path }}
+        run: |
+          brew trust --cask flamingoff/tap/netglobe
+          brew trust --formula flamingoff/tap/netglobe-cli
+          brew style Casks/netglobe.rb Formula/netglobe-cli.rb
+          brew audit --cask --online flamingoff/tap/netglobe
+          brew audit --formula --online flamingoff/tap/netglobe-cli
+      - name: Install and remove the app
+        run: |
+          brew install --cask flamingoff/tap/netglobe
+          codesign --verify --deep --strict /Applications/NetGlobe.app
+          brew uninstall --cask flamingoff/tap/netglobe
+          test ! -e /Applications/NetGlobe.app
+      - name: Build and exercise the CLI
+        run: |
+          brew install --build-from-source flamingoff/tap/netglobe-cli
+          brew test flamingoff/tap/netglobe-cli

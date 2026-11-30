@@ -39,24 +39,7 @@ jobs:
           bash scripts/ci/typecheck-swift.sh
           mkdir -p build
           touch build/record-render-snapshots
-          mkdir -p build/launch-samples
-          (
-            while sleep 25; do
-              for pid in $(pgrep -x NetGlobe || true); do
-                case "$(ps -p "$pid" -o comm=)" in
-                  */NetGlobe.app/Contents/MacOS/NetGlobe)
-                    sample_path="build/launch-samples/netglobe-$pid.txt"
-                    if [ ! -s "$sample_path" ]; then
-                      /usr/bin/sample "$pid" 1 2 -file "$sample_path" >/dev/null 2>&1 || true
-                    fi
-                    ;;
-                esac
-              done
-            done
-          ) &
-          sampler=$!
-          trap 'kill "$sampler" 2>/dev/null || true' EXIT
-          make swift-test TEST_SELECTION='-resultBundlePath build/render-tests.xcresult -only-testing:NetGlobeTests/RenderSnapshotTests -only-testing:NetGlobeUITests/LaunchTests'
+          bash scripts/ci/sample-app-during-tests.sh make swift-test TEST_SELECTION='-resultBundlePath build/render-tests.xcresult -only-testing:NetGlobeTests/RenderSnapshotTests -only-testing:NetGlobeUITests/LaunchTests'
           for scene in globe-high globe-low stars transition accessible-palette reduced-motion increased-contrast stress-5k window; do
             test -s "build/snapshots/$scene.png"
           done
