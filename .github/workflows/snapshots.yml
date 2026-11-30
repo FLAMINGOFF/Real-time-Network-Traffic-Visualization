@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths: &render-paths
       - ".github/workflows/snapshots.yml"
+      - "scripts/ci/export-window-snapshot.py"
       - "apps/macos/**/*.swift"
       - "apps/macos/**/*.metal"
       - "apps/macos/project.yml"
@@ -40,6 +41,7 @@ jobs:
           mkdir -p build
           touch build/record-render-snapshots
           bash scripts/ci/sample-app-during-tests.sh make swift-test TEST_SELECTION='-resultBundlePath build/render-tests.xcresult -only-testing:NetGlobeTests/RenderSnapshotTests -only-testing:NetGlobeUITests/LaunchTests'
+          python3 scripts/ci/export-window-snapshot.py build/render-tests.xcresult build/snapshots/window.png
           for scene in globe-high globe-low stars transition accessible-palette reduced-motion increased-contrast stress-5k window; do
             test -s "build/snapshots/$scene.png"
           done
