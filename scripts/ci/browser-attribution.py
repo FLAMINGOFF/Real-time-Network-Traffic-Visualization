@@ -1,0 +1,317 @@
+"""Verify one real Chrome network-service process against a local TLS socket."""
+
+import argparse
+import base64
+import ctypes
+import hashlib
+import json
+import os
+import platform
+import plistlib
+import secrets
+import selectors
+import signal
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+APP = Path("/Applications/Google Chrome.app")
+CHROME = APP / "Contents/MacOS/Google Chrome"
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def run(*argv, data=None):
+    return subprocess.run(argv, input=data, capture_output=True, check=True, timeout=15)
+
+
+def certificate(folder):
+    cert, key = folder / "certificate.pem", folder / "key.pem"
+    config = folder / "tls.conf"
+    config.write_text(
+        "[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=local\n"
+        "[dn]\nCN=NetGlobe loopback integration\n[local]\nsubjectAltName=IP:127.0.0.1\n"
+    )
+    run(
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-config",
+        config,
+        "-keyout",
+        key,
+        "-out",
+        cert,
+    )
+    public = run("openssl", "x509", "-in", cert, "-pubkey", "-noout").stdout
+    der = run("openssl", "pkey", "-pubin", "-outform", "DER", data=public).stdout
+    pin = base64.b64encode(hashlib.sha256(der).digest()).decode()
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(certfile=cert, keyfile=key)
+    return ctx, pin
+
+
+def held_request(server, ctx, path):
+    end = time.monotonic() + 30
+    server.settimeout(2)
+    while time.monotonic() < end:
+        try:
+            client, peer = server.accept()
+        except TimeoutError:
+            continue
+        client.settimeout(3)
+        try:
+            conn = ctx.wrap_socket(client, server_side=True)
+        except (ssl.SSLError, OSError):
+            client.close()
+            continue
+        try:
+            header = b""
+            while len(header) < 16_384 and b"\r\n\r\n" not in header:
+                part = conn.recv(2048)
+                if not part:
+                    break
+                header += part
+            expected = f"GET {path} HTTP/1.1\r\n".encode()
+            if (
+                peer[0] == "127.0.0.1"
+                and header.startswith(expected)
+                and b"\r\nuser-agent:" in header.lower()
+                and b"Chrome/" in header
+            ):
+                conn.settimeout(15)
+                return conn, peer[1]
+        except (TimeoutError, OSError):
+            pass
+        conn.close()
+    raise RuntimeError("headless Chrome did not request the private test URL over TLS")
+
+
+def socket_owner(client, server):
+    match = f"n127.0.0.1:{client}->127.0.0.1:{server}"
+    output = run(
+        "sudo",
+        "-n",
+        "/usr/sbin/lsof",
+        "-nP",
+        "-a",
+        f"-iTCP@127.0.0.1:{server}",
+        "-sTCP:ESTABLISHED",
+        "-Fpn",
+    ).stdout
+    owners = set()
+    pid = None
+    for line in output.decode().splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+        if line.split(" ", 1)[0] == match:
+            owners.add(pid)
+    require(
+        len(owners) == 1 and None not in owners,
+        "lsof could not isolate the browser-side socket",
+    )
+    return owners.pop()
+
+
+def path_for(pid):
+    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+    lib.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    buf = ctypes.create_string_buffer(4096)
+    require(
+        lib.proc_pidpath(pid, buf, len(buf)) > 0, "could not read live executable path"
+    )
+    return Path(os.fsdecode(buf.value)).resolve()
+
+
+def verified_identity(owner, browser):
+    root = APP.resolve()
+    executable = path_for(owner)
+    require(
+        executable.is_relative_to(root) and path_for(browser) == CHROME.resolve(),
+        "socket owner or browser executable is outside the installed Chrome bundle",
+    )
+    argv = run("/bin/ps", "-ww", "-p", str(owner), "-o", "command=").stdout.decode()
+    require(
+        "--type=utility" in argv
+        and "--utility-sub-type=network.mojom.NetworkService" in argv,
+        "socket owner is not the Chrome network-service utility",
+    )
+    current = owner
+    for depth in range(1, 24):
+        current = int(run("/bin/ps", "-p", str(current), "-o", "ppid=").stdout)
+        if current == browser:
+            break
+        require(current > 1, "socket owner is outside the spawned browser tree")
+    else:
+        raise RuntimeError("could not verify Chrome process ancestry")
+
+    def team(path):
+        run("/usr/bin/codesign", "--verify", "--strict", path)
+        desc = run("/usr/bin/codesign", "-d", "--verbose=4", path).stderr.decode()
+        return next(
+            (
+                v.partition("=")[2]
+                for v in desc.splitlines()
+                if v.startswith("TeamIdentifier=")
+            ),
+            "",
+        )
+
+    signer = team(CHROME)
+    require(
+        signer not in ("", "not set") and signer == team(executable),
+        "Chrome signatures do not agree",
+    )
+    return {
+        "verifiedSigningTeam": signer,
+        "verifiedParentDepth": depth,
+        "ownerRole": "network.mojom.NetworkService",
+    }
+
+
+def line_from(proc, timeout):
+    with selectors.DefaultSelector() as selector:
+        selector.register(proc.stdout, selectors.EVENT_READ)
+        require(selector.select(timeout), "native observation process timed out")
+        line = proc.stdout.readline()
+    if not line:
+        error = proc.stderr.read(1024).decode(errors="replace").strip()
+        raise RuntimeError(f"native observation process exited: {error}")
+    return line
+
+
+def stop(proc):
+    if proc.poll() is None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait(timeout=5)
+
+
+def verify(probe, output):
+    require(
+        platform.system() == "Darwin" and CHROME.is_file(),
+        "Google Chrome on macOS is required",
+    )
+    info = plistlib.loads((APP / "Contents/Info.plist").read_bytes())
+    require(
+        info["CFBundleIdentifier"] == "com.google.Chrome", "unexpected browser bundle"
+    )
+    with tempfile.TemporaryDirectory() as temp, socket.socket() as server:
+        folder = Path(temp)
+        server.bind(("127.0.0.1", 0))
+        server.listen(8)
+        port = server.getsockname()[1]
+        ctx, pin = certificate(folder)
+        req = "/netglobe-" + secrets.token_hex(12)
+        url = f"https://127.0.0.1:{port}{req}"
+        ctl = subprocess.Popen(
+            ["sudo", "-n", probe, str(port)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        try:
+            require(
+                line_from(ctl, 8) == b"capture-ready\n",
+                "native capture did not become ready",
+            )
+            command = [
+                CHROME,
+                "--headless",
+                "--dump-dom",
+                f"--user-data-dir={folder / 'profile'}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-background-networking",
+                "--disable-component-update",
+                "--disable-sync",
+                "--disable-extensions",
+                "--disable-quic",
+                "--disable-default-apps",
+                "--disable-breakpad",
+                "--proxy-server=http://127.0.0.1:1",
+                "--proxy-bypass-list=127.0.0.1",
+                "--host-resolver-rules=MAP * ~NOTFOUND",
+                f"--ignore-certificate-errors-spki-list={pin}",
+                url,
+            ]
+            chrome = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            try:
+                conn, client = held_request(server, ctx, req)
+                with conn:
+                    owner = socket_owner(client, port)
+                    identity = verified_identity(owner, chrome.pid)
+                    ctl.stdin.write(f"{client} {owner} {chrome.pid}\n".encode())
+                    ctl.stdin.flush()
+                    observed = json.loads(line_from(ctl, 20))
+                    require(
+                        ctl.wait(timeout=5) == 0
+                        and observed["libprocMatchesLsof"]
+                        and observed["ownerPidMatches"]
+                        + observed["ownerEffectivePidMatches"]
+                        > 0
+                        and observed["engineGroupKey"]
+                        == "bundle:" + info["CFBundleIdentifier"],
+                        "independent owner, PKTAP and engine failed to agree",
+                    )
+                    tls = conn.version()
+                    body = b"<html><body>NetGlobe verified local TLS</body></html>"
+                    conn.sendall(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\nContent-Length: "
+                        + str(len(body)).encode()
+                        + b"\r\n\r\n"
+                        + body
+                    )
+                dom, _ = chrome.communicate(timeout=12)
+                require(
+                    chrome.returncode == 0 and b"NetGlobe verified local TLS" in dom,
+                    "Chrome did not render the controlled response",
+                )
+            finally:
+                stop(chrome)
+        finally:
+            stop(ctl)
+        summary = {
+            "macOS": platform.mac_ver()[0],
+            "architecture": platform.machine(),
+            "browserVersion": info["CFBundleShortVersionString"],
+            "tls": tls,
+            "renderedControlledResponse": True,
+            **identity,
+            **observed,
+        }
+        output.parent.mkdir(exist_ok=True, parents=True)
+        output.write_text(json.dumps(summary, indent=2) + "\n")
+        print(json.dumps(summary))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--probe", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    verify(args.probe.resolve(), args.output)
