@@ -1,0 +1,44 @@
+import XCTest
+
+@testable import NetGlobe
+
+final class EngineClientTests: XCTestCase {
+  @MainActor
+  func testSyntheticSourceSuppliesRenderableArcsAndAFlowPage() async throws {
+    let engine = EngineClient()
+    try await engine.open(.demo("demo"))
+    var sample: TrafficFrame?
+    for _ in 0..<50 {
+      sample = await engine.frame(after: 0)
+      if sample?.routes.isEmpty == false { break }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    let page = try await engine.flows(FlowFilter())
+    await engine.close()
+    let frame = try XCTUnwrap(sample)
+    XCTAssertFalse(frame.routes.isEmpty)
+    XCTAssertFalse(frame.apps.isEmpty)
+    XCTAssertGreaterThan(page.total, 0)
+    XCTAssertTrue(Set(frame.routes.map(\.place)).isSubset(of: Set(frame.places.map(\.id))))
+  }
+
+  @MainActor
+  func testRepeatedEngineLifetime() async throws {
+    let engine = EngineClient()
+    for _ in 0..<100 {
+      try await engine.open(.demo("demo"))
+      await engine.close()
+    }
+  }
+
+  func testMapOriginAndProjection() throws {
+    let zero = Coordinate(latitude: 0, longitude: 0)
+    XCTAssertEqual(zero.sphere.z, 1, accuracy: 0.0001)
+    let camera = OrbitCamera(longitude: 0, latitude: 0, radius: 4.3)
+    let box = CGRect(x: 0, y: 0, width: 600, height: 400)
+    let center = try XCTUnwrap(camera.project(zero.sphere, rect: box))
+    XCTAssertEqual(center.x, 300, accuracy: 0.01)
+    XCTAssertEqual(center.y, 200, accuracy: 0.01)
+    XCTAssertNil(camera.project(-zero.sphere, rect: box))
+  }
+}

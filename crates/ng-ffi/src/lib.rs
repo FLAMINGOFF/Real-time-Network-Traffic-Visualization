@@ -1,50 +1,61 @@
 #![deny(unsafe_code)]
 
-//! Process-lifetime build information shared with the macOS application.
+//! NetGlobe's versioned C ABI. Foreign pointers must remain valid for the
+//! duration of each call; destroy the engine after other callers have stopped.
 
-pub const NG_ABI_VERSION: u32 = 1;
-
+mod layout;
+mod model;
+mod runtime;
 #[allow(unsafe_code)]
-mod sys {
-    use super::NG_ABI_VERSION;
-    use std::ffi::c_char;
-    use std::panic::catch_unwind;
+mod sys;
 
-    const VERSION: &[u8] = concat!(env!("NETGLOBE_BUILD_VERSION"), "\0").as_bytes();
+pub use layout::*;
+pub use model::NgFrame;
+pub use runtime::NgEngine;
 
-    /// Returns the ABI revision of the linked library.
-    // SAFETY: This is the sole definition of this symbol in the NetGlobe C ABI.
-    #[unsafe(no_mangle)]
-    pub extern "C" fn ng_abi_version() -> u32 {
-        catch_unwind(|| NG_ABI_VERSION).unwrap_or(0)
-    }
+use std::ffi::{c_char, c_void};
 
-    /// Returns a borrowed, NUL-terminated build version valid for the process lifetime.
-    // SAFETY: This is the sole definition of this symbol in the NetGlobe C ABI.
-    #[unsafe(no_mangle)]
-    pub extern "C" fn ng_build_version() -> *const c_char {
-        catch_unwind(|| VERSION.as_ptr().cast()).unwrap_or(c"".as_ptr())
-    }
+pub const NG_ABI_VERSION: u32 = 2;
+pub const NG_PALETTE_SIZE: u32 = 24;
+pub const NG_SOURCE_HELPER: u32 = 0;
+pub const NG_SOURCE_DEV_HELPER: u32 = 1;
+pub const NG_SOURCE_SYNTHETIC: u32 = 2;
+pub const NG_SOURCE_PCAP_FILE: u32 = 3;
+pub const NG_CFG_REPLAY_REALTIME: u32 = 1;
+pub const NG_CFG_IN_MEMORY_STORE: u32 = 2;
+pub const NG_OK: i32 = 0;
+pub const NG_E_INVALID_ARG: i32 = 1;
+pub const NG_E_ABI: i32 = 2;
+pub const NG_E_IO: i32 = 3;
+pub const NG_E_STORE: i32 = 4;
+pub const NG_E_STATE: i32 = 5;
+pub const NG_E_BUSY: i32 = 6;
+pub const NG_E_UNSUPPORTED: i32 = 7;
+pub const NG_E_PANIC: i32 = 8;
 
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-        use std::ffi::CStr;
+pub type NgEventFn = Option<extern "C" fn(*mut c_void, *const u8, usize)>;
+pub type NgLogFn = Option<extern "C" fn(*mut c_void, u8, *const u8, usize)>;
 
-        #[test]
-        fn abi_version_matches_public_constant() {
-            assert_eq!(ng_abi_version(), NG_ABI_VERSION);
-        }
+#[repr(C)]
+pub struct NgConfig {
+    pub struct_size: u32,
+    pub source_kind: u32,
+    pub flags: u32,
+    pub _reserved: u32,
+    pub data_dir: *const c_char,
+    pub resources_dir: *const c_char,
+    pub app_version: *const c_char,
+    pub locale: *const c_char,
+    pub timezone: *const c_char,
+    pub source_arg: *const c_char,
+    pub event_ctx: *mut c_void,
+    pub on_event: NgEventFn,
+}
 
-        #[test]
-        fn build_version_is_a_stable_c_string() {
-            let first = ng_build_version();
-            assert_eq!(first, ng_build_version());
-            // SAFETY: The exported pointer refers to the NUL-terminated static above.
-            let value = unsafe { CStr::from_ptr(first) }.to_str().unwrap();
-            let (package, build) = value.split_once('+').unwrap();
-            assert_eq!(package, env!("CARGO_PKG_VERSION"));
-            assert!(!build.is_empty() && build.bytes().all(|byte| byte.is_ascii_digit()));
-        }
-    }
+#[repr(C)]
+#[derive(Default)]
+pub struct NgBuf {
+    pub ptr: *mut u8,
+    pub len: usize,
+    pub cap: usize,
 }

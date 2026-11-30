@@ -1,0 +1,197 @@
+import Foundation
+
+enum TrafficSource: Equatable, Sendable {
+  case demo(String)
+  case replay(URL)
+  case helper
+
+  var title: String {
+    switch self {
+    case .demo: String(localized: "Synthetic demo")
+    case .replay: String(localized: "PCAP replay")
+    case .helper: String(localized: "Local capture")
+    }
+  }
+}
+
+enum WorkspaceTab: String, CaseIterable {
+  case globe, stars, connections, alerts
+
+  var title: String {
+    switch self {
+    case .globe: String(localized: "Globe")
+    case .stars: String(localized: "Star map")
+    case .connections: String(localized: "Connections")
+    case .alerts: String(localized: "Alerts")
+    }
+  }
+}
+
+struct Coordinate: Equatable, Sendable {
+  var latitude: Float
+  var longitude: Float
+
+  var sphere: SIMD3<Float> {
+    let lat = latitude * .pi / 180
+    let lon = longitude * .pi / 180
+    return SIMD3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon))
+  }
+}
+
+struct AppRow: Identifiable, Sendable {
+  let id: UInt32
+  let name: String
+  let group: String
+  let iconPath: String
+  let color: Int
+  let up: Float
+  let down: Float
+  let flows: Int
+  let risk: Int
+  let spark: [Float]
+  let star: SIMD3<Float>
+}
+
+struct Place: Identifiable, Sendable {
+  let id: UInt64
+  let label: String
+  let coordinate: Coordinate
+  let kind: Int
+  let up: Float
+  let down: Float
+  let risk: Int
+  let flows: Int
+}
+
+struct Route: Identifiable, Sendable {
+  let id: UInt64
+  let app: UInt32
+  let place: UInt64
+  let up: Float
+  let down: Float
+  let flows: Int
+  let risk: Int
+}
+
+struct Star: Identifiable, Sendable {
+  let id: UInt64
+  let label: String
+  let position: SIMD3<Float>
+  let anchor: Coordinate
+  let up: Float
+  let down: Float
+}
+
+struct StarLink: Sendable {
+  let app: UInt32
+  let star: UInt64
+  let up: Float
+  let down: Float
+  let risk: Int
+}
+
+struct TrafficFrame: Sendable {
+  var sequence: UInt64 = 0
+  var timeUs: UInt64 = 0
+  var sourceState: UInt8 = 0
+  var home = Coordinate(latitude: 0, longitude: 0)
+  var up: Float = 0
+  var down: Float = 0
+  var active: Int = 0
+  var alerts: Int = 0
+  var apps: [AppRow] = []
+  var places: [Place] = []
+  var routes: [Route] = []
+  var stars: [Star] = []
+  var links: [StarLink] = []
+}
+
+enum Selection: Hashable, Sendable {
+  case app(UInt32)
+  case place(UInt64)
+  case route(UInt64)
+  case flow(UInt64)
+  case alert(UInt64)
+  case star(UInt64)
+}
+
+struct FlowRow: Decodable, Identifiable, Sendable {
+  let flowId: UInt64
+  let appId: UInt32
+  let app: String
+  let proto: String
+  let localIp: String
+  let localPort: UInt16
+  let remoteIp: String
+  let remotePort: UInt16
+  let bytesUp: UInt64
+  let bytesDown: UInt64
+  let upBps: Double
+  let downBps: Double
+  let host: String?
+  let country: String?
+  let city: String?
+  let risk: String
+  let reasons: [String]
+  let firstSeenUs: UInt64
+  let lastSeenUs: UInt64
+  let ended: Bool
+  var id: UInt64 { flowId }
+  var endpoint: String { host.flatMap { $0.isEmpty ? nil : $0 } ?? remoteIp }
+}
+
+struct FlowPage: Decodable, Sendable {
+  let total: Int
+  let rows: [FlowRow]
+}
+
+struct AlertRow: Decodable, Identifiable, Sendable {
+  let alertId: UInt64
+  let appId: UInt32
+  let app: String
+  let host: String?
+  let remoteIp: String?
+  let country: String?
+  let category: String
+  let risk: String
+  let score: Int
+  let reasons: [String]
+  let status: String
+  var id: UInt64 { alertId }
+}
+
+struct AlertPage: Decodable, Sendable { let rows: [AlertRow] }
+
+struct CountryRow: Decodable, Identifiable, Sendable {
+  let iso: String
+  let name: String
+  let up: Double
+  let down: Double
+  let flows: Int
+  var id: String { iso }
+}
+
+struct FlowFilter: Equatable, Sendable {
+  var text = ""
+  var appId: UInt32?
+  var country: String?
+  var proto: String?
+  var order = "rate"
+  var descending = true
+  var offset = 0
+  static let pageSize = 100
+}
+
+enum Rate {
+  static func string(_ value: Double, perSecond: Bool = true) -> String {
+    let units = ["B", "KB", "MB", "GB", "TB"]
+    var amount = max(0, value)
+    var i = 0
+    while amount >= 1000 && i < units.count - 1 {
+      amount /= 1000
+      i += 1
+    }
+    let text = amount.formatted(.number.precision(.fractionLength(i == 0 || amount >= 100 ? 0 : 1)))
+    return "\(text) \(units[i])" + (perSecond ? "/s" : "")
+  }
+}

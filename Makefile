@@ -52,17 +52,27 @@ lint: check-header
 	xcrun swift-format lint --strict -r apps/macos/NetGlobe apps/macos/NetGlobeTests apps/macos/NetGlobeUITests
 	sh scripts/check-network-calls.sh
 
-e2e-capture fuzz-smoke:
-	@echo "not implemented until M1"
+e2e-capture:
+	bash scripts/e2e-capture.sh
+
+FUZZ_SECONDS ?= 60
+fuzz-smoke:
+	FUZZ_SECONDS=$(FUZZ_SECONDS) bash scripts/fuzz-smoke.sh
 
 bench:
-	@echo "not implemented until M2"
+	cargo bench --workspace --locked
 
-dev-helper helper:
-	@echo "not implemented until M3"
+helper:
+	CONFIGURATION="$(CONFIGURATION)" bash scripts/build-helper.sh
 
-dbip assets:
-	@echo "not implemented until M4"
+dev-helper: helper
+	sudo build/helper/Debug/netglobe-helper run --dev
+
+dbip:
+	bash scripts/fetch-dbip.sh
+
+assets:
+	sh tools/assetgen/build.sh
 
 release:
-	@echo "not implemented until M7"
+	VERSION="$(VERSION)" bash scripts/release.sh

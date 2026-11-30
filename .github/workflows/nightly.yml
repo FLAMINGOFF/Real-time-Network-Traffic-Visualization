@@ -1,0 +1,98 @@
+name: Nightly
+on:
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+jobs:
+  fuzz-long:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2, 3]
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - &checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ matrix.group }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.group }}-
+      - name: Exercise one shard
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          command -v cargo-fuzz >/dev/null || brew install cargo-fuzz
+          targets=()
+          while read -r name; do targets+=("$name"); done < <(cd fuzz && cargo fuzz list | sort | awk -v shard="$GROUP" '(NR-1)%4==shard')
+          test "${#targets[@]}" -gt 0
+          FUZZ_SECONDS=600 bash scripts/fuzz-smoke.sh "${targets[@]}"
+      - if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: fuzz-crashes-${{ matrix.group }}
+          path: fuzz/artifacts
+          retention-days: 14
+  proptest-deep:
+    runs-on: macos-26
+    steps:
+      - *checkout
+      - run: PROPTEST_CASES=10000 cargo test --workspace --release --locked
+  sanitizers:
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [swift-address, swift-thread, rust-address]
+    steps:
+      - *checkout
+      - if: matrix.sanitizer == 'rust-address'
+        run: |
+          toolchain=$(cd fuzz && rustup show active-toolchain | cut -d' ' -f1)
+          RUSTFLAGS="-Zsanitizer=address" cargo "+$toolchain" test -p ng-engine -p ng-ffi --locked --target aarch64-apple-darwin
+      - if: matrix.sanitizer != 'rust-address'
+        env:
+          SANITIZER: ${{ matrix.sanitizer }}
+        run: |
+          make bootstrap
+          case "$SANITIZER" in swift-address) flag=-enableAddressSanitizer ;; swift-thread) flag=-enableThreadSanitizer ;; esac
+          make swift-test TEST_SELECTION="$flag YES -only-testing:NetGlobeTests"
+  coverage:
+    runs-on: macos-26
+    steps:
+      - *checkout
+      - run: |
+          command -v cargo-llvm-cov >/dev/null || brew install cargo-llvm-cov
+          rustup component add llvm-tools-preview
+          cargo llvm-cov --workspace --locked --lcov --output-path lcov.info
+          cargo llvm-cov report --summary-only >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: coverage
+          path: lcov.info
+  advisories:
+    runs-on: macos-26
+    steps:
+      - *checkout
+      - run: |
+          command -v cargo-deny >/dev/null || brew install cargo-deny
+          cargo deny --locked check advisories
+  bench:
+    runs-on: macos-26
+    steps:
+      - *checkout
+      - uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: target/criterion
+          key: bench-macos-26-${{ github.run_id }}
+          restore-keys: bench-macos-26-
+      - run: |
+          make bench
+          python3 scripts/ci/bench-gate.py

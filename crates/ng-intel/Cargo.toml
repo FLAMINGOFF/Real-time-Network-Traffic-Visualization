@@ -6,3 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+
+[dependencies]
+psl.workspace = true
+serde.workspace = true

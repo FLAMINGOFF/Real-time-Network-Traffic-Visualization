@@ -1,0 +1,53 @@
+import Foundation
+import ServiceManagement
+
+@MainActor @Observable
+final class HelperController {
+  static let plist = "io.github.flamingoff.netglobe.helper.plist"
+  private let service = SMAppService.daemon(plistName: plist)
+  var status = SMAppService.Status.notRegistered
+  var issue: String?
+  var busy = false
+  var packaged: Bool {
+    FileManager.default.isExecutableFile(
+      atPath: Bundle.main.bundleURL
+        .appendingPathComponent("Contents/MacOS/netglobe-helper").path)
+      && FileManager.default.fileExists(
+        atPath: Bundle.main.bundleURL
+          .appendingPathComponent("Contents/Library/LaunchDaemons/" + Self.plist).path)
+  }
+
+  var label: String {
+    switch status {
+    case .enabled: String(localized: "Enabled")
+    case .requiresApproval: String(localized: "Approval required")
+    case .notFound: String(localized: "Component not found")
+    case .notRegistered: String(localized: "Not installed")
+    @unknown default: String(localized: "Unknown")
+    }
+  }
+
+  func refresh() { status = service.status }
+
+  func register() {
+    guard packaged else {
+      issue = String(localized: "This build does not contain the capture component.")
+      return
+    }
+    issue = nil
+    do { try service.register() } catch { issue = error.localizedDescription }
+    refresh()
+  }
+
+  func unregister() async {
+    busy = true
+    defer {
+      busy = false
+      refresh()
+    }
+    issue = nil
+    do { try await service.unregister() } catch { issue = error.localizedDescription }
+  }
+
+  func settings() { SMAppService.openSystemSettingsLoginItems() }
+}

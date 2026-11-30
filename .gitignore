@@ -24,5 +24,6 @@ GeoIP.conf
 GeoLite2*.tar.gz
 !fixtures/geo/*-Test.mmdb
 *.pcap
+!fixtures/pcap/synthetic-terminal-http.pcap
 *.pcapng
 *.sqlite*

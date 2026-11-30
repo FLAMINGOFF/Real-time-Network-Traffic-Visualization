@@ -1,0 +1,151 @@
+import SwiftUI
+import simd
+
+enum Palette {
+  static let regular: [UInt32] = [
+    0x40d9dc, 0x679cff, 0xf4b45d, 0xb09aff, 0x65d9a5, 0xef82b7, 0x9cd1ff, 0xd7ce76,
+  ]
+  static let accessible: [UInt32] = [
+    0x56b4e9, 0xe69f00, 0x009e73, 0xcc79a7, 0xf0e442, 0x0072b2, 0xd55e00, 0xffffff,
+  ]
+  static func rgb(_ index: Int, accessible alternate: Bool) -> SIMD3<Float> {
+    let values = alternate ? accessible : regular
+    let value = values[index % values.count]
+    return SIMD3(Float((value >> 16) & 255), Float((value >> 8) & 255), Float(value & 255)) / 255
+  }
+  static func color(_ index: Int, accessible: Bool) -> Color {
+    let c = rgb(index, accessible: accessible)
+    return Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z))
+  }
+}
+
+struct RenderRoute {
+  var start, end, color, rates: SIMD4<Float>
+}
+struct RenderNode {
+  var position, color, style: SIMD4<Float>
+}
+struct PickTarget {
+  var position: SIMD3<Float>
+  var selection: Selection
+  var label: String
+  var star: Bool
+  var coordinate: Coordinate?
+}
+struct PickArc {
+  var start, end: SIMD3<Float>
+  var selection: Selection
+  var label: String
+}
+
+struct SceneGeometry {
+  var routes: [RenderRoute] = []
+  var nodes: [RenderNode] = []
+  var targets: [PickTarget] = []
+  var arcs: [PickArc] = []
+
+  init(
+    frame: TrafficFrame, hidden: Set<UInt32>, focused: UInt32?, selection: Selection?,
+    alternate: Bool, search: String, homeOverride: Coordinate?
+  ) {
+    guard frame.sequence > 0 else { return }
+    let apps = Dictionary(uniqueKeysWithValues: frame.apps.map { ($0.id, $0) })
+    let places = Dictionary(uniqueKeysWithValues: frame.places.map { ($0.id, $0) })
+    let stars = Dictionary(uniqueKeysWithValues: frame.stars.map { ($0.id, $0) })
+    let home = (homeOverride ?? frame.home).sphere * 1.003
+    var visiblePlaces: Set<UInt64> = []
+    var visibleStars: Set<UInt64> = []
+    func color(_ app: AppRow, _ risk: Int, _ title: String) -> SIMD4<Float> {
+      let rgb =
+        risk >= 3 ? SIMD3<Float>(0.98, 0.22, 0.26) : Palette.rgb(app.color, accessible: alternate)
+      let matches =
+        search.isEmpty || title.localizedCaseInsensitiveContains(search)
+        || app.name.localizedCaseInsensitiveContains(search)
+      let alpha: Float = (focused == nil || focused == app.id) && matches ? 1 : 0.15
+      return SIMD4(rgb, alpha)
+    }
+    func appendRoute(
+      _ start: SIMD3<Float>, _ end: SIMD3<Float>, app: AppRow, risk: Int,
+      up: Float, down: Float, label: String, selected: Bool, star: Bool
+    ) {
+      let width = min(7, 1.1 + log10(1 + (up + down) / 1000) * 0.65) + (selected ? 2 : 0)
+      routes.append(
+        RenderRoute(
+          start: SIMD4(start, width), end: SIMD4(end, Float(risk)),
+          color: color(app, risk, label), rates: SIMD4(up, down, 0, star ? 1 : 0)))
+    }
+    for route in frame.routes {
+      guard !hidden.contains(route.app), let app = apps[route.app], let p = places[route.place]
+      else { continue }
+      let position = p.coordinate.sphere * (p.kind == 5 ? 1.25 : (p.kind == 3 ? 1.05 : 1.003))
+      let label = "\(app.name) → \(p.label)"
+      appendRoute(
+        home, position, app: app, risk: route.risk, up: route.up, down: route.down,
+        label: label, selected: selection == .route(route.id), star: false)
+      arcs.append(PickArc(start: home, end: position, selection: .route(route.id), label: label))
+      visiblePlaces.insert(p.id)
+    }
+    nodes.append(
+      RenderNode(
+        position: SIMD4(home, 12), color: SIMD4(0.94, 0.98, 1, 1),
+        style: SIMD4(1, 0, 0, 0)))
+    for p in frame.places where visiblePlaces.contains(p.id) {
+      let pos = p.coordinate.sphere * (p.kind == 5 ? 1.25 : (p.kind == 3 ? 1.05 : 1.006))
+      let size = min(16, 6 + log10(1 + p.up + p.down)) + (selection == .place(p.id) ? 4 : 0)
+      nodes.append(
+        RenderNode(
+          position: SIMD4(pos, size),
+          color: p.risk >= 2 ? SIMD4(1, 0.3, 0.32, 1) : SIMD4(0.41, 0.90, 0.91, 1),
+          style: SIMD4(Float(p.kind), 0, Float(p.risk), 0)))
+      targets.append(
+        PickTarget(
+          position: pos, selection: .place(p.id), label: p.label, star: false,
+          coordinate: p.coordinate))
+    }
+    for link in frame.links {
+      guard !hidden.contains(link.app), let app = apps[link.app], let star = stars[link.star] else {
+        continue
+      }
+      appendRoute(
+        app.star, star.position, app: app, risk: link.risk, up: link.up, down: link.down,
+        label: star.label, selected: selection == .star(star.id), star: true)
+      visibleStars.insert(star.id)
+    }
+    for a in frame.apps where !hidden.contains(a.id) {
+      nodes.append(
+        RenderNode(
+          position: SIMD4(a.star, 14), color: color(a, 0, a.name), style: SIMD4(1, 1, 0, 0)))
+      targets.append(PickTarget(position: a.star, selection: .app(a.id), label: a.name, star: true))
+    }
+    for s in frame.stars where visibleStars.contains(s.id) {
+      nodes.append(
+        RenderNode(
+          position: SIMD4(s.position, 9), color: SIMD4(0.65, 0.84, 1, 1), style: SIMD4(0, 1, 0, 0)))
+      targets.append(
+        PickTarget(position: s.position, selection: .star(s.id), label: s.label, star: true))
+    }
+  }
+}
+
+struct OrbitCamera {
+  var longitude: Float = 0
+  var latitude: Float = 0.3
+  var radius: Float = 4.3
+  static let tangent = tan(Float.pi / 12)
+  var rotation: SIMD4<Float> { SIMD4(cos(longitude), sin(longitude), cos(latitude), sin(latitude)) }
+  func project(_ p: SIMD3<Float>, rect: CGRect, star: Bool = false) -> CGPoint? {
+    let r = rotation
+    let z = r.y * p.x + r.x * p.z
+    let v = star ? p : SIMD3(r.x * p.x - r.y * p.z, r.z * p.y - r.w * z, r.w * p.y + r.z * z)
+    let eye = SIMD3<Float>(0, 0, radius)
+    let ray = v - eye
+    if !star {
+      let nearest = eye + ray * simd_clamp(-simd_dot(eye, ray) / simd_length_squared(ray), 0, 1)
+      if simd_length_squared(nearest) < 0.998 { return nil }
+    }
+    let dist = radius - v.z
+    guard dist > 0.05 else { return nil }
+    let scale = rect.height / CGFloat(2 * dist * Self.tangent)
+    return CGPoint(x: rect.midX + CGFloat(v.x) * scale, y: rect.midY + CGFloat(v.y) * scale)
+  }
+}

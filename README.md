@@ -2,21 +2,31 @@
 
 [简体中文](README.zh-CN.md)
 
-NetGlobe is a macOS project for seeing which apps connect to which destinations and how much traffic they send and receive. The planned 3D globe uses Metal, with a Rust engine for traffic analysis and a SwiftUI interface.
+NetGlobe visualizes outbound and inbound connections by application on a Metal globe and an app-to-service star map. Its local Rust engine accounts for traffic, parses visible handshake metadata and supplies the macOS interface and the `netglobe` CLI.
 
-**In development · M0.** The first window displays the build version and ABI read from the Rust static library. This milestone runs as a regular user and captures no traffic. Packet capture starts in M1 and globe rendering in M4.
+## Run the development build
 
-## Build and run on a Mac
-
-Use a Mac with Xcode 26, its command-line tools, Homebrew and rustup. The deployment target for the app is macOS 14. If several copies of Xcode are installed, select Xcode 26 before building.
+Build on a Mac with Xcode 26, Homebrew and rustup. The application targets macOS 14 and later. Start in the directory containing this Makefile. If you downloaded a source archive, extract it first.
 
 ```sh
 make bootstrap
-make test
 make app
 open build/DerivedData/Build/Products/Debug/NetGlobe.app
 ```
 
-The local Debug window should display `NetGlobe 0.0.1+0 · ABI 1`. Debug uses ad hoc signing. To exercise just the Rust workspace, run `cargo test --workspace --locked` from the repository root.
+The app starts with simulated connections. Switch between the globe, star map, connection table and alerts from the toolbar. Use **File → Open capture…** to replay a local classic pcap. To try the bundled fixture from a terminal:
 
-See the [contributing guide](CONTRIBUTING.md) for build targets and the [M0 checklist](docs/release-checklist.md) for macOS verification. Code is licensed under [Apache-2.0](LICENSE).
+```sh
+cargo run --locked -p ng-cli -- replay --json fixtures/pcap/synthetic-terminal-http.pcap
+```
+
+For a development capture from a terminal on a Mac, build as your normal user and run the resulting CLI with capture privileges:
+
+```sh
+cargo build --locked -p ng-cli
+sudo ./target/debug/netglobe watch --json --seconds 10
+```
+
+The GUI's installed capture helper uses macOS Service Management and mutual code-signature verification. Production installation requires a consistently signed app and helper. A local source build is sufficient for demo and replay.
+
+Run `make test` for the Rust and Xcode suites, `make e2e-capture` for a live capture check and `make lint` for repository checks. Release and reference-hardware checks are tracked separately. [Release checklist](docs/release-checklist.md) · [Capture details](docs/capture.md) · [Privacy](PRIVACY.md) · [License](LICENSE)

@@ -1,0 +1,359 @@
+import MetalKit
+import SwiftUI
+import simd
+
+private struct Uniforms {
+  var rotation, lens, screen: SIMD4<Float>
+}
+
+struct GlobeView: NSViewRepresentable {
+  let model: Workspace
+  let reducedMotion: Bool
+  let autoRotate: Bool
+  let alternate: Bool
+  let home: Coordinate?
+  @Binding var hover: String
+  @Binding var renderError: String?
+
+  func makeNSView(context: Context) -> GlobeSurface {
+    let surface = GlobeSurface(frame: .zero, device: MTLCreateSystemDefaultDevice())
+    surface.onPick = { model.select($0) }
+    surface.onHover = { hover = $0 }
+    if let failure = surface.failure {
+      Task { @MainActor in renderError = failure }
+    }
+    return surface
+  }
+
+  func updateNSView(_ surface: GlobeSurface, context: Context) {
+    surface.update(
+      frame: model.frame, selection: model.selection, hidden: model.hiddenApps,
+      focused: model.filter.appId, search: model.filter.text, stars: model.tab == .stars,
+      paused: model.animationPaused, reduced: reducedMotion, autoRotate: autoRotate,
+      alternate: alternate, reset: model.cameraReset, home: home)
+  }
+}
+
+@MainActor
+final class GlobeSurface: MTKView {
+  private struct SceneKey: Equatable {
+    let seq: UInt64
+    let selection: Selection?
+    let hidden: Set<UInt32>
+    let focus: UInt32?
+    let search: String
+    let alternate: Bool
+    let home: Coordinate?
+  }
+  private var key: SceneKey?
+  private var camera = OrbitCamera()
+  private var resetKey = -1
+  private var tracked: NSTrackingArea?
+  private var startPoint = CGPoint.zero
+  private var dragged = false
+  private var lastInput = ProcessInfo.processInfo.systemUptime
+  private var lastDraw = ProcessInfo.processInfo.systemUptime
+  private var clock: Float = 0
+  private var velocity = SIMD2<Float>.zero
+  private var focusTarget: SIMD2<Float>?
+  private var stars = false
+  private var blend: Float = 0
+  private var paused = false
+  private var reduced = false
+  private var autoRotate = true
+  private var scene: SceneGeometry?
+  private var commandQueue: MTLCommandQueue?
+  private var surfacePipeline: MTLRenderPipelineState?
+  private var routePipeline: MTLRenderPipelineState?
+  private var pointPipeline: MTLRenderPipelineState?
+  private var globeDepth: MTLDepthStencilState?
+  private var overlayDepth: MTLDepthStencilState?
+  private var texture: MTLTexture?
+  private var routeBuffer: MTLBuffer?
+  private var pointBuffer: MTLBuffer?
+  var failure: String?
+  var onPick: ((Selection?) -> Void)?
+  var onHover: ((String) -> Void)?
+
+  override init(frame: CGRect, device: MTLDevice?) {
+    super.init(frame: frame, device: device)
+    colorPixelFormat = .bgra8Unorm_srgb
+    depthStencilPixelFormat = .depth32Float
+    clearColor = MTLClearColor(red: 0.01, green: 0.02, blue: 0.04, alpha: 1)
+    preferredFramesPerSecond = 60
+    setAccessibilityElement(true)
+    setAccessibilityRole(.group)
+    setAccessibilityLabel(String(localized: "Network globe"))
+    setAccessibilityHelp(
+      String(localized: "Use the Connections view for an accessible traffic table."))
+    guard let device, let library = device.makeDefaultLibrary(),
+      let map = Bundle.main.url(forResource: "earth-mask", withExtension: "png")
+    else {
+      failure = String(localized: "Metal or map resources are unavailable.")
+      return
+    }
+    do {
+      commandQueue = device.makeCommandQueue()
+      texture = try MTKTextureLoader(device: device).newTexture(
+        URL: map,
+        options: [
+          .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft.rawValue,
+        ])
+      func pipeline(_ vertex: String, _ fragment: String, blend: Bool) throws
+        -> MTLRenderPipelineState
+      {
+        let p = MTLRenderPipelineDescriptor()
+        p.vertexFunction = library.makeFunction(name: vertex)
+        p.fragmentFunction = library.makeFunction(name: fragment)
+        p.depthAttachmentPixelFormat = .depth32Float
+        let attachment = p.colorAttachments[0]!
+        attachment.pixelFormat = .bgra8Unorm_srgb
+        attachment.isBlendingEnabled = blend
+        attachment.sourceRGBBlendFactor = .sourceAlpha
+        attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        return try device.makeRenderPipelineState(descriptor: p)
+      }
+      surfacePipeline = try pipeline("skyVertex", "skyFragment", blend: false)
+      routePipeline = try pipeline("routeVertex", "routeFragment", blend: true)
+      pointPipeline = try pipeline("nodeVertex", "nodeFragment", blend: true)
+      let depth = MTLDepthStencilDescriptor()
+      depth.depthCompareFunction = .always
+      depth.isDepthWriteEnabled = true
+      globeDepth = device.makeDepthStencilState(descriptor: depth)
+      depth.depthCompareFunction = .lessEqual
+      depth.isDepthWriteEnabled = false
+      overlayDepth = device.makeDepthStencilState(descriptor: depth)
+    } catch { failure = error.localizedDescription }
+  }
+
+  required init(coder: NSCoder) { nil }
+  override var acceptsFirstResponder: Bool { true }
+
+  func update(
+    frame: TrafficFrame, selection: Selection?, hidden: Set<UInt32>, focused: UInt32?,
+    search: String, stars: Bool, paused: Bool, reduced: Bool, autoRotate: Bool,
+    alternate: Bool, reset: Int, home: Coordinate?
+  ) {
+    self.stars = stars
+    self.paused = paused
+    self.reduced = reduced
+    self.autoRotate = autoRotate
+    preferredFramesPerSecond = (paused || reduced) ? 20 : 60
+    if frame.sequence > 0 && resetKey != reset {
+      resetKey = reset
+      let origin = home ?? frame.home
+      camera.latitude = origin.latitude * .pi / 180
+      camera.longitude = origin.longitude * .pi / 180
+      camera.radius = 4.3
+      velocity = .zero
+      focusTarget = nil
+    }
+    let next = SceneKey(
+      seq: frame.sequence, selection: selection, hidden: hidden, focus: focused,
+      search: search, alternate: alternate, home: home)
+    guard next != key else { return }
+    key = next
+    let geometry = SceneGeometry(
+      frame: frame, hidden: hidden, focused: focused, selection: selection,
+      alternate: alternate, search: search, homeOverride: home)
+    scene = geometry
+    func upload<T>(_ array: [T]) -> MTLBuffer? {
+      array.withUnsafeBytes { bytes in
+        guard let pointer = bytes.baseAddress, !bytes.isEmpty else { return nil }
+        return device?.makeBuffer(bytes: pointer, length: bytes.count, options: .storageModeShared)
+      }
+    }
+    routeBuffer = upload(geometry.routes)
+    pointBuffer = upload(geometry.nodes)
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
+      let command = commandQueue?.makeCommandBuffer(), let sky = surfacePipeline,
+      let line = routePipeline, let point = pointPipeline, let texture,
+      let encoder = command.makeRenderCommandEncoder(descriptor: pass)
+    else { return }
+    let now = ProcessInfo.processInfo.systemUptime
+    let dt = Float(min(0.1, now - lastDraw))
+    lastDraw = now
+    let goal: Float = stars ? 1 : 0
+    if reduced || paused {
+      blend = goal
+    } else {
+      blend += (goal - blend) * min(1, dt * 8)
+      if abs(goal - blend) < 0.002 { blend = goal }
+    }
+    if !paused && !reduced {
+      clock += dt
+      if let target = focusTarget {
+        let angle = atan2(sin(target.x - camera.longitude), cos(target.x - camera.longitude))
+        camera.longitude += angle * min(1, dt * 7)
+        camera.latitude += (target.y - camera.latitude) * min(1, dt * 7)
+        if abs(angle) + abs(target.y - camera.latitude) < 0.003 { focusTarget = nil }
+      } else if !dragged {
+        camera.longitude += velocity.x * dt
+        camera.latitude = max(-1.52, min(1.52, camera.latitude + velocity.y * dt))
+        velocity *= exp(-5 * dt)
+        if autoRotate && !stars && now - lastInput > 30 { camera.longitude += dt * 0.035 }
+      }
+    }
+    let size = drawableSize
+    var uniforms = Uniforms(
+      rotation: camera.rotation,
+      lens: SIMD4(
+        Float(size.width / max(1, size.height)), camera.radius, OrbitCamera.tangent, blend),
+      screen: SIMD4(
+        Float(size.width), Float(size.height), Float(window?.backingScaleFactor ?? 1), clock))
+    encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+    encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+    encoder.setRenderPipelineState(sky)
+    encoder.setDepthStencilState(globeDepth)
+    encoder.setFragmentTexture(texture, index: 0)
+    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    encoder.setDepthStencilState(overlayDepth)
+    if let scene, let routeBuffer, !scene.routes.isEmpty {
+      encoder.setRenderPipelineState(line)
+      encoder.setVertexBuffer(routeBuffer, offset: 0, index: 1)
+      encoder.drawPrimitives(
+        type: .triangleStrip, vertexStart: 0, vertexCount: 98, instanceCount: scene.routes.count)
+    }
+    if let scene, let pointBuffer, !scene.nodes.isEmpty {
+      encoder.setRenderPipelineState(point)
+      encoder.setVertexBuffer(pointBuffer, offset: 0, index: 1)
+      encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.nodes.count)
+    }
+    encoder.endEncoding()
+    command.present(drawable)
+    command.commit()
+  }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let tracked { removeTrackingArea(tracked) }
+    let area = NSTrackingArea(
+      rect: bounds,
+      options: [
+        .mouseMoved, .mouseEnteredAndExited,
+        .activeInKeyWindow, .inVisibleRect,
+      ], owner: self, userInfo: nil)
+    addTrackingArea(area)
+    tracked = area
+  }
+
+  private func hit(_ point: CGPoint) -> PickTarget? {
+    guard let scene else { return nil }
+    var best: PickTarget?
+    var distance: CGFloat = 13
+    for t in scene.targets where t.star == stars {
+      guard let s = camera.project(t.position, rect: bounds, star: stars) else { continue }
+      let d = hypot(s.x - point.x, s.y - point.y)
+      if d < distance {
+        best = t
+        distance = d
+      }
+    }
+    if best != nil || stars { return best }
+    distance = 8
+    // Endpoint discs take precedence; then test the screen-space distance to each polyline.
+    for arc in scene.arcs {
+      let a = simd_normalize(arc.start)
+      let b = simd_normalize(arc.end)
+      let dot = max(-1, min(1, simd_dot(a, b)))
+      let angle = acos(dot)
+      var perp = b - dot * a
+      if simd_length_squared(perp) < 1e-9 {
+        perp = simd_cross(abs(a.y) < 0.9 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0), a)
+      }
+      perp = simd_normalize(perp)
+      var last: CGPoint?
+      for i in 0...20 {
+        let t = Float(i) / 20
+        let v = cos(t * angle) * a + sin(t * angle) * perp
+        let h =
+          (1 - t) * simd_length(arc.start) + t * simd_length(arc.end) + (0.035 + 0.19 * angle / .pi)
+          * sin(t * .pi)
+        let p = camera.project(v * h, rect: bounds)
+        if let a = last, let b = p {
+          let dx = b.x - a.x
+          let dy = b.y - a.y
+          let u = max(
+            0,
+            min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / max(0.0001, dx * dx + dy * dy)))
+          let d = hypot(point.x - a.x - u * dx, point.y - a.y - u * dy)
+          if d < distance {
+            distance = d
+            best = PickTarget(
+              position: v * h, selection: arc.selection, label: arc.label, star: false)
+          }
+        }
+        last = p
+      }
+    }
+    return best
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    onHover?(hit(convert(event.locationInWindow, from: nil))?.label ?? "")
+  }
+  override func mouseExited(with event: NSEvent) { onHover?("") }
+  override func mouseDown(with event: NSEvent) {
+    window?.makeFirstResponder(self)
+    startPoint = event.locationInWindow
+    lastInput = ProcessInfo.processInfo.systemUptime
+    velocity = .zero
+    focusTarget = nil
+    dragged = false
+  }
+  override func mouseDragged(with event: NSEvent) {
+    if hypot(event.locationInWindow.x - startPoint.x, event.locationInWindow.y - startPoint.y) < 3
+      && !dragged
+    {
+      return
+    }
+    dragged = true
+    let delta =
+      SIMD2(Float(-event.deltaX), Float(event.deltaY)) * Float(3.0 / max(1, bounds.height))
+    camera.longitude += delta.x
+    camera.latitude = max(-1.52, min(1.52, camera.latitude + delta.y))
+    velocity = delta * 28
+    lastInput = ProcessInfo.processInfo.systemUptime
+  }
+  override func mouseUp(with event: NSEvent) {
+    defer { dragged = false }
+    guard !dragged else { return }
+    let target = hit(convert(event.locationInWindow, from: nil))
+    onPick?(target?.selection)
+    if event.clickCount == 2, let location = target?.coordinate {
+      let target = SIMD2(location.longitude, location.latitude) * (.pi / 180)
+      if reduced || paused {
+        camera.longitude = target.x
+        camera.latitude = target.y
+      } else {
+        focusTarget = target
+      }
+    }
+  }
+  override func scrollWheel(with event: NSEvent) {
+    lastInput = ProcessInfo.processInfo.systemUptime
+    camera.radius = max(1.7, min(7, camera.radius * exp(Float(event.scrollingDeltaY) * 0.009)))
+  }
+  override func magnify(with event: NSEvent) {
+    lastInput = ProcessInfo.processInfo.systemUptime
+    camera.radius = max(1.7, min(7, camera.radius * exp(-Float(event.magnification))))
+  }
+  override func keyDown(with event: NSEvent) {
+    lastInput = ProcessInfo.processInfo.systemUptime
+    switch event.keyCode {
+    case 123: camera.longitude -= 0.1
+    case 124: camera.longitude += 0.1
+    case 125: camera.latitude = max(-1.52, camera.latitude - 0.1)
+    case 126: camera.latitude = min(1.52, camera.latitude + 0.1)
+    default:
+      switch event.charactersIgnoringModifiers {
+      case "=", "+": camera.radius = max(1.7, camera.radius * 0.9)
+      case "-": camera.radius = min(7, camera.radius * 1.1)
+      default: super.keyDown(with: event)
+      }
+    }
+  }
+}

@@ -1,0 +1,283 @@
+use super::{Engine, Key, Packet};
+use ng_identity::Process;
+use ng_proto::{Dir, HelperMsg, PacketRecord, ProcInfoEntry, SocketEntry, TcpMeta};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{BufReader, Read};
+use std::net::IpAddr;
+use std::path::Path;
+
+pub(crate) fn limited_file(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+        return Err("expected a regular file".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > limit {
+        return Err("file exceeds allowed size".into());
+    }
+    Ok(bytes)
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Fixture {
+    processes: Vec<Process>,
+    local_addresses: Vec<IpAddr>,
+}
+
+pub enum ReplayEvent {
+    Packet(Packet),
+    Skipped,
+    End,
+}
+pub struct ReplaySource {
+    reader: ng_decode::PcapReader<BufReader<File>>,
+    decoder: ng_decode::Decoder,
+    fixture: Fixture,
+}
+impl ReplaySource {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        let file = File::open(path).map_err(|e| e.to_string())?;
+        if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+            return Err("expected a pcap file".into());
+        }
+        let reader = ng_decode::PcapReader::new(BufReader::new(file)).map_err(|e| e.to_string())?;
+        let side = path.with_extension("procs.json");
+        let fixture = if side.exists() {
+            let fixture: Fixture = serde_json::from_slice(&limited_file(&side, 8 * 1024 * 1024)?)
+                .map_err(|e| e.to_string())?;
+            if fixture.processes.len() > 20_000 || fixture.local_addresses.len() > 4096 {
+                return Err("oversized pcap sidecar".into());
+            }
+            fixture
+        } else {
+            Fixture::default()
+        };
+        Ok(Self {
+            reader,
+            decoder: ng_decode::Decoder::default(),
+            fixture,
+        })
+    }
+    pub fn configure(&self, engine: &mut Engine) {
+        engine.set_source("pcapFile", "running");
+        engine.procs = self
+            .fixture
+            .processes
+            .iter()
+            .cloned()
+            .map(|p| (p.pid, p))
+            .collect();
+        engine.set_local_addresses(self.fixture.local_addresses.iter().copied());
+    }
+    pub fn next_event(&mut self) -> Result<ReplayEvent, String> {
+        let Some(frame) = self.reader.next_packet().map_err(|e| e.to_string())? else {
+            return Ok(ReplayEvent::End);
+        };
+        let Ok(d) = self
+            .decoder
+            .decode(self.reader.dlt, &frame.data, frame.ts_us)
+        else {
+            return Ok(ReplayEvent::Skipped);
+        };
+        let dir = match d.dir {
+            ng_decode::Dir::Out => Dir::Out,
+            ng_decode::Dir::In => Dir::In,
+            ng_decode::Dir::Unknown => Dir::Unknown,
+        };
+        let comm = if d.flags & ng_proto::PKT_PROC_DELEGATED != 0 && d.epid > 0 {
+            d.ecomm
+        } else {
+            d.comm
+        };
+        Ok(ReplayEvent::Packet(Packet {
+            ts_us: frame.ts_us,
+            comm: comm.to_string(),
+            record: PacketRecord {
+                ts_off_us: 0,
+                iface: 0,
+                dir,
+                proto: d.proto,
+                src: d.src,
+                dst: d.dst,
+                sport: d.sport,
+                dport: d.dport,
+                ip_len: d.ip_len,
+                l4_len: d.l4_len,
+                tcp: d.tcp.map(|v| TcpMeta {
+                    seq: v.seq,
+                    ack: v.ack,
+                    flags: v.flags,
+                    window: v.window,
+                }),
+                pid: d.pid,
+                epid: d.epid,
+                flags: d.flags,
+                payload: (!d.payload.is_empty())
+                    .then(|| d.payload[..d.payload.len().min(16384)].to_vec().into()),
+            },
+        }))
+    }
+}
+
+impl Engine {
+    pub fn replay_file(&mut self, path: &Path) -> Result<(), String> {
+        let mut reader = ReplaySource::open(path)?;
+        reader.configure(self);
+        loop {
+            match reader.next_event()? {
+                ReplayEvent::Packet(p) => self.ingest(p),
+                ReplayEvent::Skipped => continue,
+                ReplayEvent::End => break,
+            }
+        }
+        self.advance(self.now);
+        self.status = "finished".into();
+        Ok(())
+    }
+    pub fn update_processes(&mut self, entries: Vec<ProcInfoEntry>) {
+        for e in entries {
+            if e.pid <= 0 || self.procs.len() >= 20_000 && !self.procs.contains_key(&e.pid) {
+                continue;
+            }
+            let mut p = Process {
+                pid: e.pid,
+                ppid: e.ppid,
+                start_us: e.start_us,
+                comm: e.comm,
+                path: e.path,
+                responsible_pid: e.responsible_pid,
+                ..Default::default()
+            };
+            if let Some(old) = self.procs.get(&e.pid)
+                && old.path == p.path
+                && old.start_us == p.start_us
+            {
+                p.bundle_id = old.bundle_id.clone();
+            } else if self.source != "pcapFile" {
+                ng_identity::enrich_bundle(&mut p);
+            }
+            self.procs.insert(p.pid, p);
+        }
+        let keys = self
+            .flows
+            .iter()
+            .filter(|(_, f)| {
+                f.row.pid > 0
+                    && self
+                        .procs
+                        .get(&f.row.pid)
+                        .is_some_and(|p| p.start_us <= f.row.last_seen_us)
+            })
+            .map(|(&k, f)| (k, f.row.pid, f.row.confidence))
+            .collect::<Vec<_>>();
+        for (k, pid, conf) in keys {
+            self.assign(k, pid, "", conf);
+        }
+    }
+    pub fn update_sockets(&mut self, entries: Vec<SocketEntry>) {
+        self.sockets.clear();
+        self.ports.clear();
+        for entry in entries.into_iter().take(200_000) {
+            if let Some(remote) = entry.remote {
+                let key = Key {
+                    proto: entry.proto,
+                    local: std::net::SocketAddr::new(
+                        ng_geo::normalized(entry.local.ip()),
+                        entry.local.port(),
+                    ),
+                    remote: std::net::SocketAddr::new(
+                        ng_geo::normalized(remote.ip()),
+                        remote.port(),
+                    ),
+                };
+                self.sockets.insert(key, entry.pid);
+            } else if entry.proto == 17 {
+                self.ports
+                    .entry((entry.proto, entry.local.port()))
+                    .or_default()
+                    .push(entry);
+            }
+        }
+        let upgrade = self
+            .flows
+            .iter()
+            .filter_map(|(&key, f)| {
+                if f.row.confidence >= 90
+                    || self.now.saturating_sub(f.row.first_seen_us) > 30_000_000
+                {
+                    return None;
+                }
+                let (pid, conf) = self.socket_for(key)?;
+                (conf > f.row.confidence).then_some((key, pid, conf))
+            })
+            .collect::<Vec<_>>();
+        for (key, pid, conf) in upgrade {
+            self.assign(key, pid, "", conf);
+        }
+    }
+    pub fn ingest_helper(&mut self, msg: HelperMsg) {
+        match msg {
+            HelperMsg::PacketBatch(batch) => {
+                let mut labels = BTreeMap::new();
+                for label in batch.procs {
+                    if !label.comm.is_empty() {
+                        labels.insert(label.pid, label.comm);
+                    }
+                    if !label.ecomm.is_empty() {
+                        labels.insert(label.epid, label.ecomm);
+                    }
+                }
+                for record in batch.records {
+                    let pid = if record.flags & ng_proto::PKT_PROC_DELEGATED != 0 && record.epid > 0
+                    {
+                        record.epid
+                    } else {
+                        record.pid
+                    };
+                    self.ingest(Packet {
+                        ts_us: batch.base_ts_us.saturating_add(record.ts_off_us.into()),
+                        comm: labels.get(&pid).cloned().unwrap_or_default(),
+                        record,
+                    });
+                }
+            }
+            HelperMsg::ProcessInfo(p) => self.update_processes(p.infos),
+            HelperMsg::InterfacesChanged { interfaces } => self.set_local_addresses(
+                interfaces
+                    .into_iter()
+                    .flat_map(|i| i.addrs.into_iter().map(|a| a.addr())),
+            ),
+            HelperMsg::SocketTable(t) if t.chunks <= 16 && t.chunks > 0 && t.chunk < t.chunks => {
+                if self
+                    .chunks
+                    .as_ref()
+                    .is_none_or(|s| s.0 != t.taken_at_us || s.1 != t.chunks)
+                {
+                    self.chunks = Some((t.taken_at_us, t.chunks, BTreeMap::new()));
+                }
+                let pending = self.chunks.as_mut().expect("initialized chunks");
+                pending.2.insert(t.chunk, t.entries);
+                if pending.2.len() == t.chunks as usize {
+                    let entries = self
+                        .chunks
+                        .take()
+                        .unwrap()
+                        .2
+                        .into_values()
+                        .flatten()
+                        .collect();
+                    self.update_sockets(entries);
+                }
+            }
+            HelperMsg::CaptureStarted(_) => self.status = "running".into(),
+            HelperMsg::CaptureStopped { .. } => self.status = "disconnected".into(),
+            _ => {}
+        }
+    }
+}

@@ -6,4 +6,6 @@ This project follows Keep a Changelog and uses Semantic Versioning.
 
 ### Added
 
-- A macOS window that displays the build version and ABI supplied by the Rust core.
+- A SwiftUI workspace with globe and star-map views, process and connection inspection, alerts, local pcap replay and synthetic traffic.
+- A Rust engine and CLI for passive flow analysis, protocol metadata, GeoIP lookup, traffic summaries and local history.
+- A macOS capture service, authenticated IPC, deterministic fixtures, a frame-based C ABI and developer build and packaging scripts.

@@ -17,8 +17,18 @@ ng-geo.workspace = true
 ng-intel.workspace = true
 ng-parse.workspace = true
 ng-proto.workspace = true
+ng-identity.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 ng-capture = { workspace = true, optional = true }
-ng-identity.workspace = true
 ng-procinfo = { workspace = true, optional = true }
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "engine"
+harness = false

@@ -1,0 +1,252 @@
+use ng_parse::Reassembly;
+use ng_proto::{Dir, PacketRecord};
+use serde::{Deserialize, Serialize};
+use std::net::{IpAddr, SocketAddr};
+
+pub struct Packet {
+    pub ts_us: u64,
+    pub record: PacketRecord,
+    pub comm: String,
+}
+#[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
+pub(crate) struct Key {
+    pub proto: u8,
+    pub local: SocketAddr,
+    pub remote: SocketAddr,
+}
+
+pub(crate) fn key_for(p: &PacketRecord, local: &std::collections::HashSet<IpAddr>) -> (Key, bool) {
+    let src = SocketAddr::new(ng_geo::normalized(p.src), p.sport);
+    let dst = SocketAddr::new(ng_geo::normalized(p.dst), p.dport);
+    let is_local = |ip: IpAddr| local.contains(&ip) || ip.is_loopback();
+    let out = match p.dir {
+        Dir::Out => true,
+        Dir::In => false,
+        Dir::Unknown if is_local(src.ip()) != is_local(dst.ip()) => is_local(src.ip()),
+        Dir::Unknown if (src.port() >= 49152) != (dst.port() >= 49152) => src.port() >= 49152,
+        Dir::Unknown => src <= dst,
+    };
+    let (local, remote) = if out { (src, dst) } else { (dst, src) };
+    (
+        Key {
+            proto: p.proto,
+            local,
+            remote,
+        },
+        out,
+    )
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowRow {
+    pub flow_id: u64,
+    pub app_id: u32,
+    pub app: String,
+    pub group_key: String,
+    pub launched_by: Option<String>,
+    pub proto: String,
+    pub local_ip: IpAddr,
+    pub local_port: u16,
+    pub remote_ip: IpAddr,
+    pub remote_port: u16,
+    pub bytes_up: u64,
+    pub bytes_down: u64,
+    pub pkts_up: u64,
+    pub pkts_down: u64,
+    pub up_bps: f64,
+    pub down_bps: f64,
+    pub host: Option<String>,
+    pub name_source: String,
+    pub registrable: Option<String>,
+    pub country: Option<String>,
+    pub city: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub asn: Option<u32>,
+    pub risk: String,
+    pub score: u8,
+    pub privacy_score: u8,
+    pub reasons: Vec<String>,
+    pub first_seen_us: u64,
+    pub last_seen_us: u64,
+    pub ended: bool,
+    pub confidence: u8,
+    pub pid: i32,
+    pub tcp_state: String,
+    pub rtt_us: Option<u64>,
+    pub initiated_locally: Option<bool>,
+}
+pub(crate) struct Flow {
+    pub row: FlowRow,
+    pub syn: Option<(u32, u64, bool)>,
+    pub fin: u8,
+    pub closed_at: Option<u64>,
+    pub handshake: Option<Reassembly>,
+    pub quic: Option<ng_parse::QuicInitial>,
+    pub base_seq: Option<u32>,
+    pub parse_done: bool,
+    pub tls_seen: bool,
+    pub ech: bool,
+    pub tls_ip: bool,
+    pub background: bool,
+    pub apple: bool,
+    pub last_tick: u64,
+    pub last_up: u64,
+    pub last_down: u64,
+}
+impl Flow {
+    pub fn new(id: u64, key: Key, now: u64, geo: ng_geo::GeoInfo) -> Self {
+        let proto = match key.proto {
+            6 => "TCP",
+            17 => "UDP",
+            1 => "ICMP",
+            58 => "ICMPv6",
+            _ => "OTHER",
+        }
+        .to_owned();
+        Self {
+            row: FlowRow {
+                flow_id: id,
+                app_id: 0,
+                app: "Unknown process".into(),
+                group_key: "synthetic:unknown".into(),
+                launched_by: None,
+                proto,
+                local_ip: key.local.ip(),
+                local_port: key.local.port(),
+                remote_ip: key.remote.ip(),
+                remote_port: key.remote.port(),
+                bytes_up: 0,
+                bytes_down: 0,
+                pkts_up: 0,
+                pkts_down: 0,
+                up_bps: 0.,
+                down_bps: 0.,
+                host: None,
+                name_source: "none".into(),
+                registrable: None,
+                country: geo.country,
+                city: geo.city,
+                lat: geo.lat,
+                lon: geo.lon,
+                asn: geo.asn,
+                risk: "none".into(),
+                score: 0,
+                privacy_score: 0,
+                reasons: vec![],
+                first_seen_us: now,
+                last_seen_us: now,
+                ended: false,
+                confidence: 0,
+                pid: 0,
+                tcp_state: if key.proto == 6 {
+                    "established".into()
+                } else {
+                    "none".into()
+                },
+                rtt_us: None,
+                initiated_locally: None,
+            },
+            syn: None,
+            fin: 0,
+            closed_at: None,
+            handshake: None,
+            quic: None,
+            base_seq: None,
+            parse_done: false,
+            tls_seen: false,
+            ech: false,
+            tls_ip: false,
+            background: false,
+            apple: false,
+            last_tick: now,
+            last_up: 0,
+            last_down: 0,
+        }
+    }
+    pub fn account(&mut self, p: &PacketRecord, now: u64, out: bool) {
+        let r = &mut self.row;
+        r.last_seen_us = r.last_seen_us.max(now);
+        if out {
+            r.bytes_up = r.bytes_up.saturating_add(p.ip_len.into());
+            r.pkts_up += 1;
+        } else {
+            r.bytes_down = r.bytes_down.saturating_add(p.ip_len.into());
+            r.pkts_down += 1;
+        }
+        if p.proto == 17 && r.initiated_locally.is_none() {
+            r.initiated_locally = Some(out);
+        }
+        let Some(tcp) = p.tcp else { return };
+        if tcp.flags & 0x12 == 2 {
+            r.initiated_locally = Some(out);
+            r.tcp_state = if out { "synSent" } else { "synReceived" }.into();
+            if out {
+                self.base_seq = Some(tcp.seq.wrapping_add(1));
+                if self.syn.is_some_and(|(seq, _, _)| seq == tcp.seq) {
+                    if let Some((_, _, repeated)) = &mut self.syn {
+                        *repeated = true;
+                    }
+                } else {
+                    self.syn = Some((tcp.seq, now, false));
+                }
+            }
+        }
+        if tcp.flags & 0x12 == 0x12 {
+            r.tcp_state = "established".into();
+            if !out
+                && let Some((seq, start, false)) = self.syn
+                && tcp.ack == seq.wrapping_add(1)
+            {
+                r.rtt_us = now.checked_sub(start);
+            }
+        }
+        if tcp.flags & 1 != 0 {
+            self.fin |= if out { 1 } else { 2 };
+            r.tcp_state = if self.fin == 3 { "closed" } else { "closing" }.into();
+        }
+        if tcp.flags & 4 != 0 {
+            r.tcp_state = "reset".into();
+        }
+        if tcp.flags & 4 != 0 || self.fin == 3 {
+            self.closed_at.get_or_insert(now);
+            r.ended = true;
+        }
+    }
+    pub fn name(&mut self, name: String, source: &str) {
+        let priority = |s: &str| match s {
+            "proxyRequest" => 4,
+            "sni" | "quicSni" => 3,
+            "httpHost" => 2,
+            "dns" => 1,
+            _ => 0,
+        };
+        if priority(source) >= priority(&self.row.name_source) {
+            self.row.registrable = ng_intel::registrable(&name);
+            self.row.host = Some(name);
+            self.row.name_source = source.into();
+        }
+    }
+    pub fn rates(&mut self, now: u64) {
+        let dt = now.saturating_sub(self.last_tick) as f64 / 1e6;
+        if dt <= 0. {
+            return;
+        }
+        let r = &mut self.row;
+        let alpha = 1. - (-dt).exp();
+        r.up_bps += alpha * ((r.bytes_up - self.last_up) as f64 / dt - r.up_bps);
+        r.down_bps += alpha * ((r.bytes_down - self.last_down) as f64 / dt - r.down_bps);
+        if now.saturating_sub(r.last_seen_us) > 3_000_000 {
+            if r.up_bps < 1. {
+                r.up_bps = 0.;
+            }
+            if r.down_bps < 1. {
+                r.down_bps = 0.;
+            }
+        }
+        self.last_tick = now;
+        self.last_up = r.bytes_up;
+        self.last_down = r.bytes_down;
+    }
+}

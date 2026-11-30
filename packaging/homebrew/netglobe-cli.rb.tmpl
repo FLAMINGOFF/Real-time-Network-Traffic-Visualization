@@ -1,0 +1,30 @@
+class NetglobeCli < Formula
+  desc "Terminal view of live network connections per app"
+  homepage "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization"
+  url "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/download/v{{VERSION}}/netglobe-{{VERSION}}.tar.gz"
+  sha256 "{{SRC_SHA256}}"
+  license "Apache-2.0"
+  head "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization.git", branch: "main"
+
+  livecheck do
+    url :stable
+    strategy :github_latest
+  end
+
+  depends_on "rust" => :build
+  depends_on :macos
+
+  def install
+    system "cargo", "install", *std_cargo_args(path: "crates/ng-cli")
+    (share/"netglobe").install Dir["assets/generated/*"]
+    (share/"netglobe").install "fixtures/pcap/synthetic-terminal-http.pcap" => "sample.pcap"
+    (share/"netglobe").install "fixtures/pcap/synthetic-terminal-http.procs.json" => "sample.procs.json"
+    man1.install "docs/man/netglobe.1"
+    generate_completions_from_executable(bin/"netglobe", "completions")
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/netglobe --version")
+    system bin/"netglobe", "replay", "--json", share/"netglobe/sample.pcap"
+  end
+end

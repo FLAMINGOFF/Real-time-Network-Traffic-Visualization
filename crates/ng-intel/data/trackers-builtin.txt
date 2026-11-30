@@ -1,0 +1,7 @@
+# Initial project-maintained list, one domain per rule.
+doubleclick.net
+google-analytics.com
+googlesyndication.com
+scorecardresearch.com
+adjust.com
+appsflyer.com

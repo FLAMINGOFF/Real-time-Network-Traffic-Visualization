@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ng-*"]
+members = ["crates/ng-*", "tools/pcapanon"]
 
 [workspace.package]
 version = "0.0.1"
@@ -19,6 +19,31 @@ ng-intel = { path = "crates/ng-intel" }
 ng-parse = { path = "crates/ng-parse" }
 ng-procinfo = { path = "crates/ng-procinfo" }
 ng-proto = { path = "crates/ng-proto" }
+ng-testkit = { path = "crates/ng-testkit" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_bytes = "0.11"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+ipnet = { version = "2", features = ["serde"] }
+libc = "0.2"
+cc = "1"
+maxminddb = "0.24"
+psl = "2"
+plist = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+arc-swap = "1"
+aes = "0.8"
+aes-gcm = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+flate2 = "1"
+tar = "0.4"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+base64 = "0.22"
+clap = "4"
+clap_complete = "4"
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+xxhash-rust = { version = "0.8", features = ["xxh64"] }
 
 [profile.release]
 lto = "thin"

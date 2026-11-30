@@ -8,3 +8,5 @@ Makefile text eol=lf
 *.mmdb binary
 *.pcap binary
 *.pcapng binary
+/NetGlobe-M0.zip export-ignore
+fuzz/corpus/** binary

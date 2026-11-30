@@ -22,7 +22,19 @@ targets:
   NetGlobe:
     type: application
     platform: macOS
-    sources: [NetGlobe]
+    sources:
+      - path: NetGlobe
+        excludes: [Resources/GeoFallback]
+      - path: ../../assets/generated/earth-mask.png
+        buildPhase: resources
+      - path: ../../assets/generated/timezones.json
+        buildPhase: resources
+      - path: ../../assets/generated/cities.json
+        buildPhase: resources
+      - path: NetGlobe/Resources/GeoFallback
+        type: folder
+        buildPhase: resources
+        optional: true
     configFiles:
       Debug: Config/RustLink.xcconfig
       Release: Config/RustLink.xcconfig
@@ -38,6 +50,20 @@ targets:
         script: |
           export PATH="$PATH:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
           make -C "$SRCROOT/../.." xcframework helper
+    postBuildScripts:
+      - name: Embed capture component
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          binary="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/netglobe-helper"
+          daemons="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Library/LaunchDaemons"
+          mkdir -p "$daemons"
+          install -m 755 "$SRCROOT/../../build/helper/$CONFIGURATION/netglobe-helper" "$binary"
+          install -m 644 "$SRCROOT/LaunchDaemons/io.github.flamingoff.netglobe.helper.plist" "$daemons/"
+          if [ "$CODE_SIGNING_ALLOWED" != "NO" ]; then
+            /usr/bin/codesign --force --options runtime --identifier io.github.flamingoff.netglobe.helper \
+              --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$binary"
+          fi
     dependencies:
       - framework: Vendor/NetGlobeCore.xcframework
         embed: false

@@ -1,10 +1,11 @@
 NetGlobe
 Copyright 2026 NetGlobe contributors
 
-M0 ships the Rust workspace and macOS bootstrap application. No geographic
-database, map dataset or tracker list is distributed in this milestone.
+The land mask and city gazetteer derive from Natural Earth public-domain data
+(https://www.naturalearthdata.com/). Time-zone locations derive from IANA tzdb
+(https://www.iana.org/time-zones). See tools/assetgen for regeneration.
 
-The planned offline fallback uses IP to Country Lite by DB-IP
+The separately downloaded offline fallback uses IP to Country Lite by DB-IP
 (https://db-ip.com/db/download/ip-to-country-lite), licensed under
 Creative Commons Attribution 4.0 International
 (https://creativecommons.org/licenses/by/4.0/).

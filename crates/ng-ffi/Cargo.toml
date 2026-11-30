@@ -13,3 +13,17 @@ crate-type = ["staticlib"]
 
 [dependencies]
 ng-engine.workspace = true
+ng-proto.workspace = true
+serde_json.workspace = true
+arc-swap = { workspace = true }
+xxhash-rust = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ng-procinfo.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "frame"
+harness = false

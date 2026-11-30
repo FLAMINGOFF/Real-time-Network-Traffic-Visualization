@@ -7,6 +7,12 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+test-harness = []
+
+[dev-dependencies]
+ng-decode.workspace=true
+
 [[bin]]
 name = "netglobe-helper"
 path = "src/main.rs"
@@ -15,3 +21,4 @@ path = "src/main.rs"
 ng-capture.workspace = true
 ng-procinfo.workspace = true
 ng-proto.workspace = true
+libc.workspace = true

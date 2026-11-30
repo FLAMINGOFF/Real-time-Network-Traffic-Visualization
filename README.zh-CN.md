@@ -1,22 +1,32 @@
 # NetGlobe
 
-[English](README.md)
+NetGlobe 把 macOS 应用的网络连接画在三维地球上。切换到星图可以看哪些应用连向同一服务，也可以在连接表里查看进程、目标、协议和上下行流量。[English](README.md)
 
-NetGlobe 是一个 macOS 网络流量可视化项目。它计划用 3D 地球展示本机应用连接的目的地以及收发流量。Rust 负责流量分析，SwiftUI 提供界面，Metal 负责绘制地球。
+## 在 Mac 上启动
 
-**开发中 · M0。** 首个窗口显示从 Rust 静态库读取的构建版本和 ABI 号。此阶段以普通用户身份运行，不采集流量。抓包从 M1 开始，地球渲染在 M4 实现。
-
-## 在 Mac 上构建和运行
-
-开发机需要 Xcode 26 及其命令行工具、Homebrew 和 rustup。应用部署目标为 macOS 14。如果安装了多个 Xcode，请先选中 Xcode 26。
+开发构建需要 Xcode 26、Homebrew 和 rustup。应用支持 macOS 14 及以上版本。如果下载的是源码压缩包，先解压，在包含 Makefile 的目录打开终端。
 
 ```sh
 make bootstrap
-make test
 make app
 open build/DerivedData/Build/Products/Debug/NetGlobe.app
 ```
 
-本地 Debug 窗口应显示 `NetGlobe 0.0.1+0 · ABI 1`，构建时使用本机临时签名。单独验证 Rust 工作区可在仓库根目录运行 `cargo test --workspace --locked`。
+首次打开会显示演示流量，无需管理员权限。用工具栏切换地球、星图、连接和告警。通过“文件”菜单打开本机的经典 pcap 抓包文件，可以回放已有流量。
 
-构建目标见[贡献指南](CONTRIBUTING.md)，macOS 验收步骤见[M0 清单](docs/release-checklist.md)。代码采用 [Apache-2.0 许可证](LICENSE)。
+在终端回放项目自带的样例：
+
+```sh
+cargo run --locked -p ng-cli -- replay --json fixtures/pcap/synthetic-terminal-http.pcap
+```
+
+若要在开发机观察十秒钟的真实流量，先以普通用户构建，再授予抓包进程所需权限：
+
+```sh
+cargo build --locked -p ng-cli
+sudo ./target/debug/netglobe watch --json --seconds 10
+```
+
+正式版图形界面的实时模式通过 macOS 注册抓包服务，并核验应用和服务的签名。演示与回放可直接在本地源码构建中使用。
+
+`make test` 运行 Rust 和 Xcode 测试，`make e2e-capture` 验证真实抓包。发布签名、公证、硬件性能及系统兼容性各有独立验收项。[发布验收清单](docs/release-checklist.md) · [抓包实现](docs/capture.md) · [隐私说明](PRIVACY.md)

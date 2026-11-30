@@ -1,0 +1,7 @@
+{
+  "localAddresses": ["192.0.2.10"],
+  "processes": [
+    {"pid": 400, "comm": "Terminal", "path": "/Applications/Terminal.app/Contents/MacOS/Terminal", "bundleId": "com.apple.Terminal"},
+    {"pid": 500, "ppid": 400, "comm": "curl", "path": "/usr/bin/curl"}
+  ]
+}

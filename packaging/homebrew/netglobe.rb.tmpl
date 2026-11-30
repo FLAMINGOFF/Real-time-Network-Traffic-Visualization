@@ -1,0 +1,35 @@
+cask "netglobe" do
+  version "{{VERSION}}"
+  sha256 "{{DMG_SHA256}}"
+
+  url "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/download/v#{version}/NetGlobe-#{version}.dmg"
+  name "NetGlobe"
+  desc "Live network connections of every app on a 3D globe"
+  homepage "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: ">= :sonoma"
+
+  app "NetGlobe.app"
+
+  uninstall quit: "io.github.flamingoff.netglobe"
+
+  zap trash: [
+    "~/Library/Application Support/NetGlobe",
+    "~/Library/Caches/io.github.flamingoff.netglobe",
+    "~/Library/HTTPStorages/io.github.flamingoff.netglobe",
+    "~/Library/Preferences/io.github.flamingoff.netglobe.plist",
+    "~/Library/Saved Application State/io.github.flamingoff.netglobe.savedState",
+  ]
+
+  caveats <<~EOS
+    NetGlobe captures traffic with a privileged helper that you approve in
+    System Settings > General > Login Items & Extensions.
+    Before uninstalling, remove the helper in NetGlobe > Settings > Advanced, or run:
+      "#{appdir}/NetGlobe.app/Contents/MacOS/NetGlobe" --unregister-helper
+  EOS
+end
