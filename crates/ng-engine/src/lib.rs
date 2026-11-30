@@ -944,14 +944,31 @@ impl Engine {
             .collect();
         // Evaluate at most 2,000 flows each tick. Keep alert ordering stable when
         // the round-robin cursor wraps to the first flow.
-        let mut evaluation = Vec::with_capacity(self.by_id.len().min(2_000));
-        let tail = self.by_id.range(self.eval_cursor.saturating_add(1)..);
-        let head = self.by_id.range(..=self.eval_cursor);
-        for (&id, &key) in tail.chain(head).take(2_000) {
-            self.eval_cursor = id;
-            evaluation.push((id, key));
+        let limit = self.flows.len().min(2_000);
+        let mut evaluation = Vec::with_capacity(limit);
+        if ordered && limit != 0 {
+            let start = self
+                .flows
+                .partition_point(|_, f| f.row.flow_id <= self.eval_cursor);
+            let tail = (self.flows.len() - start).min(limit);
+            let wrapped = limit - tail;
+            let last = if wrapped == 0 {
+                start + tail - 1
+            } else {
+                wrapped - 1
+            };
+            self.eval_cursor = self.flows.get_index(last).unwrap().1.row.flow_id;
+            evaluation.extend(0..wrapped);
+            evaluation.extend(start..start + tail);
+        } else {
+            let tail = self.by_id.range(self.eval_cursor.saturating_add(1)..);
+            let head = self.by_id.range(..=self.eval_cursor);
+            for (&id, key) in tail.chain(head).take(limit) {
+                self.eval_cursor = id;
+                evaluation.push(self.flows.get_index_of(key).expect("indexed flow"));
+            }
+            evaluation.sort_unstable_by_key(|&i| self.flows.get_index(i).unwrap().1.row.flow_id);
         }
-        evaluation.sort_unstable_by_key(|&(id, _)| id);
         let policy = rules::Policy {
             lists: &self.lists,
             trust: &self.trust,
@@ -1001,23 +1018,16 @@ impl Engine {
             {
                 f.name(name.clone(), "dns");
             }
-            let timeout = if key.proto == 6 {
-                600_000_000
-            } else if key.proto == 17 && (key.local.port() == 53 || key.remote.port() == 53) {
-                10_000_000
-            } else {
-                60_000_000
-            };
-            if idle >= timeout
+            if idle >= f.idle_timeout_us
                 || f.closed_at
                     .is_some_and(|t| now.saturating_sub(t) >= 5_000_000)
             {
                 retired.push((f.row.flow_id, *key));
             }
         }
-        for (_, key) in evaluation {
-            let f = self.flows.get_mut(&key).expect("indexed flow");
-            if !f.row.nat_copy && !self.pending_nat.contains_key(&key) {
+        for i in evaluation {
+            let (key, f) = self.flows.get_index_mut(i).expect("indexed flow");
+            if !f.row.nat_copy && !self.pending_nat.contains_key(key) {
                 f.check_rtt(self.home);
                 rules::evaluate(f, &policy);
                 for (category, score) in

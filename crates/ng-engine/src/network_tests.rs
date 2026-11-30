@@ -3,6 +3,48 @@ use ng_proto::{Dir, PacketRecord, SocketEntry, TcpMeta};
 use std::net::SocketAddr;
 
 #[test]
+fn resumed_rates_use_the_last_engine_tick_after_an_idle_period() {
+    let mut e = Engine::new();
+    let ends = ("192.0.2.1:51005", "203.0.113.1:443");
+    e.ingest(packet(1_000_000, ends, 7, None, true, b""));
+    e.advance(2_000_000);
+    e.advance(8_000_000);
+    assert_eq!(e.frame_rows().next().unwrap().up_bps, 0.);
+    e.advance(9_000_000);
+    e.advance(10_000_000);
+    e.ingest(packet(10_050_000, ends, 7, None, true, b""));
+    e.advance(10_100_000);
+    let expected = (1. - (-0.1_f64).exp()) * (40. / 0.1);
+    assert!((e.frame_rows().next().unwrap().up_bps - expected).abs() < 1e-10);
+}
+
+#[test]
+fn rule_evaluation_wraps_in_id_order_after_a_slot_moves() {
+    let mut engine = Engine::new();
+    for port in 1..=2003 {
+        let mut p = packet(
+            1_000_000,
+            ("192.0.2.1:52345", "203.0.113.1:443"),
+            12,
+            None,
+            true,
+            b"",
+        );
+        p.record.dport = port;
+        engine.ingest(p);
+    }
+    engine.advance(1_100_000);
+    assert_eq!(engine.eval_cursor, 2000);
+    engine.advance(1_200_000);
+    assert_eq!(engine.eval_cursor, 1997);
+    let key = engine.by_id[&2];
+    engine.retire(&key);
+    engine.advance(1_300_000);
+    // The remaining six tail IDs and the first 1,994 live IDs were evaluated.
+    assert_eq!(engine.eval_cursor, 1995);
+}
+
+#[test]
 fn sampled_rates_follow_flow_ids_across_swapped_and_sparse_slots() {
     for last_id in [5, 1000] {
         let mut engine = Engine::new();

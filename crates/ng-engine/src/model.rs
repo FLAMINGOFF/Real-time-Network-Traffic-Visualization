@@ -102,6 +102,8 @@ pub struct FlowRow {
 }
 #[repr(C)]
 pub(crate) struct Flow {
+    pub idle_timeout_us: u64,
+    rate_idle: bool,
     pub closed_at: Option<u64>,
     pub last_tick: u64,
     pub last_up: u64,
@@ -134,7 +136,14 @@ impl Flow {
             _ => "OTHER",
         }
         .to_owned();
+        let idle_timeout_us = match key.proto {
+            6 => 600_000_000,
+            17 if key.local.port() == 53 || key.remote.port() == 53 => 10_000_000,
+            _ => 60_000_000,
+        };
         Self {
+            idle_timeout_us,
+            rate_idle: false,
             row: FlowRow {
                 flow_id: id,
                 app_id: 0,
@@ -321,7 +330,14 @@ impl Flow {
         }
     }
     pub fn rates(&mut self, now: u64, previous: u64, common: (f64, f64)) {
-        let (dt, alpha) = if self.last_tick == previous {
+        // An idle flow already has zero rates. Leave its row untouched until
+        // traffic returns, then resume from the most recent engine tick.
+        let r = &mut self.row;
+        let unchanged = r.bytes_up == self.last_up && r.bytes_down == self.last_down;
+        if self.rate_idle && unchanged && r.up_bps == 0. && r.down_bps == 0. {
+            return;
+        }
+        let (dt, alpha) = if self.rate_idle || self.last_tick == previous {
             common
         } else {
             rate_step(now.saturating_sub(self.last_tick))
@@ -329,9 +345,15 @@ impl Flow {
         if dt <= 0. {
             return;
         }
-        let r = &mut self.row;
-        r.up_bps += alpha * ((r.bytes_up - self.last_up) as f64 / dt - r.up_bps);
-        r.down_bps += alpha * ((r.bytes_down - self.last_down) as f64 / dt - r.down_bps);
+        if unchanged {
+            r.up_bps += alpha * (0. - r.up_bps);
+            r.down_bps += alpha * (0. - r.down_bps);
+        } else {
+            r.up_bps += alpha * ((r.bytes_up - self.last_up) as f64 / dt - r.up_bps);
+            r.down_bps += alpha * ((r.bytes_down - self.last_down) as f64 / dt - r.down_bps);
+            self.last_up = r.bytes_up;
+            self.last_down = r.bytes_down;
+        }
         if now.saturating_sub(r.last_seen_us) > 3_000_000 {
             if r.up_bps < 1. {
                 r.up_bps = 0.;
@@ -340,9 +362,8 @@ impl Flow {
                 r.down_bps = 0.;
             }
         }
+        self.rate_idle = r.up_bps == 0. && r.down_bps == 0.;
         self.last_tick = now;
-        self.last_up = r.bytes_up;
-        self.last_down = r.bytes_down;
     }
 }
 
