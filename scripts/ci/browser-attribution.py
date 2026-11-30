@@ -19,7 +19,8 @@ import time
 from pathlib import Path
 
 APP = Path("/Applications/Google Chrome.app")
-CHROME = APP / "Contents/MacOS/Google Chrome"
+EXECUTABLE = Path("Contents/MacOS/Google Chrome")
+GOOGLE_TEAM = "EQHXZ8M8AV"
 
 
 def require(ok, message):
@@ -135,12 +136,52 @@ def path_for(pid):
     return Path(os.fsdecode(buf.value)).resolve()
 
 
-def verified_identity(owner, browser):
-    root = APP.resolve()
+def verify_signature(path, identifier):
+    requirement = (
+        f'anchor apple generic and certificate leaf[subject.OU] = "{GOOGLE_TEAM}" '
+        f'and identifier "{identifier}"'
+    )
+    result = subprocess.run(
+        [
+            "/usr/bin/codesign",
+            "--verify",
+            "--strict",
+            "--verbose=4",
+            "-R=" + requirement,
+            path,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=60,
+    )
+    if result.returncode:
+        raise RuntimeError(result.stdout.strip())
+
+
+def verified_app(folder):
+    try:
+        verify_signature(APP, "com.google.Chrome")
+        return APP
+    except RuntimeError as exc:
+        if "Disallowed xattr com.apple.FinderInfo" not in str(exc):
+            raise
+    # Finder display metadata can be attached to an otherwise valid installation.
+    # Work on a private copy and keep quarantine and all signed contents intact.
+    copy = folder / APP.name
+    subprocess.run(["/usr/bin/ditto", APP, copy], check=True, timeout=120)
+    run("/usr/bin/xattr", "-dr", "com.apple.FinderInfo", copy)
+    verify_signature(copy, "com.google.Chrome")
+    return copy
+
+
+def verified_identity(owner, browser, app):
+    root = app.resolve()
     executable = path_for(owner)
     require(
-        executable.is_relative_to(root) and path_for(browser) == CHROME.resolve(),
-        "socket owner or browser executable is outside the installed Chrome bundle",
+        executable.is_relative_to(root)
+        and path_for(browser) == (root / EXECUTABLE).resolve(),
+        "socket owner or browser executable is outside the verified Chrome bundle",
     )
     argv = run("/bin/ps", "-ww", "-p", str(owner), "-o", "command=").stdout.decode()
     require(
@@ -157,25 +198,9 @@ def verified_identity(owner, browser):
     else:
         raise RuntimeError("could not verify Chrome process ancestry")
 
-    def team(path):
-        run("/usr/bin/codesign", "--verify", "--strict", path)
-        desc = run("/usr/bin/codesign", "-d", "--verbose=4", path).stderr.decode()
-        return next(
-            (
-                v.partition("=")[2]
-                for v in desc.splitlines()
-                if v.startswith("TeamIdentifier=")
-            ),
-            "",
-        )
-
-    signer = team(CHROME)
-    require(
-        signer not in ("", "not set") and signer == team(executable),
-        "Chrome signatures do not agree",
-    )
+    verify_signature(executable, "com.google.Chrome.helper")
     return {
-        "verifiedSigningTeam": signer,
+        "verifiedSigningTeam": GOOGLE_TEAM,
         "verifiedParentDepth": depth,
         "ownerRole": "network.mojom.NetworkService",
     }
@@ -207,15 +232,16 @@ def stop(proc):
 
 def verify(probe, output):
     require(
-        platform.system() == "Darwin" and CHROME.is_file(),
+        platform.system() == "Darwin" and (APP / EXECUTABLE).is_file(),
         "Google Chrome on macOS is required",
-    )
-    info = plistlib.loads((APP / "Contents/Info.plist").read_bytes())
-    require(
-        info["CFBundleIdentifier"] == "com.google.Chrome", "unexpected browser bundle"
     )
     with tempfile.TemporaryDirectory() as temp, socket.socket() as server:
         folder = Path(temp)
+        app = verified_app(folder)
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        require(
+            info["CFBundleIdentifier"] == "com.google.Chrome", "unexpected browser bundle"
+        )
         server.bind(("127.0.0.1", 0))
         server.listen(8)
         port = server.getsockname()[1]
@@ -235,7 +261,7 @@ def verify(probe, output):
                 "native capture did not become ready",
             )
             command = [
-                CHROME,
+                app / EXECUTABLE,
                 "--headless",
                 "--dump-dom",
                 f"--user-data-dir={folder / 'profile'}",
@@ -265,7 +291,7 @@ def verify(probe, output):
                 conn, client = held_request(server, ctx, req)
                 with conn:
                     owner = socket_owner(client, port)
-                    identity = verified_identity(owner, chrome.pid)
+                    identity = verified_identity(owner, chrome.pid, app)
                     ctl.stdin.write(f"{client} {owner} {chrome.pid}\n".encode())
                     ctl.stdin.flush()
                     observed = json.loads(line_from(ctl, 20))
