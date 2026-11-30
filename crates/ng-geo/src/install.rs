@@ -86,8 +86,8 @@ fn extract(input: impl Read, edition: &str, now: u64) -> Result<Archive, String>
     }
     let data = mmdb.ok_or("database missing from archive")?;
     let reader = Reader::from_source(data.as_slice()).map_err(|e| e.to_string())?;
-    let epoch = reader.metadata.build_epoch;
-    if reader.metadata.database_type != edition
+    let epoch = reader.metadata().build_epoch;
+    if reader.metadata().database_type != edition
         || epoch < now.saturating_sub(30 * DAY)
         || epoch > now.saturating_add(DAY)
     {
@@ -204,7 +204,8 @@ pub fn record_update_failure(directory: &Path, edition: &str, now: u64) -> Resul
                     .as_str(),
             )?
             .ok_or("missing database")?;
-            if reader.metadata.database_type == edition && reader.metadata.build_epoch == epoch {
+            if reader.metadata().database_type == edition && reader.metadata().build_epoch == epoch
+            {
                 drop(reader);
                 std::fs::remove_file(path).map_err(|e| e.to_string())?;
             }

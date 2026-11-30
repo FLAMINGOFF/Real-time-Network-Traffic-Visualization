@@ -103,7 +103,7 @@ struct City {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Location {
-    accuracy_radius: Option<f64>,
+    accuracy_radius: Option<u16>,
     latitude: Option<f64>,
     longitude: Option<f64>,
 }
@@ -153,7 +153,7 @@ fn open_if_exists(path: &Path, edition: &str) -> Result<Option<Reader<Vec<u8>>>,
     }
     let reader = Reader::open_readfile(path).map_err(|e| e.to_string())?;
     if !reader
-        .metadata
+        .metadata()
         .database_type
         .to_ascii_lowercase()
         .contains(edition)
@@ -219,7 +219,7 @@ impl GeoDb {
         ];
         let mut v = serde_json::json!({});
         for (label, edition, reader) in slots {
-            v[label] = serde_json::json!({"active":reader.is_some(),"type":reader.as_ref().map(|r|&r.metadata.database_type),"buildEpoch":reader.as_ref().map(|r|r.metadata.build_epoch),"source":state[edition]["source"].as_str().unwrap_or(if label=="fallback"{"dbip"}else{"local"}),"expired":state[edition]["expired"].as_bool().unwrap_or(false),"attribution":if label=="fallback"{"IP Geolocation by DB-IP"}else{"MaxMind"}});
+            v[label] = serde_json::json!({"active":reader.is_some(),"type":reader.as_ref().map(|r|&r.metadata().database_type),"buildEpoch":reader.as_ref().map(|r|r.metadata().build_epoch),"source":state[edition]["source"].as_str().unwrap_or(if label=="fallback"{"dbip"}else{"local"}),"expired":state[edition]["expired"].as_bool().unwrap_or(false),"attribution":if label=="fallback"{"IP Geolocation by DB-IP"}else{"MaxMind"}});
         }
         v
     }
@@ -260,7 +260,7 @@ impl GeoDb {
         let dbip = country.is_some()
             && fallback_needed
             && self.fallback.as_ref().is_some_and(|r| {
-                let name = r.metadata.database_type.to_ascii_lowercase();
+                let name = r.metadata().database_type.to_ascii_lowercase();
                 name.contains("dbip") || name.contains("db-ip")
             });
         GeoInfo {
@@ -270,7 +270,7 @@ impl GeoDb {
             accuracy_km: if country_level {
                 Some(500.)
             } else {
-                primary.location.accuracy_radius
+                primary.location.accuracy_radius.map(f64::from)
             },
             country,
             city: primary
@@ -305,7 +305,7 @@ pub fn import_mmdb(source: &Path, directory: &Path) -> Result<(), String> {
         return Err("database is too large".into());
     }
     let reader = Reader::from_source(bytes.as_slice()).map_err(|e| e.to_string())?;
-    let name = match reader.metadata.database_type.as_str() {
+    let name = match reader.metadata().database_type.as_str() {
         "GeoLite2-City" | "GeoIP2-City" => "GeoLite2-City.mmdb",
         "GeoLite2-ASN" | "GeoIP2-ASN" => "GeoLite2-ASN.mmdb",
         _ => return Err("expected a City or ASN database".into()),
@@ -315,7 +315,7 @@ pub fn import_mmdb(source: &Path, directory: &Path) -> Result<(), String> {
     let mut state = install::read_state(directory);
     let edition = name.trim_end_matches(".mmdb");
     state[edition] =
-        serde_json::json!({"buildEpoch":reader.metadata.build_epoch,"source":"import"});
+        serde_json::json!({"buildEpoch":reader.metadata().build_epoch,"source":"import"});
     install::write_state(directory, &state)
 }
 
