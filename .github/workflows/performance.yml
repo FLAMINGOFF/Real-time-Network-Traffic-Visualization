@@ -39,6 +39,7 @@ jobs:
       - name: Measure ingestion, tick, frame, layout, lookup and decoding
         run: |
           cargo bench -p ng-engine --bench engine --locked
+          cargo bench -p ng-engine --bench tick_latency --locked > build/measurements/tick-latency.json
           cargo bench -p ng-ffi --bench frame --locked
           cargo bench -p ng-parse --bench protocol --locked
           python3 scripts/ci/performance-report.py
