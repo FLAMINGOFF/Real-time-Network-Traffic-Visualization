@@ -740,6 +740,7 @@ name = "ng-engine"
 version = "0.0.1"
 dependencies = [
  "criterion",
+ "indexmap",
  "ng-capture",
  "ng-decode",
  "ng-geo",
