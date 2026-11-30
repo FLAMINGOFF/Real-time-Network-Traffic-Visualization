@@ -1,0 +1,75 @@
+{
+  "ingest_pps": {
+    "samples": 10,
+    "p50MsPerIteration": 1.143019083870968,
+    "p95MsPerIteration": 1.249754697580645,
+    "p99MsPerIteration": 1.249754697580645,
+    "recordsPerSecondAtMedian": 895873.0562328881
+  },
+  "tick_100k": {
+    "samples": 10,
+    "p50MsPerIteration": 18.839916666666667,
+    "p95MsPerIteration": 33.04813866666667,
+    "p99MsPerIteration": 33.04813866666667
+  },
+  "frame_build_caps": {
+    "samples": 10,
+    "p50MsPerIteration": 14.176650472222223,
+    "p95MsPerIteration": 20.946263833333333,
+    "p99MsPerIteration": 20.946263833333333
+  },
+  "starmap_600": {
+    "samples": 10,
+    "p50MsPerIteration": 1.0209181367647058,
+    "p95MsPerIteration": 1.1170051470588236,
+    "p99MsPerIteration": 1.1170051470588236
+  },
+  "geo_lookup": {
+    "samples": 10,
+    "p50MsPerIteration": 0.0013722022741365636,
+    "p95MsPerIteration": 0.0015498703006705603,
+    "p99MsPerIteration": 0.0015498703006705603
+  },
+  "tracker_match": {
+    "samples": 10,
+    "p50MsPerIteration": 0.0001589372396408701,
+    "p95MsPerIteration": 0.00018383599310841964,
+    "p99MsPerIteration": 0.00018383599310841964
+  },
+  "clienthello": {
+    "samples": 100,
+    "p50MsPerIteration": 0.00010480464760015674,
+    "p95MsPerIteration": 0.00014897445081765796,
+    "p99MsPerIteration": 0.00016584329529821152
+  },
+  "quic_initial": {
+    "samples": 100,
+    "p50MsPerIteration": 0.016175301603618422,
+    "p95MsPerIteration": 0.02170881380208333,
+    "p99MsPerIteration": 0.023159858796296295
+  },
+  "dns": {
+    "samples": 100,
+    "p50MsPerIteration": 0.0003212015579994763,
+    "p95MsPerIteration": 0.000378828044375645,
+    "p99MsPerIteration": 0.0004479288377192983
+  },
+  "flows_list_fresh_500_of_100k": {
+    "samples": 10,
+    "p50MsPerIteration": 8.082773958333332,
+    "p95MsPerIteration": 15.626526611111112,
+    "p99MsPerIteration": 15.626526611111112
+  },
+  "frame_publish_changing_5k_of_100k": {
+    "samples": 10,
+    "p50MsPerIteration": 13.905931916666667,
+    "p95MsPerIteration": 20.110111333333332,
+    "p99MsPerIteration": 20.110111333333332
+  },
+  "frame_publish_history_5k_of_100k": {
+    "samples": 10,
+    "p50MsPerIteration": 17.732388933333333,
+    "p95MsPerIteration": 20.47500013333333,
+    "p99MsPerIteration": 20.47500013333333
+  }
+}
