@@ -4,6 +4,8 @@
 
 NetGlobe visualizes outbound and inbound connections by application on a Metal globe and an app-to-service star map. Its local Rust engine accounts for traffic, parses visible handshake metadata and supplies the macOS interface and the `netglobe` CLI.
 
+![NetGlobe on macOS, showing six simulated connections and their applications](docs/measurements/m3-macos27-20261130/demo-window.jpg)
+
 ## Run the development build
 
 Build on a Mac with Xcode 26, Homebrew and rustup. The application targets macOS 14 and later. Start in the directory containing this Makefile. If you downloaded a source archive, extract it first.
