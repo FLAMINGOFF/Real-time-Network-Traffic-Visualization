@@ -91,9 +91,21 @@ jobs:
       - *checkout
       - uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
         with:
-          path: target/criterion
-          key: bench-macos-26-${{ github.run_id }}
-          restore-keys: bench-macos-26-
-      - run: |
+          path: build/bench-baseline/means.json
+          key: bench-means-macos-26-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bench-means-macos-26-
+      - name: Measure and compare nightly workloads
+        run: |
+          mkdir -p build/measurements
+          { git rev-parse HEAD; sw_vers; uname -m; sysctl hw.model hw.ncpu hw.memsize; xcodebuild -version; } > build/measurements/configuration.txt
           make bench
+          python3 scripts/ci/performance-report.py
           python3 scripts/ci/bench-gate.py
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: nightly-benchmark-measurements
+          path: |
+            build/measurements/
+            target/criterion/*/new/*.json
+          retention-days: 14
