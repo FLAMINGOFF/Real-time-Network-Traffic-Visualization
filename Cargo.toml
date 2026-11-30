@@ -33,7 +33,7 @@ plist = "1"
 rusqlite = { version = "0.41", features = ["bundled"] }
 arc-swap = "1"
 aes = "0.8"
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 hkdf = "0.12"
 sha2 = "0.10"
 flate2 = "1"
