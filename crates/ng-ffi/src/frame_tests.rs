@@ -88,6 +88,66 @@ fn str_at(frame: &NgFrame, r: NgStrRef) -> &str {
     std::str::from_utf8(&frame.strings[r.off as usize..(r.off + r.len) as usize]).unwrap()
 }
 #[test]
+fn changing_table_order_and_sparse_churn_match_ordered_frames_byte_for_byte() {
+    let mut rows: Vec<_> = (1..=80u64)
+        .map(|id| {
+            let mut r = base();
+            r.flow_id = id;
+            r.app_id = (id % 4) as u32;
+            r.app = format!("app-{}", r.app_id);
+            r.group_key = format!("path:/app-{}", r.app_id);
+            r.city = Some(format!("city-{}", id % 7));
+            r.registrable = Some(format!("service-{}.example", id % 5));
+            r.up_bps = 1.1_f64.powi((id % 65) as i32);
+            r.bytes_up = id * 100;
+            r
+        })
+        .collect();
+    let (mut reference, mut table) = (FrameBuilder::default(), FrameBuilder::default());
+    for tick in 0..12u64 {
+        let now = 5_000_000 + tick * 1_000_000;
+        let hide = if tick % 3 == 0 {
+            HashSet::from([1])
+        } else {
+            HashSet::new()
+        };
+        let search = if tick % 3 == 1 { "changed" } else { "" };
+        let filter = (&hide, None, search, true, (tick % 3) as u8);
+        for r in rows.iter_mut().skip((tick % 5) as usize).step_by(5) {
+            r.last_seen_us = now;
+            r.bytes_up += 31;
+            r.up_bps *= 1.1;
+            r.registrable = Some(format!("changed-{}.example", r.flow_id % 3));
+            r.city = Some(format!("moved-{}", tick % 2));
+            r.risk = if tick % 2 == 0 { "medium" } else { "none" }.into();
+        }
+        if tick % 2 == 1 {
+            let mut replacement = rows.remove(0);
+            replacement.flow_id += 50_000 + tick;
+            replacement.first_seen_us = now;
+            replacement.last_seen_us = now;
+            replacement.app_id += 4;
+            rows.push(replacement);
+        }
+        rows.sort_unstable_by_key(|r| r.flow_id);
+        let count = rows.len();
+        let ordered = reference.build(rows.iter(), header(now), filter);
+        let range = Some((rows[0].flow_id, rows[count - 1].flow_id, count));
+        table.windows.reserve(count);
+        table
+            .route_hints
+            .resize(count.next_power_of_two(), u32::MAX);
+        rows.rotate_left((17 * tick as usize + 7) % count);
+        let sorted = in_flow_order(range, rows.iter().rev());
+        let changed = table.build(sorted.into_iter().flatten(), header(now), filter);
+        assert_eq!(
+            super::replay_golden::byte_hash(&changed),
+            super::replay_golden::byte_hash(&ordered),
+            "tick {tick}"
+        );
+    }
+}
+#[test]
 fn record_flags_distinguish_anycast_new_apps_and_nat_copies() {
     let mut r = base();
     r.anycast = true;

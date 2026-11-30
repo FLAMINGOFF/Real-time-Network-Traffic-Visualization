@@ -4,7 +4,7 @@ mod replay_context;
 
 // Serialize the pointed-to arrays in ABI order with zeroed C padding. A raw
 // memory read would include uninitialized padding and process-local pointers.
-fn byte_hash(frame: &NgFrame) -> String {
+pub(super) fn byte_hash(frame: &NgFrame) -> String {
     let mut bytes = Vec::new();
     macro_rules! fields {
         ($($field:expr),+ $(,)?) => { $(bytes.extend($field.to_le_bytes());)+ };

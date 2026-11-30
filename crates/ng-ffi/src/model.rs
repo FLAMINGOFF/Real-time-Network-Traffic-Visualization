@@ -192,6 +192,26 @@ struct Service<'a> {
     anchor_rate: f32,
     t: Traffic,
 }
+fn in_flow_order<'a>(
+    range: Option<(u64, u64, usize)>,
+    rows: impl Iterator<Item = &'a FlowRow>,
+) -> Vec<Option<&'a FlowRow>> {
+    let Some((first, last, count)) = range else {
+        return Vec::new();
+    };
+    let span = last.saturating_sub(first).saturating_add(1);
+    if span <= count.saturating_mul(2) as u64 {
+        let mut slots = vec![None; span as usize];
+        for row in rows {
+            slots[(row.flow_id - first) as usize] = Some(row);
+        }
+        slots
+    } else {
+        let mut ordered: Vec<_> = rows.map(|r| (r.flow_id, r)).collect();
+        ordered.sort_unstable_by_key(|(id, _)| *id);
+        ordered.into_iter().map(|(_, r)| Some(r)).collect()
+    }
+}
 type RouteId = (u32, u64, u64, IpAddr);
 struct Route<'a> {
     id: RouteId,
@@ -282,6 +302,7 @@ impl<'a> Groups<'a> {
                 app_flags: flag(row.reasons.iter().any(|r| r == "NEW_APP"), NG_APP_NEW_APP),
                 flags,
             };
+
             header.total_up_bps += t.up;
             header.total_down_bps += t.down;
             header.flows_active = header.flows_active.saturating_add(t.count);
@@ -296,30 +317,32 @@ impl<'a> Groups<'a> {
                 let i = row.flow_id as usize & (hints.len() - 1);
                 Some(&mut hints[i])
             };
-            if let Some(route) = hint.as_ref().and_then(|i| routes.get_mut(**i as usize))
-                && route.id.0 == app
-                && route.id.3 == row.remote_ip
-                && route.place == place
-                && route.service == service
-            {
-                route.traffic.add(t);
-                continue;
-            }
-            let id = (app, place.id(), service.id(), row.remote_ip);
-            let slot = *indices.entry(id).or_insert_with(|| {
-                let slot = routes.len();
-                routes.push(Route {
-                    id,
-                    row,
-                    place,
-                    service,
-                    traffic: Traffic::default(),
+            let checked = hint.as_ref().map(|i| **i as usize).filter(|&i| {
+                routes.get(i).is_some_and(|r| {
+                    r.id.0 == app
+                        && r.id.3 == row.remote_ip
+                        && r.place == place
+                        && r.service == service
+                })
+            });
+            let slot = checked.unwrap_or_else(|| {
+                let id = (app, place.id(), service.id(), row.remote_ip);
+                let slot = *indices.entry(id).or_insert_with(|| {
+                    let slot = routes.len();
+                    routes.push(Route {
+                        id,
+                        row,
+                        place,
+                        service,
+                        traffic: Traffic::default(),
+                    });
+                    slot
                 });
+                if let Some(hint) = hint {
+                    *hint = slot as u32;
+                }
                 slot
             });
-            if let Some(hint) = hint {
-                *hint = slot as u32;
-            }
             routes[slot].traffic.add(t);
         }
         routes.sort_unstable_by_key(|route| route.id);
@@ -423,40 +446,16 @@ impl FrameBuilder {
             self.flow_arc = None;
             self.selection = selection;
         }
-        // Flow ids are usually dense. A sequential table scan followed by
-        // placement at the id offset preserves replay order without hashing
-        // each socket tuple a second time. Old long-lived flows can make the
-        // id span sparse; sort cached numeric ids in that case.
-        let frame_rows = engine
-            .frame_id_range()
-            .map(|(first, last, count)| {
-                self.windows.reserve(count);
-                let size = count.clamp(32, 262_144).next_power_of_two();
-                if size > self.route_hints.len() {
-                    self.route_hints.resize(size, u32::MAX);
-                }
-                let span = last.saturating_sub(first).saturating_add(1);
-                if span <= count.saturating_mul(2) as u64 {
-                    let mut slots = vec![None; span as usize];
-                    for row in engine.unordered_frame_rows() {
-                        slots[(row.flow_id - first) as usize] = Some(row);
-                    }
-                    slots
-                } else {
-                    let mut rows: Vec<_> = engine
-                        .unordered_frame_rows()
-                        .map(|r| (r.flow_id, r))
-                        .collect();
-                    rows.sort_unstable_by_key(|(id, _)| *id);
-                    rows.into_iter().map(|(_, r)| Some(r)).collect()
-                }
-            })
-            .unwrap_or_default();
-        let mut frame = self.build(
-            frame_rows.into_iter().flatten(),
-            header,
-            engine.frame_filter(),
-        );
+        let range = engine.frame_id_range();
+        if let Some((_, _, count)) = range {
+            self.windows.reserve(count);
+            let n = count.clamp(32, 262_144).next_power_of_two();
+            if n > self.route_hints.len() {
+                self.route_hints.resize(n, u32::MAX);
+            }
+        }
+        let ordered = in_flow_order(range, engine.unordered_frame_rows());
+        let mut frame = self.build(ordered.into_iter().flatten(), header, engine.frame_filter());
         for app in &mut frame.apps {
             if let Some(rgb) = engine.app_color(app.app_id) {
                 app.flags |= NG_APP_COLOR_OVERRIDE;
