@@ -3,12 +3,18 @@ on:
   workflow_dispatch:
   push:
     branches: [v1-source, main]
-    paths:
+    paths: &browser-paths
       - ".github/workflows/native-browser.yml"
       - "scripts/ci/browser-attribution.py"
       - "crates/ng-cli/examples/browser_attribution.rs"
+  pull_request:
+    branches: [main]
+    paths: *browser-paths
 permissions:
   contents: read
+concurrency:
+  group: browser-attribution-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   chrome:
     runs-on: macos-15
