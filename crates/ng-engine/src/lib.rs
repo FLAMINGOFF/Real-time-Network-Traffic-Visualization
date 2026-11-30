@@ -4,9 +4,11 @@ mod accounting;
 mod baseline;
 mod demo;
 mod export;
+mod latency;
 mod model;
 #[cfg(test)]
 mod network_tests;
+mod pages;
 mod proxy;
 mod query;
 #[cfg(test)]
@@ -45,7 +47,7 @@ const DAY: u64 = 86_400_000_000;
 type MinuteBatch = BTreeMap<(u64, u32, String), [u64; 3]>;
 type DnsKey = (u16, SocketAddr, SocketAddr);
 type SocketChunk = (u64, u16, BTreeMap<u16, Vec<SocketEntry>>);
-type Snapshots = VecDeque<(u64, u64, Vec<u64>)>;
+type Snapshots = VecDeque<pages::Snapshot>;
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 struct AppAppearance {
@@ -86,6 +88,7 @@ pub struct Engine {
     total_down: u64,
     evicted: u64,
     packets: u64,
+    latency: latency::BatchLatency,
     geo: GeoDb,
     locale: String,
     selection: Option<(String, u64)>,
@@ -170,6 +173,7 @@ impl Engine {
             total_down: 0,
             evicted: 0,
             packets: 0,
+            latency: Default::default(),
             geo: GeoDb::default(),
             locale: "en".into(),
             selection: None,
@@ -215,6 +219,9 @@ impl Engine {
         }
     }
     pub fn set_source(&mut self, kind: &str, status: &str) {
+        if self.source != kind {
+            self.latency = Default::default();
+        }
         if matches!(kind, "pcap" | "pcapFile") && status == "finished" {
             self.settle_pending_nat(self.now, true);
         }
@@ -437,6 +444,7 @@ impl Engine {
     fn retire(&mut self, key: &Key) {
         self.resolve_pending(*key, false);
         if let Some(mut f) = self.flows.remove(key) {
+            self.save_tombstone(&f.row);
             if !f.row.nat_copy {
                 self.baseline.observe(&mut f, self.now);
             }
@@ -457,7 +465,18 @@ impl Engine {
         self.colors.get(&app_id).copied()
     }
     pub fn unordered_frame_rows(&self) -> impl Iterator<Item = &FlowRow> {
-        self.flows.values().map(|f| &f.row)
+        let settled = self.pending_nat.is_empty();
+        self.flows
+            .iter()
+            .filter(move |(key, _)| settled || !self.pending_nat.contains_key(*key))
+            .map(|(_, f)| &f.row)
+    }
+
+    /// Account for contributing capture batches once, when publishing their first frame.
+    pub fn record_frame_publication(&mut self, tick_unix_us: u64) {
+        if matches!(self.source.as_str(), "helper" | "devHelper") {
+            self.latency.publish(tick_unix_us);
+        }
     }
     pub fn frame_id_range(&self) -> Option<(u64, u64, usize)> {
         Some((
@@ -624,6 +643,9 @@ impl Engine {
         }
     }
     pub fn ingest(&mut self, packet: Packet) {
+        self.ingest_named(&packet, &packet.comm);
+    }
+    fn ingest_named(&mut self, packet: &Packet, comm: &str) {
         let now = packet.ts_us;
         if self.packets == 0 {
             self.start = now;
@@ -639,7 +661,7 @@ impl Engine {
             self.iface_names.insert(p.iface, name.clone());
         }
         if matches!(p.proto, 6 | 17) && (p.sport == 53 || p.dport == 53) {
-            self.observe_dns(&packet);
+            self.observe_dns(packet);
         }
         let (key, out) = key_for(p, &self.locals);
         if p.tcp.is_some_and(|tcp| tcp.flags & 0x12 == 2)
@@ -697,7 +719,7 @@ impl Engine {
             f.row.confidence = 95;
             f.row.path = "forwarded".into();
         } else if pid > 0 && (f.row.confidence < 95 || (out && f.row.pid != pid)) {
-            self.assign(key, pid, &packet.comm, 95);
+            self.assign(key, pid, comm, 95);
         } else if f.row.confidence < 90
             && let Some((pid, conf)) = self.socket_for(key)
             && conf >= f.row.confidence
@@ -715,7 +737,7 @@ impl Engine {
             "proxy" | "privateRelay" | "tunFakeIp" | "forwarded"
         ) && let Some(kind) = self.interfaces.get(&p.iface)
         {
-            f.row.path = match kind {
+            let path = match kind {
                 ng_proto::IfaceKind::Tunnel if classify(f.row.remote_ip) == AddrClass::FakeIp => {
                     "tunFakeIp"
                 }
@@ -726,8 +748,11 @@ impl Engine {
                 | ng_proto::IfaceKind::Cellular
                 | ng_proto::IfaceKind::Bridge => "direct",
                 ng_proto::IfaceKind::Other => "unknown",
+            };
+            if f.row.path != path {
+                f.row.path.clear();
+                f.row.path.push_str(path);
             }
-            .into();
         }
         f.account(p, now, out);
         if p.proto == 17
@@ -864,13 +889,15 @@ impl Engine {
         }
         let second = now / 1_000_000;
         let sample = second > self.last_second;
+        let previous = self.last_tick;
+        let rate_step = model::rate_step(now - previous);
         self.last_tick = now;
         self.settle_pending_nat(now, false);
         if !self.proxy_pending.is_empty() {
             self.correlate_proxies(now);
         }
         let mut retired = vec![];
-        let mut total = [0.; 2];
+        let mut samples = Vec::new();
         if self.rare_day != Some(now / DAY) {
             self.rare_day = Some(now / DAY);
             self.rare = self.baseline.rare_countries(now);
@@ -887,21 +914,16 @@ impl Engine {
                 )
             })
             .collect();
-        let evaluation = if self.by_id.len() > 2_000 {
-            let mut batch = HashSet::with_capacity(2_000);
-            let tail = self
-                .by_id
-                .range(self.eval_cursor.saturating_add(1)..)
-                .map(|(id, _)| *id);
-            let head = self.by_id.range(..=self.eval_cursor).map(|(id, _)| *id);
-            for id in tail.chain(head).take(2_000) {
-                self.eval_cursor = id;
-                batch.insert(id);
-            }
-            Some(batch)
-        } else {
-            None
-        };
+        // Evaluate at most 2,000 flows each tick. Keep alert ordering stable when
+        // the round-robin cursor wraps to the first flow.
+        let mut evaluation = Vec::with_capacity(self.by_id.len().min(2_000));
+        let tail = self.by_id.range(self.eval_cursor.saturating_add(1)..);
+        let head = self.by_id.range(..=self.eval_cursor);
+        for (&id, &key) in tail.chain(head).take(2_000) {
+            self.eval_cursor = id;
+            evaluation.push((id, key));
+        }
+        evaluation.sort_unstable_by_key(|&(id, _)| id);
         let policy = rules::Policy {
             lists: &self.lists,
             trust: &self.trust,
@@ -921,12 +943,12 @@ impl Engine {
             idle_secs: self.idle_secs,
             uploads: &uploads,
         };
-        for key in self.by_id.values() {
-            let f = self.flows.get_mut(key).expect("indexed flow");
-            f.rates(now);
-            if !f.row.nat_copy {
-                total[0] += f.row.up_bps;
-                total[1] += f.row.down_bps;
+        // Maintain all flows in storage order to avoid a second socket hash
+        // and a random write per entry in a 100,000-flow table.
+        for (key, f) in &mut self.flows {
+            f.rates(now, previous, rate_step);
+            if sample && !f.row.nat_copy {
+                samples.push((f.row.flow_id, f.row.up_bps, f.row.down_bps));
             }
             let idle = now.saturating_sub(f.row.last_seen_us);
             if now.saturating_sub(f.row.first_seen_us) > 2_000_000 && f.handshake.take().is_some() {
@@ -943,12 +965,23 @@ impl Engine {
             {
                 f.name(name.clone(), "dns");
             }
-            if !f.row.nat_copy
-                && !self.pending_nat.contains_key(key)
-                && evaluation
-                    .as_ref()
-                    .is_none_or(|ids| ids.contains(&f.row.flow_id))
+            let timeout = if key.proto == 6 {
+                600_000_000
+            } else if key.proto == 17 && (key.local.port() == 53 || key.remote.port() == 53) {
+                10_000_000
+            } else {
+                60_000_000
+            };
+            if idle >= timeout
+                || f.closed_at
+                    .is_some_and(|t| now.saturating_sub(t) >= 5_000_000)
             {
+                retired.push((f.row.flow_id, *key));
+            }
+        }
+        for (_, key) in evaluation {
+            let f = self.flows.get_mut(&key).expect("indexed flow");
+            if !f.row.nat_copy && !self.pending_nat.contains_key(&key) {
                 f.check_rtt(self.home);
                 rules::evaluate(f, &policy);
                 for (category, score) in
@@ -997,13 +1030,12 @@ impl Engine {
                             || muted
                             || f.row.last_seen_us.saturating_sub(last) <= DAY
                         {
-                            let changed=a["status"] == "muted" && !muted
-                                    || f.row.flow_id > a["lastFlowId"].as_u64().unwrap_or(0)
-                                    || f.row.last_seen_us > last
-                                    || score as u64 > a["score"].as_u64().unwrap_or(0);
+                            let changed = a["status"] == "muted" && !muted
+                                || f.row.flow_id > a["lastFlowId"].as_u64().unwrap_or(0)
+                                || f.row.last_seen_us > last
+                                || score as u64 > a["score"].as_u64().unwrap_or(0);
                             self.alerts_dirty |= changed;
-                            if changed && let Some(changes) = &mut self.alert_changes
-                            {
+                            if changed && let Some(changes) = &mut self.alert_changes {
                                 changes.entry(k.clone()).or_insert(false);
                             }
                             if a["status"] == "muted" && !muted {
@@ -1028,7 +1060,7 @@ impl Engine {
                         }
                     }
                     if self.alerts.len() < 10_000 {
-                        self.alerts_dirty=true;
+                        self.alerts_dirty = true;
                         if let Some(changes) = &mut self.alert_changes {
                             changes.insert(k.clone(), true);
                         }
@@ -1037,24 +1069,17 @@ impl Engine {
                     }
                 }
             }
-            let timeout = if key.proto == 6 {
-                600_000_000
-            } else if key.proto == 17 && (key.local.port() == 53 || key.remote.port() == 53) {
-                10_000_000
-            } else {
-                60_000_000
-            };
-            if idle >= timeout
-                || f.closed_at
-                    .is_some_and(|t| now.saturating_sub(t) >= 5_000_000)
-            {
-                retired.push(*key);
-            }
         }
-        for key in retired {
+        retired.sort_unstable_by_key(|&(id, _)| id);
+        for (_, key) in retired {
             self.retire(&key);
         }
         if sample {
+            // Floating-point sums keep the same order on all runs and CPUs.
+            samples.sort_unstable_by_key(|&(id, _, _)| id);
+            let total = samples
+                .into_iter()
+                .fold([0.0, 0.0], |[up, down], (_, a, b)| [up + a, down + b]);
             self.maintain_history(now);
             if self.last_flush == 0 || now.saturating_sub(self.last_flush) >= 60_000_000 {
                 self.last_flush = now;
@@ -1114,11 +1139,11 @@ impl Engine {
         self.last_prune = Some(now);
         if days > 0 {
             let cutoff = now.saturating_sub(days.saturating_mul(DAY));
-            let old_len=self.alerts.len();
+            let old_len = self.alerts.len();
             self.alerts.retain(|_, a| {
                 a["status"] == "trusted" || a["lastSeenUs"].as_u64().unwrap_or(0) >= cutoff
             });
-            self.alerts_dirty |= old_len!=self.alerts.len();
+            self.alerts_dirty |= old_len != self.alerts.len();
         }
     }
     fn flush_state(&mut self) {
@@ -1151,7 +1176,7 @@ impl Engine {
                 self.retired_rows.clear();
                 self.minutes.clear();
                 self.baseline.dirty = false;
-                self.alerts_dirty=false;
+                self.alerts_dirty = false;
             }
             Err(_) => {
                 self.history_error = true;

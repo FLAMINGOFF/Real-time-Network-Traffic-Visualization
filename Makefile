@@ -6,8 +6,8 @@ XCODE = xcodebuild -project apps/macos/NetGlobe.xcodeproj -scheme NetGlobe \
 	-configuration "$(CONFIGURATION)" -derivedDataPath build/DerivedData \
 	-destination "platform=macOS,arch=$$(uname -m)"
 
-.PHONY: rust bootstrap bootstrap-bindings bootstrap-metal xcframework project helper app test rust-test swift-test \
-	lint check-header fuzz-smoke e2e-capture bench dev-helper assets dbip release
+.PHONY: rust bootstrap bootstrap-app bootstrap-bindings bootstrap-metal xcframework project helper app run test rust-test swift-test \
+	lint check-header fuzz-smoke e2e-capture bench swift-bench dev-helper assets dbip release
 
 rust:
 	cargo build --workspace --locked
@@ -20,20 +20,26 @@ bootstrap-bindings:
 bootstrap-metal:
 	@xcrun --sdk macosx metal -v >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
-bootstrap: bootstrap-bindings bootstrap-metal
+bootstrap-app: bootstrap-bindings bootstrap-metal
+	@command -v xcodegen >/dev/null || brew install xcodegen
+
+bootstrap: bootstrap-app
 	rustup target add aarch64-apple-darwin x86_64-apple-darwin
-	@set -e; for tool in xcodegen cargo-deny cargo-fuzz cargo-about cargo-llvm-cov; do \
+	@set -e; for tool in cargo-deny cargo-fuzz cargo-about cargo-llvm-cov; do \
 		command -v "$$tool" >/dev/null || brew install "$$tool"; \
 	done
 
-xcframework:
+xcframework: bootstrap-bindings
 	CONFIGURATION="$(CONFIGURATION)" bash scripts/build-xcframework.sh
 
-project: bootstrap-metal xcframework
+project: bootstrap-app xcframework
 	xcodegen generate --spec apps/macos/project.yml
 
 app: project
 	$(XCODE) build
+
+run: app
+	open "build/DerivedData/Build/Products/$(CONFIGURATION)/NetGlobe.app"
 
 test: rust-test swift-test
 
@@ -64,6 +70,11 @@ fuzz-smoke:
 
 bench:
 	cargo bench --workspace --locked
+
+swift-bench: project
+	@set -eu; mkdir -p build; touch build/measure-native-views; \
+		trap 'rm -f build/measure-native-views' EXIT; \
+		$(XCODE) test -only-testing:NetGlobeTests/PerfTests
 
 helper:
 	CONFIGURATION="$(CONFIGURATION)" bash scripts/build-helper.sh

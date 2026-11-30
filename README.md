@@ -9,9 +9,7 @@ NetGlobe visualizes outbound and inbound connections by application on a Metal g
 Build on a Mac with Xcode 26, Homebrew and rustup. The application targets macOS 14 and later. Start in the directory containing this Makefile. If you downloaded a source archive, extract it first.
 
 ```sh
-make bootstrap
-make app
-open build/DerivedData/Build/Products/Debug/NetGlobe.app
+make run
 ```
 
 For country locations in live traffic, run `make dbip` before `make app` to bundle the offline country database. You can also import your own MaxMind City database in Settings. Endpoints without location data appear as Unknown.

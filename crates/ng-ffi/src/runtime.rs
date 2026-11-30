@@ -125,8 +125,9 @@ impl Shared {
         }
     }
 
-    fn publish(&self, engine: &Engine, time: u64) {
+    fn publish(&self, engine: &mut Engine) {
         let home = self.home.lock().unwrap();
+        let time = engine.now_us();
         let header = NgFrameHeader {
             magic: 0x3146474e,
             abi_version: NG_ABI_VERSION,
@@ -148,6 +149,9 @@ impl Shared {
             ..Default::default()
         };
         let frame = self.frame_builder.lock().unwrap().publish(engine, header);
+        if self.config.kind < NG_SOURCE_SYNTHETIC {
+            engine.record_frame_publication(time);
+        }
         self.frame.store(Some(frame));
     }
 }
@@ -413,11 +417,20 @@ impl Drop for NgEngine {
     }
 }
 
+enum ReplayStep {
+    Wait(Duration),
+    Tick,
+    End,
+}
+
 struct Replay {
     source: ng_engine::ReplaySource,
     pending: Option<ng_engine::Packet>,
     origin: Option<(u64, Instant)>,
     realtime: bool,
+    next_tick: Option<u64>,
+    last_packet: Option<u64>,
+    eof: bool,
 }
 
 impl Replay {
@@ -428,38 +441,65 @@ impl Replay {
             source,
             pending: None,
             origin: None,
+            next_tick: None,
+            last_packet: None,
+            eof: false,
             realtime: shared.config.flags & NG_CFG_REPLAY_REALTIME != 0,
         })
     }
 
-    /// Read at most one small batch before checking shutdown and queued UI requests.
-    fn pump(&mut self, engine: &mut Engine) -> Result<Option<Duration>, String> {
+    /// Return to the command loop after one virtual tick or 256 records.
+    fn pump(&mut self, engine: &mut Engine) -> Result<ReplayStep, String> {
+        const TICK_US: u64 = 100_000;
         for _ in 0..256 {
-            let packet = match self.pending.take() {
-                Some(packet) => packet,
-                None => match self.source.next_event()? {
-                    ng_engine::ReplayEvent::Packet(p) => p,
-                    ng_engine::ReplayEvent::Skipped => continue,
-                    ng_engine::ReplayEvent::End => {
-                        engine.advance(engine.now_us());
-                        return Ok(None);
+            if self.pending.is_none() && !self.eof {
+                match self.source.next_event()? {
+                    ng_engine::ReplayEvent::Packet(p) => {
+                        self.origin.get_or_insert_with(|| (p.ts_us, Instant::now()));
+                        self.next_tick
+                            .get_or_insert((p.ts_us / TICK_US + 1) * TICK_US);
+                        self.pending = Some(p);
                     }
-                },
-            };
-            if self.realtime {
-                let (first, started) = *self
-                    .origin
-                    .get_or_insert_with(|| (packet.ts_us, Instant::now()));
-                let wait = Duration::from_micros(packet.ts_us.saturating_sub(first))
-                    .saturating_sub(started.elapsed());
-                if !wait.is_zero() {
-                    self.pending = Some(packet);
-                    return Ok(Some(wait));
+                    ng_engine::ReplayEvent::Skipped => continue,
+                    ng_engine::ReplayEvent::End => self.eof = true,
                 }
             }
+            let Some(tick) = self.next_tick else {
+                return Ok(ReplayStep::End);
+            };
+            // Complete the last partial second so its totals reach the display.
+            let limit = match &self.pending {
+                Some(packet) => packet.ts_us,
+                None => {
+                    let end = (self.last_packet.unwrap() / 1_000_000 + 1) * 1_000_000;
+                    if tick > end {
+                        return Ok(ReplayStep::End);
+                    }
+                    end
+                }
+            };
+            let due = tick.min(limit);
+            if self.realtime {
+                let (first, started) = self.origin.unwrap();
+                let wait = Duration::from_micros(due.saturating_sub(first))
+                    .saturating_sub(started.elapsed());
+                if !wait.is_zero() {
+                    return Ok(ReplayStep::Wait(wait));
+                }
+            }
+            if tick <= limit {
+                self.next_tick = Some(tick + TICK_US);
+                engine.advance(tick);
+                return Ok(ReplayStep::Tick);
+            }
+            let packet = self.pending.take().expect("next event was a packet");
+            self.last_packet = Some(
+                self.last_packet
+                    .map_or(packet.ts_us, |t| t.max(packet.ts_us)),
+            );
             engine.ingest(packet);
         }
-        Ok(Some(Duration::ZERO))
+        Ok(ReplayStep::Wait(Duration::ZERO))
     }
 }
 
@@ -498,25 +538,32 @@ fn core(
     #[cfg(target_os = "macos")]
     let mut last_drops = None;
     let mut deadline = Instant::now();
+    let mut replay_frame_due = false;
     while !stop.load(Ordering::Acquire) {
         let mut replay_wait = Duration::MAX;
         if let Some(ref mut source) = replay {
             let step = source.pump(&mut shared.engine.lock().unwrap());
             match step {
-                Ok(Some(wait)) => replay_wait = wait,
-                Ok(None) => {
+                Ok(ReplayStep::Wait(wait)) => replay_wait = wait,
+                Ok(ReplayStep::Tick) => {
+                    replay_frame_due = true;
+                    replay_wait = Duration::ZERO;
+                }
+                Ok(ReplayStep::End) => {
+                    replay_frame_due = true;
                     replay = None;
                     shared.set_status(6, "finished");
                     deadline = Instant::now();
                 }
                 Err(_) => {
+                    replay_frame_due = true;
                     replay = None;
                     shared.set_status(3, "disconnected");
                     deadline = Instant::now();
                 }
             }
         }
-        if Instant::now() >= deadline {
+        if replay_frame_due || Instant::now() >= deadline {
             let time = now_us();
             let state = shared.source_state.load(Ordering::Acquire);
             events.flush();
@@ -552,7 +599,10 @@ fn core(
                 );
                 last_store = Some(store);
             }
-            shared.publish(&engine, engine.now_us());
+            if cfg.kind != NG_SOURCE_PCAP_FILE || replay_frame_due {
+                shared.publish(&mut engine);
+                replay_frame_due = false;
+            }
             if shared.sink.is_some()
                 && let Some(frame) = shared.frame.load().as_ref()
             {
@@ -574,13 +624,16 @@ fn core(
                         json!({"ok":false,"error":{"code":"internal","message":"invalid command result"}})
                     })
                 };
+                if cfg.kind == NG_SOURCE_PCAP_FILE && envelope["ok"] == true {
+                    replay_frame_due = true;
+                }
                 if let Some(id) = request.get("requestId") {
                     envelope["requestId"] = id.clone();
                 }
                 if envelope["ok"] == true && request["op"] == "data.clear_all" {
-                    let engine = shared.engine.lock().unwrap();
+                    let mut engine = shared.engine.lock().unwrap();
                     *shared.frame_builder.lock().unwrap() = FrameBuilder::default();
-                    shared.publish(&engine, engine.now_us());
+                    shared.publish(&mut engine);
                 }
                 #[cfg(target_os = "macos")]
                 if envelope["ok"] == true {
@@ -837,5 +890,87 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
             thread::sleep(Duration::from_millis(50));
         }
         delay = (delay * 2).min(Duration::from_secs(5));
+    }
+}
+
+#[cfg(test)]
+mod replay_clock_tests {
+    use super::*;
+
+    fn options(path: &std::path::Path, flags: u32) -> Config {
+        Config {
+            kind: NG_SOURCE_PCAP_FILE,
+            flags,
+            arg: path.to_string_lossy().into_owned(),
+            version: "test".into(),
+            data: PathBuf::new(),
+            resources: PathBuf::new(),
+            locale: "en".into(),
+            timezone: "UTC".into(),
+        }
+    }
+
+    #[test]
+    fn accelerated_driver_publishes_each_virtual_tick_and_the_last_partial_second() {
+        let mut capture =
+            include_bytes!("../../../fixtures/pcap/synthetic-terminal-http.pcap").to_vec();
+        let start = u32::from_le_bytes(capture[24..28].try_into().unwrap());
+        let mut position = 24;
+        while position < capture.len() {
+            let len = u32::from_le_bytes(capture[position + 8..position + 12].try_into().unwrap())
+                as usize;
+            if position + 16 + len == capture.len() {
+                capture[position..position + 4].copy_from_slice(&(start + 8).to_le_bytes());
+            }
+            position += 16 + len;
+        }
+        let path =
+            std::env::temp_dir().join(format!("ng-replay-clock-{}.pcap", std::process::id()));
+        std::fs::write(&path, capture).unwrap();
+        let runtime = NgEngine::create(options(&path, 0), None).unwrap();
+        let started = Instant::now();
+        assert_eq!(runtime.start(), NG_OK);
+        let final_frame = loop {
+            if let Some(f) = runtime.frame(0)
+                && f.header.source_state == 6
+            {
+                break f;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "MAX replay waited for virtual time"
+            );
+            thread::sleep(Duration::from_millis(5));
+        };
+        let end = (u64::from(start) + 9) * 1_000_000;
+        assert_eq!(final_frame.header.engine_time_us, end);
+        assert!(final_frame.header.seq >= 81);
+        let response = runtime
+            .query(r#"{"op":"activity.recent","args":{"seconds":10}}"#.to_owned())
+            .unwrap();
+        let value: Value = serde_json::from_str(&response).unwrap();
+        let samples = value["result"].as_array().unwrap();
+        let times: Vec<_> = samples
+            .iter()
+            .map(|v| v["tsUs"].as_u64().unwrap())
+            .collect();
+        assert_eq!(
+            times,
+            ((u64::from(start) + 1)..=(u64::from(start) + 9))
+                .map(|s| s * 1_000_000)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(runtime.stop(), NG_OK);
+        let realtime = NgEngine::create(options(&path, NG_CFG_REPLAY_REALTIME), None).unwrap();
+        assert_eq!(realtime.start(), NG_OK);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while realtime.frame(0).is_none() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(5));
+        }
+        let stopped = Instant::now();
+        assert_eq!(realtime.stop(), NG_OK);
+        assert!(stopped.elapsed() < Duration::from_secs(2));
+        std::fs::remove_file(path).unwrap();
     }
 }

@@ -6,7 +6,11 @@ from pathlib import Path
 
 root = Path("target/criterion")
 result = {}
-for name in ("ingest_pps", "tick_100k", "frame_build_caps", "starmap_600"):
+for name in (
+    "ingest_pps", "tick_100k", "frame_build_caps", "starmap_600", "geo_lookup",
+    "tracker_match", "clienthello", "quic_initial", "dns", "flows_list_fresh_500_of_100k",
+    "frame_publish_changing_5k_of_100k",
+):
     samples = json.loads((root / name / "new/sample.json").read_text())
     times = sorted(t / n for t, n in zip(samples["times"], samples["iters"], strict=True))
     result[name] = {"samples": len(times)}

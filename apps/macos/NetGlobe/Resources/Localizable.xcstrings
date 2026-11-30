@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%.1f ms": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.1f ms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.1f 毫秒"
+          }
+        }
+      }
+    },
     "%lld": {
       "extractionState": "manual",
       "localizations": {
@@ -660,6 +677,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动"
+          }
+        }
+      }
+    },
+    "Awaiting samples": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Awaiting samples"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待样本"
           }
         }
       }
@@ -1531,6 +1565,23 @@
         }
       }
     },
+    "End-to-end p95 estimate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End-to-end p95 estimate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端到端 p95 估算"
+          }
+        }
+      }
+    },
     "Ended": {
       "extractionState": "manual",
       "localizations": {
@@ -1561,6 +1612,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "引擎"
+          }
+        }
+      }
+    },
+    "Engine frame to screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine frame to screen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎帧到屏幕"
           }
         }
       }
@@ -2500,6 +2568,23 @@
         }
       }
     },
+    "Live capture latency": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live capture latency"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时采集延迟"
+          }
+        }
+      }
+    },
     "Live connections": {
       "extractionState": "manual",
       "localizations": {
@@ -3210,6 +3295,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "进程 ID"
+          }
+        }
+      }
+    },
+    "Packet to engine frame": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Packet to engine frame"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据包到引擎帧"
           }
         }
       }
@@ -5080,6 +5182,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "抓取其他应用的流量需要 macOS 管理员批准。"
+          }
+        }
+      }
+    },
+    "p50 %.1f ms · p95 %.1f ms · %lld samples": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p50 %.1f ms · p95 %.1f ms · %lld samples"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p50 %.1f 毫秒 · p95 %.1f 毫秒 · %lld 个样本"
           }
         }
       }

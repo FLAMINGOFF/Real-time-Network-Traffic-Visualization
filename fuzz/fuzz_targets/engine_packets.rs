@@ -35,6 +35,7 @@ fuzz_target!(|data: &[u8]| {
             payload: Some(chunk[8..].to_vec().into()),
         };
         engine.ingest(ng_engine::Packet {
+            new_interface: None,
             ts_us,
             record,
             comm: "fixture".into(),

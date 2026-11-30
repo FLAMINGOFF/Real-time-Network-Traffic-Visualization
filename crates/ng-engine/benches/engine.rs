@@ -30,6 +30,26 @@ fn packet(index: u32, time: u64) -> Packet {
 }
 
 fn measure(c: &mut Criterion) {
+    c.bench_function("flows_list_fresh_500_of_100k", |b| {
+        let mut engine = Engine::new();
+        engine.demo_tick_profile(1_000_000,"stress-5k");
+        let query = r#"{"op":"flows.list","args":{"sort":{"key":"rate","desc":true},"filter":{"text":"","state":"all"},"offset":0,"limit":500}}"#;
+        b.iter(|| black_box(engine.query(black_box(query))));
+    });
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/geo");
+    let geo =
+        ng_geo::GeoDb::open(&fixtures, Some(&fixtures.join("GeoIP2-Country-Test.mmdb"))).unwrap();
+    let ip = "81.2.69.142".parse().unwrap();
+    assert_eq!(geo.lookup(ip, "en").country.as_deref(), Some("GB"));
+    c.bench_function("geo_lookup", |b| {
+        b.iter(|| black_box(geo.lookup(black_box(ip), "en")))
+    });
+    let trackers = ng_intel::TrackerList::builtin();
+    let host = "www.google-analytics.com";
+    assert!(trackers.matches(host));
+    c.bench_function("tracker_match", |b| {
+        b.iter(|| black_box(trackers.matches(black_box(host))))
+    });
     c.bench_function("ingest_pps", |b| {
         b.iter_batched_ref(
             Engine::new,

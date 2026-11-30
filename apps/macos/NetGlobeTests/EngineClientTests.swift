@@ -25,6 +25,14 @@ final class EngineClientTests: XCTestCase {
       try await Task.sleep(for: .milliseconds(100))
     }
     let page = try await engine.flows(FlowFilter())
+    var next = FlowFilter()
+    next.offset = 1
+    let subsequent = try await engine.flows(next, limit: 1)
+    XCTAssertEqual(subsequent.snapshot, page.snapshot)
+    XCTAssertEqual(subsequent.rows.first?.id, page.rows.dropFirst().first?.id)
+    next.descending.toggle()
+    let reordered = try await engine.flows(next, limit: 1)
+    XCTAssertNotEqual(reordered.snapshot, page.snapshot)
     await engine.close()
     let frame = try XCTUnwrap(sample)
     XCTAssertFalse(frame.routes.isEmpty)

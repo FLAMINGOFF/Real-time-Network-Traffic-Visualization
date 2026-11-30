@@ -168,6 +168,7 @@ pub(crate) struct FrameBuilder {
     selection: Selection,
     flow_arc: Option<u64>,
     windows: windows::Windows,
+    route_hints: Vec<u32>,
     layout: StarLayout,
     sparks: HashMap<u32, Spark>,
     last_time: u64,
@@ -191,6 +192,14 @@ struct Service<'a> {
     anchor_rate: f32,
     t: Traffic,
 }
+type RouteId = (u32, u64, u64, IpAddr);
+struct Route<'a> {
+    id: RouteId,
+    row: &'a FlowRow,
+    place: PlaceKey<'a>,
+    service: ServiceKey<'a>,
+    traffic: Traffic,
+}
 #[derive(Default)]
 struct Groups<'a> {
     apps: HashMap<u32, App<'a>>,
@@ -206,11 +215,13 @@ impl<'a> Groups<'a> {
         rows: impl Iterator<Item = (&'a FlowRow, f32, f32, u32)>,
         header: &mut NgFrameHeader,
         filter: FrameFilter<'_>,
+        hints: &mut [u32],
     ) -> Self {
         let mut g = Self::default();
         // A busy endpoint often has many simultaneous sockets. Sum once per
         // route before distributing its traffic to the render groups.
-        let mut routes = HashMap::new();
+        let mut routes: Vec<Route<'a>> = Vec::new();
+        let mut indices = HashMap::new();
         let (hide, focus, search, show_lan, window) = filter;
         let now = header.engine_time_us;
         let live_us = match window {
@@ -239,7 +250,7 @@ impl<'a> Groups<'a> {
             if let Some(id) = row.proxy_app_id {
                 g.proxy_apps.insert(id);
             }
-            let (app, node) = (row.app_id, place.id());
+            let app = row.app_id;
             let mut flags = flag(aggregate::matches(row, search), NG_ARC_SEARCH_MATCH);
             if row.privacy_score > 0 && row.reasons.iter().any(|r| r == "TRACKER_DOMAIN") {
                 flags |= NG_ARC_TRACKER;
@@ -276,15 +287,50 @@ impl<'a> Groups<'a> {
             header.flows_active = header.flows_active.saturating_add(t.count);
             header.max_risk = header.max_risk.max(t.risk);
             let service = ServiceKey::from_row(row);
-            routes
-                .entry((app, node, service.id(), row.remote_ip))
-                .or_insert_with(|| (row, place, service, Traffic::default()))
-                .3
-                .add(t);
+            // Validate a previous slot against this tick's live keys before
+            // using it. Changes to domain, geo, proxy or application identity
+            // immediately select another route; no borrowed data crosses ticks.
+            let hint = if hints.is_empty() {
+                None
+            } else {
+                let i = row.flow_id as usize & (hints.len() - 1);
+                Some(&mut hints[i])
+            };
+            if let Some(route) = hint.as_ref().and_then(|i| routes.get_mut(**i as usize))
+                && route.id.0 == app
+                && route.id.3 == row.remote_ip
+                && route.place == place
+                && route.service == service
+            {
+                route.traffic.add(t);
+                continue;
+            }
+            let id = (app, place.id(), service.id(), row.remote_ip);
+            let slot = *indices.entry(id).or_insert_with(|| {
+                let slot = routes.len();
+                routes.push(Route {
+                    id,
+                    row,
+                    place,
+                    service,
+                    traffic: Traffic::default(),
+                });
+                slot
+            });
+            if let Some(hint) = hint {
+                *hint = slot as u32;
+            }
+            routes[slot].traffic.add(t);
         }
-        let mut routes: Vec<_> = routes.into_iter().collect();
-        routes.sort_unstable_by_key(|(key, _)| *key);
-        for ((app, node, id, remote), (row, place, service, t)) in routes {
+        routes.sort_unstable_by_key(|route| route.id);
+        for Route {
+            id: (app, node, id, remote),
+            row,
+            place,
+            service,
+            traffic: t,
+        } in routes
+        {
             g.apps
                 .entry(app)
                 .or_insert_with(|| App {
@@ -384,6 +430,11 @@ impl FrameBuilder {
         let frame_rows = engine
             .frame_id_range()
             .map(|(first, last, count)| {
+                self.windows.reserve(count);
+                let size = count.clamp(32, 262_144).next_power_of_two();
+                if size > self.route_hints.len() {
+                    self.route_hints.resize(size, u32::MAX);
+                }
                 let span = last.saturating_sub(first).saturating_add(1);
                 if span <= count.saturating_mul(2) as u64 {
                     let mut slots = vec![None; span as usize];
@@ -449,6 +500,7 @@ impl FrameBuilder {
             live_rows.filter(|(r, ..)| keep_legs || !r.proxy_leg),
             &mut live_header,
             live_filter,
+            &mut self.route_hints,
         );
         self.windows.end();
         for (&id, a) in &live.apps {
@@ -470,6 +522,7 @@ impl FrameBuilder {
                     .filter(|(r, ..)| keep_legs || !r.proxy_leg),
                 &mut header,
                 filter,
+                &mut [],
             )
         };
         let NgFrame {

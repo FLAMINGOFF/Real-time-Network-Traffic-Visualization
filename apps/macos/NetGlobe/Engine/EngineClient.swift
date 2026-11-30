@@ -4,11 +4,15 @@ import NetGlobeCore
 
 struct EngineFailure: LocalizedError, Sendable {
   let message: String
+  var code: String? = nil
   var errorDescription: String? { message }
 }
 
 private struct Reply<Payload: Decodable>: Decodable {
-  struct Failure: Decodable { let message: String }
+  struct Failure: Decodable {
+    let message: String
+    let code: String?
+  }
   let ok: Bool
   let result: Payload?
   let error: Failure?
@@ -77,6 +81,7 @@ final class EngineMessages: @unchecked Sendable {
 
 actor EngineClient {
   private var session: NativeSession?
+  private var flowSnapshot: (filter: FlowFilter, id: UInt64, created: ContinuousClock.Instant)?
 
   private func check(_ status: Int32) throws {
     guard status == 0 else {
@@ -88,7 +93,7 @@ actor EngineClient {
     #if os(macOS)
       EngineLogging.install()
     #endif
-    session = nil
+    close()
     let directory = try FileManager.default.url(
       for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
     )
@@ -136,7 +141,10 @@ actor EngineClient {
     session = native
   }
 
-  func close() { session = nil }
+  func close() {
+    session = nil
+    flowSnapshot = nil
+  }
   func lastFailure() -> String? { session?.messages.take() }
   func failed() -> Bool { session?.messages.takeFatal() ?? false }
 
@@ -159,7 +167,8 @@ actor EngineClient {
     let reply = try JSONDecoder().decode(Reply<T>.self, from: response)
     guard reply.ok, let result = reply.result else {
       throw EngineFailure(
-        message: reply.error?.message ?? String(localized: "Invalid engine response."))
+        message: reply.error?.message ?? String(localized: "Invalid engine response."),
+        code: reply.error?.code)
     }
     return result
   }
@@ -223,14 +232,30 @@ actor EngineClient {
     }
     return args
   }
-  func flows(_ filter: FlowFilter) throws -> FlowPage {
+  func flows(_ filter: FlowFilter, limit: Int = FlowFilter.pageSize) throws -> FlowPage {
     var args = selection(filter)
     args.merge([
       "sort": ["key": filter.order, "desc": filter.descending],
-      "offset": filter.offset, "limit": FlowFilter.pageSize,
+      "offset": filter.offset, "limit": min(500, max(0, limit)),
     ]) { _, new in new }
-    return try query(
-      filter.historyDays == nil ? "flows.list" : "history.flows", args, as: FlowPage.self)
+    if filter.historyDays != nil {
+      return try query("history.flows", args, as: FlowPage.self)
+    }
+    var key = filter
+    key.offset = 0
+    if filter.offset > 0, let cached = flowSnapshot, cached.filter == key,
+      cached.created.duration(to: .now) < .seconds(2)
+    {
+      args["snapshot"] = cached.id
+      do {
+        return try query("flows.list", args, as: FlowPage.self)
+      } catch let error as EngineFailure where error.code == "not_found" {
+        args.removeValue(forKey: "snapshot")
+      }
+    }
+    let page = try query("flows.list", args, as: FlowPage.self)
+    flowSnapshot = page.snapshot.map { (filter: key, id: $0, created: ContinuousClock.now) }
+    return page
   }
 
   func alerts() throws -> [AlertRow] {

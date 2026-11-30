@@ -19,6 +19,72 @@ struct Counter {
     seen: u64,
     route: Option<Route>,
 }
+#[derive(Default)]
+struct Slot {
+    id: u64,
+    counter: Counter,
+}
+// Ordinarily flow IDs occupy one dense range. Indexing their byte counters
+// directly gives the ordered traversal consecutive reads. Keep colliding IDs
+// in a map for workloads mixing long-lived flows with rapid connection churn.
+#[derive(Default)]
+struct Counters {
+    dense: Vec<Slot>,
+    overflow: HashMap<u64, Counter>,
+    count: usize,
+}
+impl Counters {
+    fn reserve(&mut self, n: usize) {
+        let size = n.clamp(32, MAX_FLOWS).next_power_of_two();
+        if size <= self.dense.len() {
+            return;
+        }
+        let old = std::mem::take(&mut self.dense);
+        self.dense.resize_with(size, Slot::default);
+        for Slot { id, counter } in old.into_iter().filter(|s| s.counter.seen != 0) {
+            self.dense[id as usize & (size - 1)] = Slot { id, counter };
+        }
+    }
+    fn get(&mut self, id: u64) -> Option<&mut Counter> {
+        let size = self.dense.len();
+        if size != 0 {
+            let slot = &mut self.dense[id as usize & (size - 1)];
+            if slot.counter.seen != 0 && slot.id == id {
+                return Some(&mut slot.counter);
+            }
+            if slot.counter.seen == 0 {
+                if let Some(c) = self.overflow.remove(&id) {
+                    slot.counter = c;
+                } else if self.count < MAX_FLOWS {
+                    self.count += 1;
+                } else {
+                    return None;
+                }
+                slot.id = id;
+                return Some(&mut slot.counter);
+            }
+        }
+        if self.count >= MAX_FLOWS {
+            return self.overflow.get_mut(&id);
+        }
+        Some(self.overflow.entry(id).or_insert_with(|| {
+            self.count += 1;
+            Counter::default()
+        }))
+    }
+    fn retain_since(&mut self, tick: u64) {
+        let mut kept = 0;
+        for slot in &mut self.dense {
+            if slot.counter.seen != 0 && slot.counter.seen >= tick {
+                kept += 1;
+            } else if slot.counter.seen != 0 {
+                *slot = Slot::default();
+            }
+        }
+        self.overflow.retain(|_, c| c.seen >= tick);
+        self.count = kept + self.overflow.len();
+    }
+}
 struct Bucket {
     minute: u64,
     up: u64,
@@ -54,33 +120,31 @@ fn route_metadata(row: &FlowRow) -> FlowRow {
 }
 #[derive(Default)]
 pub(super) struct Windows {
-    counters: HashMap<u64, Counter>,
+    counters: Counters,
     routes: HashMap<Route, Totals>,
     ordered: BTreeSet<(u64, Route)>,
     tick: u64,
     minute: u64,
 }
 impl Windows {
+    pub(super) fn reserve(&mut self, count: usize) {
+        self.counters.reserve(count);
+    }
     pub(super) fn begin(&mut self, now: u64) {
         self.tick = self.tick.wrapping_add(1);
         let minute = now / MINUTE;
         if self.minute != minute {
-            self.counters.retain(|_, c| c.seen + 1 >= self.tick);
-            while let Some(&(time, key)) = self.ordered.first() {
-                if minute.saturating_sub(time / MINUTE) < 60 {
-                    break;
-                }
-                self.ordered.pop_first();
-                self.routes.remove(&key);
-            }
+            self.counters.retain_since(self.tick.saturating_sub(1));
+            self.routes
+                .retain(|_, r| minute.saturating_sub(r.updated / MINUTE) < 60);
+            self.ordered.clear();
             self.minute = minute;
         }
     }
     pub(super) fn observe(&mut self, r: &FlowRow, count_active: bool) {
-        if self.counters.len() >= MAX_FLOWS && !self.counters.contains_key(&r.flow_id) {
+        let Some(c) = self.counters.get(r.flow_id) else {
             return;
-        }
-        let c = self.counters.entry(r.flow_id).or_default();
+        };
         c.seen = self.tick;
         if c.first != r.first_seen_us {
             c.first = r.first_seen_us;
@@ -110,11 +174,15 @@ impl Windows {
             if self.minute.saturating_sub(minute) >= 60 {
                 return;
             }
-            if self.routes.len() >= MAX_ROUTES
-                && !self.routes.contains_key(&key)
-                && let Some((_, old)) = self.ordered.pop_first()
-            {
-                self.routes.remove(&old);
+            if self.routes.len() >= MAX_ROUTES && !self.routes.contains_key(&key) {
+                // Maintain the eviction index only under capacity pressure.
+                if self.ordered.is_empty() {
+                    self.ordered
+                        .extend(self.routes.iter().map(|(&k, r)| (r.updated, k)));
+                }
+                if let Some((_, old)) = self.ordered.pop_first() {
+                    self.routes.remove(&old);
+                }
             }
             let route = self.routes.entry(key).or_insert_with(|| Totals {
                 row: route_metadata(r),
@@ -123,9 +191,14 @@ impl Windows {
                 count_tick: 0,
                 active: 0,
             });
-            self.ordered.remove(&(route.updated, key));
+            let indexed = !self.ordered.is_empty();
+            if indexed {
+                self.ordered.remove(&(route.updated, key));
+            }
             route.updated = route.updated.max(r.last_seen_us);
-            self.ordered.insert((route.updated, key));
+            if indexed {
+                self.ordered.insert((route.updated, key));
+            }
             route.row.first_seen_us = route.row.first_seen_us.min(r.first_seen_us);
             route.row.last_seen_us = route.updated;
             route.row.privacy_score = route.row.privacy_score.max(r.privacy_score);
@@ -164,8 +237,8 @@ impl Windows {
         }
     }
     pub(super) fn end(&mut self) {
-        if self.counters.len() > MAX_FLOWS / 2 {
-            self.counters.retain(|_, c| c.seen == self.tick);
+        if self.counters.count > MAX_FLOWS / 2 {
+            self.counters.retain_since(self.tick);
         }
     }
     pub(super) fn rows(&self, window: u8) -> impl Iterator<Item = (&FlowRow, f32, f32, u32)> {

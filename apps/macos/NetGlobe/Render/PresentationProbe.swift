@@ -1,0 +1,71 @@
+import Foundation
+import OSLog
+import QuartzCore
+
+@MainActor enum AppSignposts {
+  static let render = OSSignposter(subsystem: "io.github.flamingoff.netglobe", category: "render")
+  static let app = OSSignposter(subsystem: "io.github.flamingoff.netglobe", category: "app")
+  private(set) static var launch: OSSignpostIntervalState?
+  private(set) static var wallMinusMedia = 0.0
+  static func beginLaunch() {
+    let before = CACurrentMediaTime()
+    let wall = Date().timeIntervalSince1970
+    wallMinusMedia = wall - (before + CACurrentMediaTime()) / 2
+    launch = app.beginInterval("launch", id: app.makeSignpostID())
+  }
+  static func didPresent() {
+    guard let launch else { return }
+    app.endInterval("launch", launch)
+    self.launch = nil
+  }
+}
+
+@MainActor final class PresentationProbe {
+  struct Frame: Sendable {
+    let session: Int
+    let seq, timeUs: UInt64
+  }
+  private var session = 0
+  private var live = false
+  private var entries: [UInt64: (presented: Double, millis: Double)] = [:]
+
+  func reset(live: Bool) {
+    session += 1
+    self.live = live
+    entries.removeAll(keepingCapacity: true)
+  }
+  func frame(_ value: TrafficFrame) -> Frame? {
+    guard live, value.sourceState == 1, value.sequence > 0, value.timeUs > 0 else { return nil }
+    return Frame(session: session, seq: value.sequence, timeUs: value.timeUs)
+  }
+  func needsDisplayTime(_ frame: Frame) -> Bool {
+    frame.session == session && entries[frame.seq] == nil
+  }
+  func record(_ frame: Frame, presented: Double, wallMinusMedia: Double) {
+    guard live, frame.session == session, presented > 0, presented.isFinite else { return }
+    let delta = (presented + wallMinusMedia - Double(frame.timeUs) / 1_000_000) * 1000
+    guard delta.isFinite, delta >= 0 else { return }
+    if let first = entries[frame.seq], first.presented <= presented { return }
+    entries[frame.seq] = (presented, delta)
+    if entries.count >= 1024 {
+      let cutoff = presented - 60
+      entries = entries.filter { $0.value.presented >= cutoff }
+      if entries.count >= 1024,
+        let oldest = entries.min(by: { $0.value.presented < $1.value.presented })
+      {
+        entries.removeValue(forKey: oldest.key)
+      }
+    }
+  }
+  func distribution(now: Double = CACurrentMediaTime()) -> DiagnosticStats.Distribution? {
+    guard live else { return nil }
+    let values = entries.values.filter { $0.presented >= now - 60 && $0.presented <= now }.map(
+      \.millis
+    ).sorted()
+    guard !values.isEmpty else { return nil }
+    func percentile(_ p: Double) -> Double {
+      values[max(0, Int(ceil(Double(values.count) * p)) - 1)]
+    }
+    return .init(p50: percentile(0.5), p95: percentile(0.95), samples: values.count)
+  }
+}

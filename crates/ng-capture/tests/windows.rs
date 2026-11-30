@@ -1,5 +1,29 @@
 use ng_capture::PacketProcessor;
 use ng_proto::CaptureConfig;
+#[test]
+fn loopback_keeps_each_outgoing_copy_and_unmatched_incoming_observations() {
+    let mut p = PacketProcessor::new(CaptureConfig {
+        loopback: ng_proto::LoopbackMode::Full,
+        ..Default::default()
+    });
+    let mut tap = vec![0; 108];
+    tap[0] = 108;
+    tap[4] = 1;
+    tap[8] = 12;
+    tap[12..15].copy_from_slice(b"lo0");
+    tap.extend(packet(52000, 80, b"fixture", true));
+    let mut check = |direction, time, want| {
+        tap[36] = direction;
+        assert_eq!(p.process(258, &tap, time, 1).is_some(), want);
+    };
+    check(2, 0, true);
+    check(1, 9, false);
+    check(1, 10, true);
+    check(2, 20, true);
+    check(1, 2021, true);
+    check(0, 2022, true);
+    assert_eq!(p.stats.loopback_filtered, 1);
+}
 fn packet(src: u16, dst: u16, payload: &[u8], tcp: bool) -> Vec<u8> {
     let header = if tcp { 40 } else { 28 };
     let size = header + payload.len();

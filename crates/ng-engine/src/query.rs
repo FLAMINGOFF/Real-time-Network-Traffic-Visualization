@@ -74,42 +74,58 @@ fn rank(s: &str) -> u8 {
         _ => 0,
     }
 }
-fn filtered(f: &FlowRow, a: &Value) -> bool {
-    let text = a["text"].as_str().unwrap_or("").to_ascii_lowercase();
-    a["appId"].as_u64().is_none_or(|id| id == f.app_id as u64)
-        && a["country"]
-            .as_str()
-            .is_none_or(|v| f.country.as_deref() == Some(v))
-        && a["proto"]
-            .as_str()
-            .is_none_or(|v| f.proto.eq_ignore_ascii_case(v))
-        && a["minRisk"]
-            .as_str()
-            .is_none_or(|v| rank(&f.risk) >= rank(v))
-        && match a["state"].as_str() {
-            Some("ended") => f.ended,
-            Some("active") => !f.ended,
-            _ => true,
-        }
-        && (text.is_empty()
-            || f.app.to_ascii_lowercase().contains(&text)
-            || f.host.as_deref().unwrap_or("").contains(&text)
-            || f.remote_ip.to_string().contains(&text)
-            || f.country
-                .as_deref()
-                .unwrap_or("")
-                .to_ascii_lowercase()
-                .contains(&text))
+pub(super) fn flow_filter(args: &Value) -> impl Fn(&FlowRow) -> bool + '_ {
+    let app = args["appId"].as_u64();
+    let country = args["country"].as_str();
+    let proto = args["proto"].as_str();
+    let risk = args["minRisk"].as_str().map(rank);
+    let state = args["state"].as_str();
+    let text = args["text"].as_str().unwrap_or("").to_ascii_lowercase();
+    let possible_ip = !text.is_empty()
+        && text
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() || c == b':' || c == b'.');
+    move |f| {
+        let contains = |s: &str| {
+            s.as_bytes()
+                .windows(text.len())
+                .any(|w| w.eq_ignore_ascii_case(text.as_bytes()))
+        };
+        app.is_none_or(|id| id == u64::from(f.app_id))
+            && country.is_none_or(|c| f.country.as_deref() == Some(c))
+            && proto.is_none_or(|p| f.proto.eq_ignore_ascii_case(p))
+            && risk.is_none_or(|r| rank(&f.risk) >= r)
+            && match state {
+                Some("active") => !f.ended,
+                Some("ended") => f.ended,
+                _ => true,
+            }
+            && (text.is_empty()
+                || contains(&f.app)
+                || f.host.as_deref().is_some_and(|s| s.contains(&text))
+                || (possible_ip && f.remote_ip.to_string().contains(&text))
+                || f.country.as_deref().is_some_and(contains))
+    }
 }
 
 impl Engine {
     pub fn query(&self, s: &str) -> String {
-        envelope(request(s).and_then(|(op, a)| self.query_op(&op, &a)))
+        match request(s) {
+            Ok((op, args)) if op == "flows.list" => self
+                .page_json(&args)
+                .unwrap_or_else(|error| envelope(Err(error))),
+            Ok((op, args)) => envelope(self.query_op(&op, &args)),
+            Err(error) => envelope(Err(error)),
+        }
     }
     fn query_op(&self, op: &str, a: &Value) -> Route {
         Ok(match op {
             "status.get" | "diag.stats" => {
-                json!({"source":self.source,"sourceStatus":self.status,"learningUntilUs":self.baseline.until,"helperStats":self.helper_stats,"capture":self.capture_info,"nowUs":self.now,"flows":self.flows.len(),"packets":self.packets,"bytesUp":self.total_up,"bytesDown":self.total_down,"flowsEvicted":self.evicted,"natCopyBytes":self.nat_copy_bytes,"storeError":self.history_error,"readOnly":self.store.as_ref().is_some_and(|s|s.read_only)})
+                let mut result = json!({"source":self.source,"sourceStatus":self.status,"learningUntilUs":self.baseline.until,"helperStats":self.helper_stats,"capture":self.capture_info,"nowUs":self.now,"flows":self.flows.len(),"packets":self.packets,"bytesUp":self.total_up,"bytesDown":self.total_down,"flowsEvicted":self.evicted,"natCopyBytes":self.nat_copy_bytes,"storeError":self.history_error,"readOnly":self.store.as_ref().is_some_and(|s|s.read_only)});
+                if op == "diag.stats" {
+                    result["latency"] = json!({"packet_to_frame_ms":self.latency.summary()});
+                }
+                result
             }
             "geo.status" => {
                 let [city, asn, fallback] = self.geo.status();
@@ -150,7 +166,7 @@ impl Engine {
                         .collect::<Vec<_>>()
                 )
             }
-            "flows.list" => self.page(a)?,
+
             "export.flows" => {
                 let path = Path::new(
                     a["path"]
@@ -162,6 +178,7 @@ impl Engine {
                 if !matches!(scope, "live" | "history") {
                     return Err(bad("unknown export scope"));
                 }
+                let matches = flow_filter(&a["filter"]);
                 let count = crate::export::export(path, format, |write| {
                     if scope == "history" {
                         if let Some(store) = &self.store {
@@ -170,7 +187,7 @@ impl Engine {
                                     a["fromUs"].as_u64().unwrap_or(0),
                                     a["toUs"].as_u64().unwrap_or(i64::MAX as u64),
                                     |row| {
-                                        if filtered(row, &a["filter"]) {
+                                        if matches(row) {
                                             write(row).map_err(|e| e.to_string())?;
                                         }
                                         Ok(true)
@@ -179,7 +196,7 @@ impl Engine {
                                 .map_err(std::io::Error::other)?;
                         }
                     } else {
-                        for row in self.frame_rows().filter(|r| filtered(r, &a["filter"])) {
+                        for row in self.frame_rows().filter(|r| matches(r)) {
                             write(row)?;
                         }
                     }
@@ -190,6 +207,7 @@ impl Engine {
             }
             "history.flows" => {
                 let (from, to) = history_range(a, i64::MAX as u64)?;
+                let matches = flow_filter(&a["filter"]);
                 let mut rows = Vec::new();
                 let mut count = 0;
                 let skip = a["offset"].as_u64().unwrap_or(0);
@@ -197,7 +215,7 @@ impl Engine {
                 if let Some(store) = &self.store {
                     store
                         .visit_history(from, to, |row| {
-                            if filtered(row, &a["filter"]) {
+                            if matches(row) {
                                 if count >= skip && count < skip.saturating_add(limit) {
                                     rows.push(row.clone());
                                 }
@@ -314,56 +332,6 @@ impl Engine {
             "trackers.lists" => self.lists.summary(),
             _ => return Err(("unknown_op", op.into())),
         })
-    }
-    fn page(&self, a: &Value) -> Route {
-        let offset = a["offset"].as_u64().unwrap_or(0) as usize;
-        let limit = a["limit"].as_u64().unwrap_or(100).min(500) as usize;
-        let mut snapshots = self.snapshots.borrow_mut();
-        snapshots.retain(|(_, time, _)| self.now.saturating_sub(*time) < 30_000_000);
-        let id = if let Some(id) = a["snapshot"].as_u64() {
-            id
-        } else {
-            let mut rows = self.flow_rows();
-            rows.retain(|f| filtered(f, &a["filter"]));
-            let key = a["sort"]["key"].as_str().unwrap_or("id");
-            let desc = a["sort"]["desc"].as_bool().unwrap_or(false);
-            rows.sort_by(|x, y| {
-                let order = match key {
-                    "rate" => (x.up_bps + x.down_bps).total_cmp(&(y.up_bps + y.down_bps)),
-                    "bytes" => (x.bytes_up + x.bytes_down).cmp(&(y.bytes_up + y.bytes_down)),
-                    "lastSeen" => x.last_seen_us.cmp(&y.last_seen_us),
-                    "app" => x.app.cmp(&y.app),
-                    "host" => x.host.cmp(&y.host),
-                    "country" => x.country.cmp(&y.country),
-                    "risk" => x.score.cmp(&y.score),
-                    _ => x.flow_id.cmp(&y.flow_id),
-                };
-                (if desc { order.reverse() } else { order }).then_with(|| x.flow_id.cmp(&y.flow_id))
-            });
-            let id = self.next_snapshot.get();
-            self.next_snapshot.set(id + 1);
-            if snapshots.len() >= 4 {
-                snapshots.pop_front();
-            }
-            snapshots.push_back((id, self.now, rows.into_iter().map(|r| r.flow_id).collect()));
-            id
-        };
-        let (_, _, ids) = snapshots
-            .iter()
-            .find(|(k, _, _)| *k == id)
-            .ok_or_else(|| missing("snapshot"))?;
-        let rows = ids
-            .iter()
-            .skip(offset)
-            .take(limit)
-            .map(|id| {
-                self.by_id
-                    .get(id)
-                    .and_then(|k| self.flows.get(k))
-                    .map_or_else(|| json!({"flowId":id,"ended":true}), |f| json!(f.row))
-            })
-            .collect::<Vec<_>>();
-        Ok(json!({"snapshot":id,"total":ids.len(),"rows":rows}))
     }
     pub fn command(&mut self, s: &str) -> String {
         envelope(request(s).and_then(|(op, a)| self.command_op(&op, &a)))
@@ -751,7 +719,7 @@ impl Engine {
         }
         self.advance(self.now);
         if op.starts_with("alerts.") || op.starts_with("trust.") {
-            self.alerts_dirty=true;
+            self.alerts_dirty = true;
             self.flush_state();
         }
         Ok(json!({}))

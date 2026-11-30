@@ -42,6 +42,7 @@ final class Workspace {
   var window = "live"
   var started = false
   @ObservationIgnored private var poller: Task<Void, Never>?
+  @ObservationIgnored let presentation = PresentationProbe()
   @ObservationIgnored private var maintenance: Task<Void, Never>?
   private var generation = 0
 
@@ -131,6 +132,7 @@ final class Workspace {
   }
 
   func activate(_ next: TrafficSource, retry: Int = 0) {
+    presentation.reset(live: next.localCapture)
     awaitingApproval = false
     UserDefaults.standard.set(next == .helper, forKey: "capture.preferLocal")
     generation += 1

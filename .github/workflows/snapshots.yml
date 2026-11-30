@@ -34,7 +34,6 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_26.3.app
           bash scripts/ci/typecheck-swift.sh
-          make bootstrap
           mkdir -p build
           touch build/record-render-snapshots
           make swift-test TEST_SELECTION='-only-testing:NetGlobeTests/RenderSnapshotTests -only-testing:NetGlobeUITests/LaunchTests'

@@ -12,3 +12,12 @@ aes.workspace = true
 aes-gcm.workspace = true
 hkdf.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+ng-decode.workspace = true
+ng-testkit.workspace = true
+
+[[bench]]
+name = "protocol"
+harness = false

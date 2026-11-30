@@ -237,17 +237,45 @@ def record(folder, recorder, cli):
                 require(
                     cap.wait(timeout=12) == 0, "native recorder rejected the capture"
                 )
+                measurements = cap.stderr.readline().decode("ascii").split()
+                require(
+                    len(measurements) == 9 and measurements[0] == "measurement",
+                    "missing native link-layer measurements",
+                )
+                observation = dict(
+                    zip(
+                        [
+                            "dlt",
+                            "pktapV1",
+                            "pktapV2",
+                            "outgoing",
+                            "incoming",
+                            "unknownDirection",
+                            "matchingPairs",
+                            "filteredCopies",
+                        ],
+                        map(int, measurements[1:]),
+                        strict=True,
+                    )
+                )
             finally:
                 if cap.poll() is None:
                     cap.stdin.close()
                     cap.wait(timeout=12)
         (stage / f"{STEM}.procs.json").write_text(json.dumps(SIDECAR, indent=2) + "\n")
         result = verify(stage, cli)
+        require(
+            observation["dlt"] in (149, 258)
+            and observation["pktapV1"] + observation["pktapV2"] == result["packets"]
+            and observation["filteredCopies"] == observation["matchingPairs"],
+            f"native packet and duplicate counters disagree: {observation}",
+        )
         manifest = {
             "fixture": STEM,
             "source": "macOS loopback PKTAP",
             "macOS": platform.mac_ver()[0],
             "architecture": platform.machine(),
+            "nativeObservations": observation,
             "groundTruth": "Spawned /usr/bin/curl PID matched PKTAP pid or epid on a client packet; loopback server independently checked both TCP ports and exact HTTP request.",
             "normalization": "Documentation addresses and ports, client-relative direction, verified curl PID mapped to 500, relative TCP sequence numbers and timestamps, original IP/TCP options removed.",
             "files": result,

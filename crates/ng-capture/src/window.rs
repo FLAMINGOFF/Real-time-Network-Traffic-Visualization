@@ -5,11 +5,43 @@ use ng_proto::{
 };
 use std::{
     collections::{BTreeSet, HashMap},
+    hash::{BuildHasher, RandomState},
     net::{IpAddr, SocketAddr},
 };
 type Key = (u8, SocketAddr, SocketAddr);
 const IDLE_US: u64 = 120_000_000;
 const MAX_FLOWS: usize = 131_072;
+
+// On Darwin a lo0 packet can be tapped at both ends. Consume one matching
+// outgoing observation per incoming copy. Keep singleton and late observations.
+#[derive(Default)]
+struct LoopbackCopies {
+    hash: RandomState,
+    recent: [Option<(u64, u64)>; 32],
+    next: usize,
+}
+impl LoopbackCopies {
+    fn keep(&mut self, tap: &ng_decode::Pktap<'_>, ip: &[u8], time: u64) -> bool {
+        if tap.iface != "lo0" || !matches!(tap.flags & 3, 1 | 2) {
+            return true;
+        }
+        let id = self.hash.hash_one(ip);
+        if tap.flags & 3 == 2 {
+            self.recent[self.next] = Some((id, time));
+            self.next = (self.next + 1) % self.recent.len();
+            return true;
+        }
+        for entry in &mut self.recent {
+            if entry.is_some_and(|(key, last)| {
+                key == id && time.checked_sub(last).is_some_and(|age| age <= 2_000)
+            }) {
+                *entry = None;
+                return false;
+            }
+        }
+        true
+    }
+}
 struct Window {
     client: Option<SocketAddr>,
     bytes: [usize; 2],
@@ -18,6 +50,7 @@ struct Window {
 }
 pub struct PacketProcessor {
     decoder: Decoder,
+    loopback_copies: LoopbackCopies,
     config: CaptureConfig,
     windows: HashMap<Key, Window>,
     recent: BTreeSet<(u64, Key)>,
@@ -29,6 +62,7 @@ impl PacketProcessor {
     pub fn new(config: CaptureConfig) -> Self {
         Self {
             decoder: Decoder::default(),
+            loopback_copies: LoopbackCopies::default(),
             config,
             windows: HashMap::new(),
             recent: BTreeSet::new(),
@@ -44,8 +78,14 @@ impl PacketProcessor {
         ts_us: u64,
         iface: u16,
     ) -> Option<PacketRecord> {
-        let p = match self.decoder.decode(dlt, frame, ts_us) {
-            Ok(p) => p,
+        let p = match self.decoder.decode_if(dlt, frame, ts_us, |tap, ip| {
+            self.loopback_copies.keep(tap, ip, ts_us)
+        }) {
+            Ok(Some(p)) => p,
+            Ok(None) => {
+                self.stats.loopback_filtered += 1;
+                return None;
+            }
             Err(ng_decode::DecodeError::OrphanFragment) => {
                 self.stats.orphan_fragments += 1;
                 return None;

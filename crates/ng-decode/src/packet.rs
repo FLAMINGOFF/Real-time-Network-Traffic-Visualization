@@ -112,6 +112,19 @@ impl Decoder {
         data: &'a [u8],
         ts_us: u64,
     ) -> Result<Decoded<'a>, DecodeError> {
+        self.decode_if(dlt, data, ts_us, |_, _| true)?
+            .ok_or(DecodeError::Malformed)
+    }
+
+    /// Inspect the link metadata and captured IP bytes before fragment state
+    /// changes. A rejected observation does not consume decoder state.
+    pub fn decode_if<'a>(
+        &mut self,
+        dlt: u32,
+        data: &'a [u8],
+        ts_us: u64,
+        keep: impl FnOnce(&Pktap<'_>, &[u8]) -> bool,
+    ) -> Result<Option<Decoded<'a>>, DecodeError> {
         let meta = if matches!(dlt, 149 | 258) {
             parse_pktap(data)?
         } else {
@@ -121,6 +134,9 @@ impl Decoder {
             }
         };
         let (ip, version) = network(&data[meta.length..], meta.dlt)?;
+        if !keep(&meta, ip) {
+            return Ok(None);
+        }
         let ip_offset = data.len() - ip.len();
         if ip.first().ok_or(DecodeError::Truncated)? >> 4 != version {
             return Err(DecodeError::Malformed);
@@ -335,7 +351,7 @@ impl Decoder {
                 p.flags |= 16;
             }
         }
-        Ok(p)
+        Ok(Some(p))
     }
     fn evict(&mut self) {
         if let Some((key, time)) = self.order.pop_front()

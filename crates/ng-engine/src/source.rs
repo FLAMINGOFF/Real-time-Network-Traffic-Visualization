@@ -298,6 +298,7 @@ impl Engine {
         match msg {
             HelperMsg::PacketBatch(batch) => {
                 let mut labels = BTreeMap::new();
+                let mut earliest: Option<u64> = None;
                 for label in batch.procs {
                     if !label.comm.is_empty() {
                         labels.insert(label.pid, label.comm);
@@ -307,18 +308,29 @@ impl Engine {
                     }
                 }
                 for record in batch.records {
+                    if let Some(ts) = batch.base_ts_us.checked_add(u64::from(record.ts_off_us))
+                        && ts > 0
+                    {
+                        earliest = Some(earliest.map_or(ts, |previous| previous.min(ts)));
+                    }
                     let pid = if record.flags & ng_proto::PKT_PROC_DELEGATED != 0 && record.epid > 0
                     {
                         record.epid
                     } else {
                         record.pid
                     };
-                    self.ingest(Packet {
+                    let packet = Packet {
                         new_interface: None,
                         ts_us: batch.base_ts_us.saturating_add(record.ts_off_us.into()),
-                        comm: labels.get(&pid).cloned().unwrap_or_default(),
+                        comm: String::new(),
                         record,
-                    });
+                    };
+                    self.ingest_named(&packet, labels.get(&pid).map_or("", String::as_str));
+                }
+                if let Some(ts) = earliest
+                    && matches!(self.source.as_str(), "helper" | "devHelper")
+                {
+                    self.latency.push(ts);
                 }
             }
             HelperMsg::ProcessInfo(p) => self.update_processes(p.infos),

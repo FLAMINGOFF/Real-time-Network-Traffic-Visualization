@@ -317,13 +317,16 @@ impl Flow {
             self.row.name_source = source.into();
         }
     }
-    pub fn rates(&mut self, now: u64) {
-        let dt = now.saturating_sub(self.last_tick) as f64 / 1e6;
+    pub fn rates(&mut self, now: u64, previous: u64, common: (f64, f64)) {
+        let (dt, alpha) = if self.last_tick == previous {
+            common
+        } else {
+            rate_step(now.saturating_sub(self.last_tick))
+        };
         if dt <= 0. {
             return;
         }
         let r = &mut self.row;
-        let alpha = 1. - (-dt).exp();
         r.up_bps += alpha * ((r.bytes_up - self.last_up) as f64 / dt - r.up_bps);
         r.down_bps += alpha * ((r.bytes_down - self.last_down) as f64 / dt - r.down_bps);
         if now.saturating_sub(r.last_seen_us) > 3_000_000 {
@@ -338,4 +341,10 @@ impl Flow {
         self.last_up = r.bytes_up;
         self.last_down = r.bytes_down;
     }
+}
+
+/// Most flows use the same elapsed time between engine ticks.
+pub(crate) fn rate_step(elapsed_us: u64) -> (f64, f64) {
+    let dt = elapsed_us as f64 / 1e6;
+    (dt, 1. - (-dt).exp())
 }

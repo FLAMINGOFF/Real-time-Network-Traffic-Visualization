@@ -102,14 +102,11 @@ jobs:
       - name: Build and test on Apple Silicon
         if: runner.arch == 'ARM64'
         run: |
-          make bootstrap
-          make test
+          make swift-test
           make app
       - name: Run Intel unit tests
         if: runner.arch == 'X64'
         run: |
-          make bootstrap-bindings
-          command -v xcodegen >/dev/null || brew install xcodegen
           make swift-test TEST_SELECTION=-only-testing:NetGlobeTests
       - name: Archive the tested native debug app
         run: |

@@ -5,7 +5,11 @@ impl Engine {
     pub(super) fn correlate_proxies(&mut self, now: u64) {
         self.proxy_pending
             .retain(|_, (_, _, _, created)| now.saturating_sub(*created) <= 5_000_000);
-        if self.proxy_pending.is_empty() {
+        if !self
+            .proxy_pending
+            .values()
+            .any(|(key, _, _, _)| self.proxy_listeners.contains_key(&key.remote.port()))
+        {
             return;
         }
         let known: Vec<_> = self

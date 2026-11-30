@@ -24,8 +24,33 @@ fn measure(c: &mut Criterion) {
     };
     c.bench_function("frame_build_caps", |b| {
         b.iter(|| {
-            let frame = builder.build_for_engine(&engine, header);
+            let frame = builder.publish(&engine, header);
             black_box(frame.view());
+        })
+    });
+    let mut changing = Engine::demo();
+    let mut clock = 2_000_000;
+    changing.demo_tick_profile(clock, "stress-5k");
+    let mut changing_builder = model::FrameBuilder::default();
+    changing_builder.publish(&changing, header);
+    c.bench_function("frame_publish_changing_5k_of_100k", |b| {
+        b.iter_custom(|iterations| {
+            let mut elapsed = std::time::Duration::ZERO;
+            for _ in 0..iterations {
+                clock += 100_000;
+                changing.demo_tick_profile(clock, "stress-5k");
+                let start = std::time::Instant::now();
+                let frame = changing_builder.publish(
+                    &changing,
+                    layout::NgFrameHeader {
+                        engine_time_us: clock,
+                        ..header
+                    },
+                );
+                elapsed += start.elapsed();
+                black_box(frame.view());
+            }
+            elapsed
         })
     });
     let indexed: Vec<_> = engine.frame_rows().collect();

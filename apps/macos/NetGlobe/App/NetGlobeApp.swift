@@ -18,6 +18,7 @@ enum NetGlobeEntry {
         exit(1)
       }
     }
+    AppSignposts.beginLaunch()
     NetGlobeApp.main()
   }
 }

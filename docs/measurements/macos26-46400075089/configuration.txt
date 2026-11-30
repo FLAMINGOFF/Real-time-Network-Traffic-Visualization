@@ -1,0 +1,10 @@
+3da6e3398e58e9a04fe4a9235a3c8ee702e422d3
+ProductName:		macOS
+ProductVersion:		26.7.2
+BuildVersion:		25G332
+arm64
+hw.model: VirtualMac2,1
+hw.ncpu: 3
+hw.memsize: 7516192768
+Xcode 26.3
+Build version 17C529

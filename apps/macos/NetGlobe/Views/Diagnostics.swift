@@ -92,6 +92,19 @@ struct DiagnosticsView: View {
           LabeledContent("Upload", value: Rate.string(Double(stats.bytesUp), perSecond: false))
           LabeledContent("Download", value: Rate.string(Double(stats.bytesDown), perSecond: false))
         }
+        if model.source.localCapture {
+          Section("Live capture latency") {
+            latencyRow("Packet to engine frame", stats.latency?.packetToFrameMs)
+            latencyRow("Engine frame to screen", stats.latency?.frameToPresentMs)
+            LabeledContent("End-to-end p95 estimate") {
+              if let estimate = stats.latency?.conservativeEndToEndP95Ms {
+                Text("\(estimate, specifier: "%.1f") ms")
+              } else {
+                Text("Awaiting samples").foregroundStyle(.secondary)
+              }
+            }
+          }
+        }
         if let helper = stats.helperStats, !helper.isEmpty {
           Section("Capture component") {
             ForEach(helper.keys.sorted(), id: \.self) { key in
@@ -112,8 +125,19 @@ struct DiagnosticsView: View {
         stats = nil
         while !Task.isCancelled {
           do {
-            let current = try await model.client.diagnostics()
+            var current = try await model.client.diagnostics()
             guard !Task.isCancelled else { return }
+            if model.source.localCapture {
+              var latency = current.latency ?? DiagnosticStats.Latency()
+              latency.frameToPresentMs = model.presentation.distribution()
+              if let packet = latency.packetToFrameMs, packet.samples > 0,
+                let first = packet.p95,
+                let second = latency.frameToPresentMs?.p95
+              {
+                latency.conservativeEndToEndP95Ms = first + second
+              }
+              current.latency = latency
+            }
             stats = current
           } catch {
             if !model.connecting && !Task.isCancelled { self.error = error.localizedDescription }
@@ -128,6 +152,21 @@ struct DiagnosticsView: View {
           "Includes counters, versions, recording preferences and engine start/stop events from the past hour."
         )
       }
+  }
+  @ViewBuilder private func latencyRow(
+    _ title: LocalizedStringKey, _ metric: DiagnosticStats.Distribution?
+  ) -> some View {
+    LabeledContent {
+      if let metric, metric.samples > 0, let p50 = metric.p50, let p95 = metric.p95 {
+        Text(
+          "p50 \(p50, specifier: "%.1f") ms · p95 \(p95, specifier: "%.1f") ms · \(metric.samples) samples"
+        )
+      } else {
+        Text("Awaiting samples").foregroundStyle(.secondary)
+      }
+    } label: {
+      Text(title)
+    }
   }
   private func export() {
     guard let stats else { return }

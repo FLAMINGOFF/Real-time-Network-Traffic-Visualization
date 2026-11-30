@@ -30,6 +30,8 @@ struct GlobeView: NSViewRepresentable {
   }
 
   func updateNSView(_ surface: GlobeSurface, context: Context) {
+    surface.probe = model.presentation
+    surface.liveFrame = model.presentation.frame(model.frame)
     let focus: UInt32?
     if case .app(let id) = model.selection { focus = id } else { focus = model.filter.appId }
     surface.update(
@@ -97,6 +99,8 @@ final class GlobeSurface: MTKView {
   var failure: String?
   var onPick: ((Selection?) -> Void)?
   var onHover: ((String) -> Void)?
+  weak var probe: PresentationProbe?
+  var liveFrame: PresentationProbe.Frame?
 
   override init(frame: CGRect, device: MTLDevice?) {
     super.init(frame: frame, device: device)
@@ -213,6 +217,9 @@ final class GlobeSurface: MTKView {
       seq: frame.sequence, selection: selection, hidden: hidden, focus: focused,
       search: search, alternate: alternate, home: home)
     guard next != key else { return }
+    let upload = AppSignposts.render.beginInterval(
+      "upload", id: AppSignposts.render.makeSignpostID())
+    defer { AppSignposts.render.endInterval("upload", upload) }
     key = next
     let geometry = SceneGeometry(
       frame: frame, hidden: hidden, focused: focused, selection: selection,
@@ -236,6 +243,8 @@ final class GlobeSurface: MTKView {
     guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
       let command = commandQueue?.makeCommandBuffer()
     else { return }
+    let draw = AppSignposts.render.beginInterval("draw", id: AppSignposts.render.makeSignpostID())
+    defer { AppSignposts.render.endInterval("draw", draw) }
     let now = ProcessInfo.processInfo.systemUptime
     let dt = Float(min(0.1, now - lastDraw))
     lastDraw = now
@@ -268,6 +277,21 @@ final class GlobeSurface: MTKView {
         scale: Float(window?.backingScaleFactor ?? 1),
         blend: blend, time: clock)
     else { return }
+    let frameForProbe = liveFrame.flatMap { probe?.needsDisplayTime($0) == true ? $0 : nil }
+    if frameForProbe != nil || (AppSignposts.launch != nil && (key?.seq ?? 0) > 0) {
+      let currentProbe = probe
+      drawable.addPresentedHandler { presented in
+        let timestamp = presented.presentedTime
+        guard timestamp > 0 else { return }
+        Task { @MainActor in
+          AppSignposts.didPresent()
+          if let frameForProbe {
+            currentProbe?.record(
+              frameForProbe, presented: timestamp, wallMinusMedia: AppSignposts.wallMinusMedia)
+          }
+        }
+      }
+    }
     command.present(drawable)
     if automatic {
       gpuSampleCount += 1
@@ -368,8 +392,9 @@ final class GlobeSurface: MTKView {
 
   #if DEBUG
     func renderSnapshot(blend: Float, time: Float) throws -> CGImage {
-      let width = 640
-      let height = 480
+      labelRenderer?.resetPlacement()
+      let width = 1600
+      let height = 1000
       let row = width * 4
       let desc = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
@@ -432,6 +457,8 @@ final class GlobeSurface: MTKView {
   }
 
   private func hit(_ point: CGPoint) -> PickTarget? {
+    let pick = AppSignposts.render.beginInterval("pick", id: AppSignposts.render.makeSignpostID())
+    defer { AppSignposts.render.endInterval("pick", pick) }
     guard stars ? blend == 1 : blend == 0 else { return nil }
     guard let scene else { return nil }
     var best: PickTarget?

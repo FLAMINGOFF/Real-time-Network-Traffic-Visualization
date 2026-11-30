@@ -104,7 +104,7 @@ final class RenderSnapshotTests: XCTestCase {
           stars: blend == 1,
           paused: true, reduced: reduced, autoRotate: false, alternate: alternate, reset: 1,
           home: nil, quality: quality, contrast: contrast)
-        let image = try renderer.renderSnapshot(blend: blend, time: reduced ? 0 : 1.25)
+        let image = try renderer.renderSnapshot(blend: blend, time: 12)
         let png = try XCTUnwrap(
           NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
         if capture {

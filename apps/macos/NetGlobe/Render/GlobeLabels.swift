@@ -20,6 +20,7 @@ private struct TextQuad {
   private var x = 0, y = 0, rowHeight = 0
   private var scale: CGFloat = 0
   private var previous: [Selection: Int] = [:]
+  func resetPlacement() { previous.removeAll(keepingCapacity: true) }
 
   init(device: MTLDevice, library: MTLLibrary) throws {
     self.device = device
@@ -124,6 +125,9 @@ private struct TextQuad {
     stars: Bool, scale: CGFloat, limit: Int, selected: Selection?, hovered: Selection?,
     enabled: Bool
   ) {
+    let labels = AppSignposts.render.beginInterval(
+      "labels", id: AppSignposts.render.makeSignpostID())
+    defer { AppSignposts.render.endInterval("labels", labels) }
     if self.scale != scale || y + rowHeight + 64 >= dimension || texture == nil {
       guard reset(scale) else { return }
     }

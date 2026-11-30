@@ -1,5 +1,7 @@
 # NetGlobe
 
+[设计文档验收记录](docs/verification.zh-CN.md)
+
 NetGlobe 把 macOS 应用的网络连接画在三维地球上。切换到星图可以看哪些应用连向同一服务，也可以在连接表里查看进程、目标、协议和上下行流量。[English](README.md)
 
 ## 在 Mac 上启动
@@ -7,9 +9,7 @@ NetGlobe 把 macOS 应用的网络连接画在三维地球上。切换到星图�
 开发构建需要 Xcode 26、Homebrew 和 rustup。应用支持 macOS 14 及以上版本。如果下载的是源码压缩包，先解压，在包含 Makefile 的目录打开终端。
 
 ```sh
-make bootstrap
-make app
-open build/DerivedData/Build/Products/Debug/NetGlobe.app
+make run
 ```
 
 首次打开时，在向导中选择演示模式即可看到模拟流量，无需管理员权限。用工具栏切换地球、星图、连接和告警。通过“文件”菜单打开本机的经典 pcap 抓包文件，可以回放已有流量。

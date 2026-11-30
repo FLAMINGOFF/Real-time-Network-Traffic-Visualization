@@ -1,0 +1,27 @@
+{
+  "ingest_pps": {
+    "samples": 10,
+    "p50MsPerIteration": 1.3508226413043478,
+    "p95MsPerIteration": 1.6566295326086955,
+    "p99MsPerIteration": 1.6566295326086955,
+    "recordsPerSecondAtMedian": 758056.5861786493
+  },
+  "tick_100k": {
+    "samples": 10,
+    "p50MsPerIteration": 39.6260835,
+    "p95MsPerIteration": 50.6411665,
+    "p99MsPerIteration": 50.6411665
+  },
+  "frame_build_caps": {
+    "samples": 10,
+    "p50MsPerIteration": 60.8996375,
+    "p95MsPerIteration": 65.8871935,
+    "p99MsPerIteration": 65.8871935
+  },
+  "starmap_600": {
+    "samples": 10,
+    "p50MsPerIteration": 1.2298370380952381,
+    "p95MsPerIteration": 1.451920634920635,
+    "p99MsPerIteration": 1.451920634920635
+  }
+}

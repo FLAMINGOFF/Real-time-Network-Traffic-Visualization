@@ -74,7 +74,8 @@ impl StarLayout {
         let mut anchors = vec![[0.0; 3]; apps.len()];
         let mut angles = vec![0.0; apps.len()];
         for (slot, angle) in ring {
-            let (sin, cos) = angle.sin_cos();
+            // Frame bytes are replayed on both Intel and Apple Silicon.
+            let (sin, cos) = libm::sincosf(angle);
             let p = [0.55 * cos, 0.55 * sin, 0.0];
             anchors[slot] = p;
             angles[slot] = angle;
@@ -100,7 +101,7 @@ impl StarLayout {
                 if degree == 1 {
                     let a = angles[app] + (h(id, 1) - 0.5) * 0.7;
                     let r = 0.75 + 0.35 * h(id, 2);
-                    let (s, c) = a.sin_cos();
+                    let (s, c) = libm::sincosf(a);
                     [r * c, r * s, z]
                 } else if w > 0.0 {
                     [
@@ -152,7 +153,7 @@ impl StarLayout {
                             let direction = if d > 0.000001 {
                                 [x / d, y / d, z / d]
                             } else {
-                                let (s, c) = (TAU * h(entities[i].id, 4)).sin_cos();
+                                let (s, c) = libm::sincosf(TAU * h(entities[i].id, 4));
                                 [c, s, 0.0]
                             };
                             let shift = 0.5 * (MIN_DISTANCE - d);

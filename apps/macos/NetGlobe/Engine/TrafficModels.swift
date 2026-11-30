@@ -167,6 +167,7 @@ struct FlowRow: Decodable, Identifiable, Sendable {
 struct FlowPage: Decodable, Sendable {
   let total: Int
   let rows: [FlowRow]
+  var snapshot: UInt64? = nil
 }
 
 struct AlertRow: Decodable, Identifiable, Sendable {
@@ -219,6 +220,20 @@ struct InspectorInfo: Decodable, Sendable {
 }
 
 struct DiagnosticStats: Codable, Sendable {
+  struct Distribution: Codable, Sendable {
+    let p50, p95: Double?
+    let samples: Int
+  }
+  struct Latency: Codable, Sendable {
+    var packetToFrameMs: Distribution?
+    var frameToPresentMs: Distribution?
+    var conservativeEndToEndP95Ms: Double?
+    private enum CodingKeys: String, CodingKey {
+      case packetToFrameMs = "packet_to_frame_ms"
+      case frameToPresentMs = "frame_to_present_ms"
+      case conservativeEndToEndP95Ms = "conservative_end_to_end_p95_ms"
+    }
+  }
   struct Capture: Codable, Sendable {
     let mode: String
     let dlt: UInt32
@@ -228,6 +243,7 @@ struct DiagnosticStats: Codable, Sendable {
   let readOnly: Bool
   let capture: Capture?
   let helperStats: [String: UInt64]?
+  var latency: Latency?
 }
 
 struct CountryRow: Decodable, Identifiable, Sendable {

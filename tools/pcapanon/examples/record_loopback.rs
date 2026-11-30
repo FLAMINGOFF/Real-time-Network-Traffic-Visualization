@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 #[cfg(target_os = "macos")]
 mod native {
-    use ng_capture::LiveCapture;
-    use ng_decode::{Decoder, PcapPacket, PcapWriter};
+    use ng_capture::{LiveCapture, PacketProcessor};
+    use ng_decode::{Decoder, Dir, PcapPacket, PcapWriter};
     use ng_proto::{CaptureConfig, CaptureMode, InterfaceSelection, LoopbackMode};
     use std::{
         io::{self, BufRead, Write},
@@ -18,6 +18,7 @@ mod native {
     }
     struct Sample {
         ts: u64,
+        native_direction: Dir,
         out: bool,
         seq: u32,
         ack: u32,
@@ -25,6 +26,40 @@ mod native {
         win: u16,
         claimed_curl: Option<i32>,
         payload: Vec<u8>,
+    }
+    fn observed_pairs(samples: &[Sample]) -> usize {
+        let mut paired = vec![false; samples.len()];
+        let mut count = 0;
+        for (i, recv) in samples.iter().enumerate() {
+            if recv.native_direction != Dir::In {
+                continue;
+            }
+            if let Some(j) = (0..i).rev().find(|&j| {
+                let sent = &samples[j];
+                !paired[j]
+                    && sent.native_direction == Dir::Out
+                    && recv.ts.checked_sub(sent.ts).is_some_and(|t| t <= 2_000)
+                    && (
+                        sent.out,
+                        sent.seq,
+                        sent.ack,
+                        sent.flags,
+                        sent.win,
+                        &sent.payload,
+                    ) == (
+                        recv.out,
+                        recv.seq,
+                        recv.ack,
+                        recv.flags,
+                        recv.win,
+                        &recv.payload,
+                    )
+            }) {
+                paired[j] = true;
+                count += 1;
+            }
+        }
+        count
     }
     fn checksum(bytes: &[u8]) -> u16 {
         let mut n = 0u32;
@@ -119,6 +154,8 @@ mod native {
         let until = Instant::now() + Duration::from_secs(6);
         let mut samples = Vec::new();
         let mut dec = Decoder::default();
+        let mut live = PacketProcessor::new(conf);
+        let mut versions = [0usize; 2];
         while Instant::now() < until {
             let Some((dlt, packet)) = capture.next_raw_packet()? else {
                 continue;
@@ -146,6 +183,10 @@ mod native {
             if samples.len() >= 256 {
                 return Err(invalid("fixture packet limit exceeded"));
             }
+            let meta = ng_decode::parse_pktap(&packet.data)
+                .map_err(|_| invalid("invalid native PKTAP header"))?;
+            versions[usize::from(meta.flags & 0x80000 != 0)] += 1;
+            live.process(dlt, &packet.data, packet.ts_us, 0);
             let claimed_curl = if p.comm == "curl" {
                 Some(p.pid)
             } else if p.ecomm == "curl" {
@@ -155,6 +196,7 @@ mod native {
             };
             samples.push(Sample {
                 ts: packet.ts_us,
+                native_direction: p.dir,
                 out,
                 seq: tcp.seq,
                 ack: tcp.ack,
@@ -183,6 +225,20 @@ mod native {
                 .ok_or_else(|| invalid("incomplete TCP handshake"))
         };
         let base = [syn(true)?, syn(false)?];
+        let dirs = [Dir::Out, Dir::In, Dir::Unknown]
+            .map(|dir| samples.iter().filter(|s| s.native_direction == dir).count());
+        let pairs = observed_pairs(&samples);
+        eprintln!(
+            "measurement {} {} {} {} {} {} {} {}",
+            capture.started().dlt,
+            versions[0],
+            versions[1],
+            dirs[0],
+            dirs[1],
+            dirs[2],
+            pairs,
+            live.stats.loopback_filtered
+        );
         let start = samples.iter().map(|s| s.ts).min().unwrap();
         let mut out = Vec::new();
         {

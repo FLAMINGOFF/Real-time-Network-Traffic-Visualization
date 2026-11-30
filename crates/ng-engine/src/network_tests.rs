@@ -1,6 +1,124 @@
 use super::{Engine, Packet};
 use ng_proto::{Dir, PacketRecord, SocketEntry, TcpMeta};
 use std::net::SocketAddr;
+
+#[test]
+fn flow_pages_keep_sort_ties_filter_rows_and_return_complete_retired_records() {
+    use serde_json::{Value, json};
+    let mut engine = Engine::new();
+    let query = |e: &Engine, args: Value| -> Value {
+        serde_json::from_str(&e.query(&json!({"op":"flows.list","args":args}).to_string())).unwrap()
+    };
+    for (remote, pid) in [
+        ("203.0.113.1:53", 11),
+        ("203.0.113.2:53", 12),
+        ("203.0.113.3:53", 12),
+    ] {
+        engine.ingest(packet(
+            1_000_000,
+            ("192.0.2.1:52345", remote),
+            pid,
+            None,
+            true,
+            b"",
+        ));
+    }
+    let first = query(
+        &engine,
+        json!({"sort":{"key":"bytes","desc":true},"limit":1}),
+    );
+    assert_eq!(first["result"]["total"], 3);
+    assert_eq!(first["result"]["rows"][0]["flowId"], 1);
+    let id = first["result"]["snapshot"].as_u64().unwrap();
+    let selected = query(
+        &engine,
+        json!({"filter":{"text":"PROC12","state":"active","proto":"udp"},"sort":{"key":"app","desc":false}}),
+    );
+    assert_eq!(selected["result"]["total"], 2);
+    let subset = selected["result"]["snapshot"].as_u64().unwrap();
+    let values = query(&engine, json!({"snapshot":id,"offset":1,"limit":2}));
+    let before = values["result"]["rows"].as_array().unwrap();
+    assert_eq!(before[0]["flowId"], 2);
+    assert_eq!(before[1]["flowId"], 3);
+    engine.advance(12_000_000);
+    let after = query(&engine, json!({"snapshot":id,"offset":1,"limit":2}));
+    for (old, new) in before
+        .iter()
+        .zip(after["result"]["rows"].as_array().unwrap())
+    {
+        let row: super::FlowRow = serde_json::from_value(new.clone()).unwrap();
+        assert!(row.ended);
+        assert_eq!(row.flow_id, old["flowId"]);
+        assert_eq!(row.group_key, old["groupKey"]);
+    }
+    assert_eq!(
+        query(&engine, json!({"snapshot":subset}))["result"]["total"],
+        2
+    );
+    // A recently accessed snapshot survives a new page even when all four slots are occupied.
+    let second = query(&engine, json!({}))["result"]["snapshot"]
+        .as_u64()
+        .unwrap();
+    query(&engine, json!({}));
+    query(&engine, json!({"snapshot":id}));
+    query(&engine, json!({}));
+    assert_eq!(query(&engine, json!({"snapshot":id}))["ok"], true);
+    assert_eq!(
+        query(&engine, json!({"snapshot":subset}))["error"]["code"],
+        "not_found"
+    );
+    assert_eq!(query(&engine, json!({"snapshot":second}))["ok"], true);
+    engine.advance(34_000_000);
+    assert_eq!(
+        query(&engine, json!({"snapshot":id}))["error"]["code"],
+        "not_found"
+    );
+}
+
+#[test]
+fn capture_latency_uses_each_batchs_earliest_record_on_its_first_publication() {
+    use ng_proto::{HelperMsg, PacketBatch};
+    let mut engine = Engine::new();
+    let feed = |e: &mut Engine, base, offsets: &[u32]| {
+        let records = offsets
+            .iter()
+            .map(|offset| {
+                let mut p =
+                    packet(0, ("10.0.0.1:55555", "203.0.113.1:443"), 1, None, true, b"").record;
+                p.ts_off_us = *offset;
+                p
+            })
+            .collect();
+        e.ingest_helper(HelperMsg::PacketBatch(PacketBatch {
+            seq: 1,
+            base_ts_us: base,
+            records,
+            procs: vec![],
+        }));
+    };
+    let report = |e: &Engine| {
+        serde_json::from_str::<serde_json::Value>(&e.query(r#"{"op":"diag.stats"}"#)).unwrap()["result"]["latency"]["packet_to_frame_ms"].clone()
+    };
+    engine.set_source("helper", "running");
+    feed(&mut engine, 1_000_000, &[70_000, 20_000]);
+    feed(&mut engine, 1_100_000, &[10_000]); // 90 ms; previous batch has 180 ms.
+    feed(&mut engine, 999_999, &[]); // No contributing records.
+    feed(&mut engine, 0, &[0]); // Unset capture timestamp.
+    feed(&mut engine, 1_300_000, &[0]); // Capture time appears to be in the future.
+    engine.record_frame_publication(1_200_000);
+    engine.record_frame_publication(1_400_000);
+    assert_eq!(
+        report(&engine),
+        serde_json::json!({"samples":2,"p50":90.0,"p95":180.0})
+    );
+    engine.set_source("pcap", "running");
+    feed(&mut engine, 2_000_000, &[0]);
+    engine.record_frame_publication(2_200_000);
+    assert_eq!(
+        report(&engine),
+        serde_json::json!({"samples":0,"p50":null,"p95":null})
+    );
+}
 fn packet(
     time: u64,
     endpoints: (&str, &str),
@@ -106,6 +224,31 @@ fn local_proxy_links_only_an_observed_listener_and_matching_destination_port() {
     assert_eq!((outer.confidence, outer.pid), (60, 200));
     assert_eq!(outer.path, "proxy");
     assert!(outer.proxy_app.is_some());
+    // More bytes and a fresh socket snapshot still describe the proxy process.
+    // The paired application remains the owner displayed to the user.
+    let logical_app = outer.app_id;
+    let physical_pid = outer.pid;
+    e.ingest(packet(
+        at + 110_000,
+        ("10.0.0.2:50201", "93.184.216.34:443"),
+        physical_pid,
+        Some(31),
+        true,
+        b"further bytes",
+    ));
+    e.update_sockets(vec![SocketEntry {
+        pid: physical_pid,
+        proto: 6,
+        local: "10.0.0.2:50201".parse().unwrap(),
+        remote: Some("93.184.216.34:443".parse().unwrap()),
+        tcp_state: 4,
+        so_handle: 6,
+    }]);
+    let outer = &e.flow_rows()[2];
+    assert_eq!(
+        (outer.app_id, outer.pid, outer.confidence),
+        (logical_app, physical_pid, 60)
+    );
 }
 #[test]
 fn dns_requires_matching_transaction_after_warmup_and_reassembles_tcp() {

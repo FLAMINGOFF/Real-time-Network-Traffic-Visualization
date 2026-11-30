@@ -13,6 +13,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 foldhash.workspace = true
+libm = { version = "0.2", default-features = false }
 ng-engine.workspace = true
 ng-proto.workspace = true
 serde_json.workspace = true
