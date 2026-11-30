@@ -1,11 +1,17 @@
 import AppKit
 import Darwin
+import Dispatch
 import SwiftUI
 
 @main
 enum NetGlobeEntry {
-  @MainActor static func main() async {
-    if CommandLine.arguments.dropFirst().contains("--unregister-helper") {
+  @MainActor static func main() {
+    guard CommandLine.arguments.dropFirst().contains("--unregister-helper") else {
+      AppSignposts.beginLaunch()
+      NetGlobeApp.main()
+      return
+    }
+    Task { @MainActor in
       let helper = HelperController()
       let client = EngineClient()
       do {
@@ -18,8 +24,7 @@ enum NetGlobeEntry {
         exit(1)
       }
     }
-    AppSignposts.beginLaunch()
-    NetGlobeApp.main()
+    dispatchMain()
   }
 }
 

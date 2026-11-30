@@ -70,6 +70,10 @@ struct Reply<'a> {
 }
 
 impl Engine {
+    pub(super) fn expire_snapshots(&mut self) {
+        self.snapshots.get_mut().retain(|s| s.valid(self.now));
+    }
+
     pub(super) fn save_tombstone(&mut self, row: &FlowRow) {
         let mut ended = None;
         for snap in self.snapshots.get_mut() {

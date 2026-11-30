@@ -217,9 +217,9 @@ final class GlobeSurface: MTKView {
       seq: frame.sequence, selection: selection, hidden: hidden, focus: focused,
       search: search, alternate: alternate, home: home)
     guard next != key else { return }
-    let upload = AppSignposts.render.beginInterval(
+    let uploadInterval = AppSignposts.render.beginInterval(
       "upload", id: AppSignposts.render.makeSignpostID())
-    defer { AppSignposts.render.endInterval("upload", upload) }
+    defer { AppSignposts.render.endInterval("upload", uploadInterval) }
     key = next
     let geometry = SceneGeometry(
       frame: frame, hidden: hidden, focused: focused, selection: selection,

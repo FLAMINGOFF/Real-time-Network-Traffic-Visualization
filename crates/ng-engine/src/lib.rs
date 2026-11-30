@@ -1080,6 +1080,7 @@ impl Engine {
             let total = samples
                 .into_iter()
                 .fold([0.0, 0.0], |[up, down], (_, a, b)| [up + a, down + b]);
+            self.expire_snapshots();
             self.maintain_history(now);
             if self.last_flush == 0 || now.saturating_sub(self.last_flush) >= 60_000_000 {
                 self.last_flush = now;

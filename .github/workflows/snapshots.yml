@@ -3,13 +3,16 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths:
+    paths: &render-paths
       - ".github/workflows/snapshots.yml"
       - "apps/macos/**/*.swift"
       - "apps/macos/**/*.metal"
       - "apps/macos/project.yml"
       - "assets/palette.json"
       - "assets/generated/earth-mask.png"
+  push:
+    branches: [main]
+    paths: *render-paths
 permissions:
   contents: read
 concurrency:
@@ -36,7 +39,24 @@ jobs:
           bash scripts/ci/typecheck-swift.sh
           mkdir -p build
           touch build/record-render-snapshots
-          make swift-test TEST_SELECTION='-only-testing:NetGlobeTests/RenderSnapshotTests -only-testing:NetGlobeUITests/LaunchTests'
+          mkdir -p build/launch-samples
+          (
+            while sleep 25; do
+              for pid in $(pgrep -x NetGlobe || true); do
+                case "$(ps -p "$pid" -o comm=)" in
+                  */NetGlobe.app/Contents/MacOS/NetGlobe)
+                    sample_path="build/launch-samples/netglobe-$pid.txt"
+                    if [ ! -s "$sample_path" ]; then
+                      /usr/bin/sample "$pid" 1 2 -file "$sample_path" >/dev/null 2>&1 || true
+                    fi
+                    ;;
+                esac
+              done
+            done
+          ) &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          make swift-test TEST_SELECTION='-resultBundlePath build/render-tests.xcresult -only-testing:NetGlobeTests/RenderSnapshotTests -only-testing:NetGlobeUITests/LaunchTests'
           for scene in globe-high globe-low stars transition accessible-palette reduced-motion increased-contrast stress-5k window; do
             test -s "build/snapshots/$scene.png"
           done
@@ -46,4 +66,14 @@ jobs:
           name: netglobe-metal-snapshots
           path: build/snapshots/*.png
           if-no-files-found: error
+          retention-days: 14
+      - name: Preserve failing native test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rendering-test-diagnostics
+          path: |
+            build/launch-samples/*.txt
+            build/render-tests.xcresult
+          if-no-files-found: ignore
           retention-days: 14
