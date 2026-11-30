@@ -38,10 +38,19 @@ pub(crate) fn key_for(p: &PacketRecord, local: &std::collections::HashSet<IpAddr
     )
 }
 
+// Keep the fields updated together on each tick at the start of the row.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[repr(C)]
 pub struct FlowRow {
     pub flow_id: u64,
+    pub bytes_up: u64,
+    pub bytes_down: u64,
+    pub up_bps: f64,
+    pub down_bps: f64,
+    pub last_seen_us: u64,
+    pub first_seen_us: u64,
+    pub nat_copy: bool,
     pub app_id: u32,
     pub app: String,
     pub group_key: String,
@@ -51,12 +60,8 @@ pub struct FlowRow {
     pub local_port: u16,
     pub remote_ip: IpAddr,
     pub remote_port: u16,
-    pub bytes_up: u64,
-    pub bytes_down: u64,
     pub pkts_up: u64,
     pub pkts_down: u64,
-    pub up_bps: f64,
-    pub down_bps: f64,
     pub host: Option<String>,
     pub name_source: String,
     pub ech: bool,
@@ -72,8 +77,6 @@ pub struct FlowRow {
     pub score: u8,
     pub privacy_score: u8,
     pub reasons: Vec<String>,
-    pub first_seen_us: u64,
-    pub last_seen_us: u64,
     pub ended: bool,
     pub confidence: u8,
     pub pid: i32,
@@ -87,7 +90,6 @@ pub struct FlowRow {
     pub country_level: bool,
     pub dbip: bool,
     pub path: String,
-    pub nat_copy: bool,
     pub iface: Option<String>,
     pub proxy_app: Option<String>,
     pub proxy_app_id: Option<u32>,
@@ -98,13 +100,17 @@ pub struct FlowRow {
     pub organization: Option<String>,
     pub team_id: Option<String>,
 }
+#[repr(C)]
 pub(crate) struct Flow {
+    pub closed_at: Option<u64>,
+    pub last_tick: u64,
+    pub last_up: u64,
+    pub last_down: u64,
     pub row: FlowRow,
     pub syn: Option<(u32, u64, bool)>,
     pub fin: u8,
-    pub closed_at: Option<u64>,
-    pub handshake: Option<Reassembly>,
-    pub quic: Option<ng_parse::QuicInitial>,
+    pub handshake: Option<Box<Reassembly>>,
+    pub quic: Option<Box<ng_parse::QuicInitial>>,
     pub base_seq: Option<u32>,
     pub parse_done: bool,
     pub tls_seen: bool,
@@ -117,9 +123,6 @@ pub(crate) struct Flow {
     pub exec_path: Option<String>,
     pub baseline_bytes: u64,
     pub baseline_at: Option<u64>,
-    pub last_tick: u64,
-    pub last_up: u64,
-    pub last_down: u64,
 }
 impl Flow {
     pub fn new(id: u64, key: Key, now: u64, geo: ng_geo::GeoInfo) -> Self {
