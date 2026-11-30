@@ -250,7 +250,8 @@ def verify(probe, output):
                 "--disable-breakpad",
                 "--proxy-server=http://127.0.0.1:1",
                 "--proxy-bypass-list=127.0.0.1",
-                "--host-resolver-rules=MAP * ~NOTFOUND",
+                # Resolver rules also match literal IP addresses.
+                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
                 f"--ignore-certificate-errors-spki-list={pin}",
                 url,
             ]
