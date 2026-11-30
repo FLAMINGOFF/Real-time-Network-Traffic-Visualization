@@ -1,0 +1,112 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCODE_VERSION: "26.3"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - &cache-rust
+        uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ matrix.runner || 'macos-26' }}-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - name: Check commits and pull request text
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          sh scripts/check-commits.sh --self-test
+          sh scripts/check-commits.sh "$BASE" "$HEAD_SHA"
+      - name: Install lint tools
+        run: |
+          make bootstrap-bindings
+          command -v cargo-deny >/dev/null || brew install cargo-deny
+      - run: make lint
+      - name: Verify header drift and dependency bans are detected
+        run: python3 scripts/ci/check-guards.py
+
+  rust-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+      - &checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - *cache-rust
+      - name: Run workspace tests
+        run: |
+          mkdir -p build
+          make rust-test 2>&1 | tee build/rust-test.log
+        shell: bash
+      - name: Upload failing Rust test log
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: rust-test-${{ matrix.runner }}
+          path: build/rust-test.log
+          retention-days: 14
+
+  swift-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+      - *checkout
+      - *cache-rust
+      - name: Build and test on Apple Silicon
+        if: runner.arch == 'ARM64'
+        run: |
+          make bootstrap
+          make test
+          make app
+      - name: Run Intel unit tests
+        if: runner.arch == 'X64'
+        run: |
+          make bootstrap-bindings
+          command -v xcodegen >/dev/null || brew install xcodegen
+          make swift-test TEST_SELECTION=-only-testing:NetGlobeTests
+      - name: Upload failing Xcode test results
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: xcode-results-${{ matrix.runner }}
+          path: build/DerivedData/Logs/Test/*.xcresult
+          retention-days: 14

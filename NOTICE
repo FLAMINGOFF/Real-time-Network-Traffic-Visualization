@@ -1,0 +1,14 @@
+NetGlobe
+Copyright 2026 NetGlobe contributors
+
+M0 ships the Rust workspace and macOS bootstrap application. No geographic
+database, map dataset or tracker list is distributed in this milestone.
+
+The planned offline fallback uses IP to Country Lite by DB-IP
+(https://db-ip.com/db/download/ip-to-country-lite), licensed under
+Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/).
+
+GeoLite2 data is created by MaxMind, available from https://www.maxmind.com.
+Users will supply their own databases. The NetGlobe source license does
+not grant rights to these databases.

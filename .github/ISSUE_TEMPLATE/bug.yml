@@ -1,0 +1,23 @@
+name: 缺陷报告
+description: 描述可重复出现的问题
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: 环境
+      description: 填写 macOS 版本、芯片架构与 NetGlobe 版本。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      description: 使用演示数据或匿名化示例。请移除真实 IP、域名和凭据。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果和实际结果
+    validations:
+      required: true

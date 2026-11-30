@@ -1,0 +1,15 @@
+[package]
+name = "ng-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "netglobe_core"
+crate-type = ["staticlib"]
+
+[dependencies]
+ng-engine.workspace = true

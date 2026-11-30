@@ -1,0 +1,24 @@
+[package]
+name = "ng-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = []
+direct-capture = ["dep:ng-capture", "dep:ng-procinfo"]
+
+[dependencies]
+ng-decode.workspace = true
+ng-geo.workspace = true
+ng-intel.workspace = true
+ng-parse.workspace = true
+ng-proto.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ng-capture = { workspace = true, optional = true }
+ng-identity.workspace = true
+ng-procinfo = { workspace = true, optional = true }

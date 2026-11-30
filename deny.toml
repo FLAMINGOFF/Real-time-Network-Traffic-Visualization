@@ -1,0 +1,24 @@
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+
+[licenses]
+version = 2
+allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+# MPL-2.0 data exceptions must be scoped to the reviewed dataset's crate.
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    { name = "reqwest" },
+    { name = "hyper" },
+    { name = "ureq", wrappers = ["ng-cli"] },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

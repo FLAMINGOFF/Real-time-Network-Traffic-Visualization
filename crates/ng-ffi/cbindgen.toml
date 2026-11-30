@@ -1,0 +1,7 @@
+language = "C"
+style = "type"
+include_guard = "NETGLOBE_CORE_H"
+usize_is_size_t = true
+sys_includes = ["stdint.h", "stddef.h", "stdbool.h"]
+no_includes = true
+cpp_compat = true

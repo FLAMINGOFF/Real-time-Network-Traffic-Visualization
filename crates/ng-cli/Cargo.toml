@@ -1,0 +1,19 @@
+[package]
+name = "ng-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "netglobe"
+path = "src/main.rs"
+
+[features]
+default = ["direct-capture"]
+direct-capture = ["ng-engine/direct-capture"]
+
+[dependencies]
+ng-engine.workspace = true

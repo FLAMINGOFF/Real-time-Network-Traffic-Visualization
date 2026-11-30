@@ -1,0 +1,75 @@
+name: NetGlobe
+options:
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    MARKETING_VERSION: 0.0.1
+    CURRENT_PROJECT_VERSION: 0
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    GENERATE_INFOPLIST_FILE: YES
+  configs:
+    Debug:
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "-"
+      ONLY_ACTIVE_ARCH: YES
+    Release:
+      ARCHS: "arm64 x86_64"
+      ONLY_ACTIVE_ARCH: NO
+targets:
+  NetGlobe:
+    type: application
+    platform: macOS
+    sources: [NetGlobe]
+    configFiles:
+      Debug: Config/RustLink.xcconfig
+      Release: Config/RustLink.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.flamingoff.netglobe
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    preBuildScripts:
+      - name: Build Rust components
+        basedOnDependencyAnalysis: false
+        script: |
+          export PATH="$PATH:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
+          make -C "$SRCROOT/../.." xcframework helper
+    dependencies:
+      - framework: Vendor/NetGlobeCore.xcframework
+        embed: false
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: MetalPerformanceShaders.framework
+      - sdk: ServiceManagement.framework
+      - sdk: Security.framework
+      - sdk: UserNotifications.framework
+      - sdk: UniformTypeIdentifiers.framework
+    scheme:
+      testTargets:
+        - NetGlobeTests
+        - NetGlobeUITests
+  NetGlobeTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [NetGlobeTests]
+    configFiles:
+      Debug: Config/RustLink.xcconfig
+      Release: Config/RustLink.xcconfig
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.flamingoff.netglobe.tests
+    dependencies:
+      - target: NetGlobe
+      - framework: Vendor/NetGlobeCore.xcframework
+        embed: false
+  NetGlobeUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [NetGlobeUITests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.flamingoff.netglobe.uitests
+    dependencies:
+      - target: NetGlobe

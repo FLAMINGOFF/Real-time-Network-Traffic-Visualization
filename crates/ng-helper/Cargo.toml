@@ -1,0 +1,17 @@
+[package]
+name = "ng-helper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "netglobe-helper"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ng-capture.workspace = true
+ng-procinfo.workspace = true
+ng-proto.workspace = true
