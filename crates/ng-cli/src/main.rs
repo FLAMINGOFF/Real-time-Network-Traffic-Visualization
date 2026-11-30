@@ -192,10 +192,10 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         [] => println!("{USAGE}"),
         [cmd] if matches!(cmd.as_str(), "-h" | "--help" | "help") => println!("{USAGE}"),
-        [cmd, path, flags @ ..] if cmd == "replay" => {
-            let json = match flags {
-                [] => false,
-                [s] if s == "--json" => true,
+        [cmd, args @ ..] if cmd == "replay" => {
+            let (path, json) = match args {
+                [path] if path != "--json" => (path, false),
+                [path, flag] | [flag, path] if flag == "--json" && path != "--json" => (path, true),
                 _ => return Err(USAGE.into()),
             };
             let mut engine = Engine::new();
