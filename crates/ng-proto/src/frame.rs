@@ -181,6 +181,60 @@ pub fn read_helper(stream: &mut impl Read) -> io::Result<HelperMsg> {
     stream.read_exact(&mut payload)?;
     decode_helper(kind, &payload).map_err(invalid)
 }
+
+/// Incremental reader for a live connection with short socket read timeouts.
+/// Retains both header and payload progress across heartbeat and control ticks.
+#[derive(Default)]
+pub struct HelperReader {
+    header: [u8; FRAME_HEADER_LEN],
+    header_used: usize,
+    kind: u8,
+    payload: Vec<u8>,
+    used: usize,
+}
+
+impl HelperReader {
+    pub fn read_next(&mut self, stream: &mut impl Read) -> io::Result<Option<HelperMsg>> {
+        fn fill(stream: &mut impl Read, bytes: &mut [u8], used: &mut usize) -> io::Result<bool> {
+            if *used != bytes.len() {
+                match stream.read(&mut bytes[*used..]) {
+                    Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+                    Ok(n) => *used += n,
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            io::ErrorKind::WouldBlock
+                                | io::ErrorKind::TimedOut
+                                | io::ErrorKind::Interrupted
+                        ) =>
+                    {
+                        return Ok(false);
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+            Ok(*used == bytes.len())
+        }
+        if self.header_used < FRAME_HEADER_LEN {
+            if !fill(stream, &mut self.header, &mut self.header_used)? {
+                return Ok(None);
+            }
+            let (kind, len) = parse_header(&self.header).map_err(invalid)?;
+            if kind < 128 {
+                return Err(invalid(ProtoError::UnknownKind(kind)));
+            }
+            self.kind = kind;
+            self.payload.resize(len as usize, 0);
+            self.used = 0;
+        }
+        if !fill(stream, &mut self.payload, &mut self.used)? {
+            return Ok(None);
+        }
+        let message = decode_helper(self.kind, &self.payload).map_err(invalid)?;
+        self.header_used = 0;
+        Ok(Some(message))
+    }
+}
 pub fn write_helper(stream: &mut impl Write, msg: &HelperMsg) -> io::Result<()> {
     let mut frame = Vec::new();
     encode_helper(msg, &mut frame).map_err(invalid)?;

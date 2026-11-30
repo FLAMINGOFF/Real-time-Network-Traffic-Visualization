@@ -1,0 +1,12 @@
+{
+  "localAddresses": [
+    "192.0.2.1"
+  ],
+  "processes": [
+    {
+      "pid": 500,
+      "comm": "curl",
+      "path": "/usr/bin/curl"
+    }
+  ]
+}

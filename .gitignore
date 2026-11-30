@@ -25,5 +25,16 @@ GeoLite2*.tar.gz
 !fixtures/geo/*-Test.mmdb
 *.pcap
 !fixtures/pcap/synthetic-terminal-http.pcap
+!fixtures/pcap/terminal-loopback-http.pcap
+!fixtures/pcap/synthetic-safari-browse.pcap
+!fixtures/pcap/synthetic-chrome-quic.pcap
+!fixtures/pcap/synthetic-background-update.pcap
+!fixtures/pcap/synthetic-vpn-utun.pcap
+!fixtures/pcap/synthetic-local-proxy.pcap
+!fixtures/pcap/synthetic-vm-nat.pcap
+!fixtures/pcap/synthetic-ipv6-fragments.pcap
+!fixtures/pcap/synthetic-ech-and-pq.pcap
+!fixtures/pcap/synthetic-rules-synthetic.pcap
+!fixtures/pcap/synthetic-rules-synthetic.seed.pcap
 *.pcapng
 *.sqlite*

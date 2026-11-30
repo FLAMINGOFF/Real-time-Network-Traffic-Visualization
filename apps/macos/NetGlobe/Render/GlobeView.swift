@@ -14,6 +14,7 @@ struct GlobeView: NSViewRepresentable {
   let quality: String
   let contrast: Bool
   let bloom: Bool
+  let labels: Bool
   let home: Coordinate?
   @Binding var hover: String
   @Binding var renderError: String?
@@ -36,7 +37,7 @@ struct GlobeView: NSViewRepresentable {
       focused: focus, search: model.filter.text, stars: model.tab == .stars,
       paused: model.animationPaused, reduced: reducedMotion, autoRotate: autoRotate,
       alternate: alternate, reset: model.cameraReset, home: home, quality: quality,
-      contrast: contrast, bloom: bloom)
+      contrast: contrast, bloom: bloom, labels: labels)
   }
 }
 
@@ -85,6 +86,9 @@ final class GlobeSurface: MTKView {
   }
   private var pipelines: [Int: Pipelines] = [:]
   private var post: GlobePostProcessing?
+  private var labelRenderer: GlobeLabels?
+  private var drawLabels = true
+  private var hovered: Selection?
   private var globeDepth: MTLDepthStencilState?
   private var overlayDepth: MTLDepthStencilState?
   private var texture: MTLTexture?
@@ -96,6 +100,16 @@ final class GlobeSurface: MTKView {
 
   override init(frame: CGRect, device: MTLDevice?) {
     super.init(frame: frame, device: device)
+    configure(device)
+  }
+
+  required init(coder: NSCoder) {
+    super.init(coder: coder)
+    if device == nil { device = MTLCreateSystemDefaultDevice() }
+    configure(device)
+  }
+
+  private func configure(_ device: MTLDevice?) {
     colorPixelFormat = .bgra8Unorm_srgb
     depthStencilPixelFormat = .invalid
     clearColor = MTLClearColor(red: 0.01, green: 0.02, blue: 0.04, alpha: 1)
@@ -142,6 +156,7 @@ final class GlobeSurface: MTKView {
           points: pipeline("nodeVertex", "nodeFragment", samples: count, blend: true))
       }
       post = try GlobePostProcessing(device: device, library: library)
+      labelRenderer = try GlobeLabels(device: device, library: library)
       let depth = MTLDepthStencilDescriptor()
       depth.depthCompareFunction = .always
       depth.isDepthWriteEnabled = true
@@ -152,16 +167,16 @@ final class GlobeSurface: MTKView {
     } catch { failure = error.localizedDescription }
   }
 
-  required init(coder: NSCoder) { nil }
   override var acceptsFirstResponder: Bool { true }
 
   func update(
     frame: TrafficFrame, selection: Selection?, hidden: Set<UInt32>, focused: UInt32?,
     search: String, stars: Bool, paused: Bool, reduced: Bool, autoRotate: Bool,
     alternate: Bool, reset: Int, home: Coordinate?, quality: String = "high",
-    contrast: Bool = false, bloom: Bool = true
+    contrast: Bool = false, bloom: Bool = true, labels: Bool = true
   ) {
     self.stars = stars
+    drawLabels = labels
     animationStopped = paused
     self.reduced = reduced
     self.autoRotate = autoRotate
@@ -205,8 +220,12 @@ final class GlobeSurface: MTKView {
     scene = geometry
     func upload<T>(_ array: [T]) -> MTLBuffer? {
       array.withUnsafeBytes { bytes in
-        guard let pointer = bytes.baseAddress, !bytes.isEmpty else { return nil }
-        return device?.makeBuffer(bytes: pointer, length: bytes.count, options: .storageModeShared)
+        guard let device, let pointer = bytes.baseAddress, !bytes.isEmpty else { return nil }
+        let options: MTLResourceOptions =
+          device.hasUnifiedMemory ? .storageModeShared : .storageModeManaged
+        let buffer = device.makeBuffer(bytes: pointer, length: bytes.count, options: options)
+        if buffer?.storageMode == .managed { buffer?.didModifyRange(0..<bytes.count) }
+        return buffer
       }
     }
     routeBuffer = upload(geometry.routes)
@@ -336,7 +355,15 @@ final class GlobeSurface: MTKView {
       encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.nodes.count)
     }
     encoder.endEncoding()
-    return post.finish(command, target: target)
+    guard post.finish(command, target: target) else { return false }
+    if let scene, blend == 0 || blend == 1 {
+      let limit = blend == 1 ? 20 : (arcSegments >= 64 ? 12 : (arcSegments >= 48 ? 8 : 4))
+      labelRenderer?.draw(
+        command: command, target: target, scene: scene, camera: camera,
+        stars: blend == 1, scale: CGFloat(scale), limit: limit, selected: key?.selection,
+        hovered: hovered, enabled: drawLabels)
+    }
+    return true
   }
 
   #if DEBUG
@@ -349,9 +376,13 @@ final class GlobeSurface: MTKView {
       desc.storageMode = .private
       desc.usage = [.renderTarget]
       guard let device, let target = device.makeTexture(descriptor: desc),
-        let command = commandQueue?.makeCommandBuffer(),
-        let buffer = device.makeBuffer(length: row * height, options: .storageModeShared)
+        let command = commandQueue?.makeCommandBuffer()
       else { throw SnapshotError.allocation }
+      let options: MTLResourceOptions =
+        device.hasUnifiedMemory ? .storageModeShared : .storageModeManaged
+      guard let buffer = device.makeBuffer(length: row * height, options: options) else {
+        throw SnapshotError.allocation
+      }
       let pass = MTLRenderPassDescriptor()
       pass.colorAttachments[0].texture = target
       pass.colorAttachments[0].loadAction = .clear
@@ -367,6 +398,7 @@ final class GlobeSurface: MTKView {
         sourceSize: MTLSize(width: width, height: height, depth: 1), to: buffer,
         destinationOffset: 0,
         destinationBytesPerRow: row, destinationBytesPerImage: row * height)
+      if buffer.storageMode == .managed { blit.synchronize(resource: buffer) }
       blit.endEncoding()
       command.commit()
       command.waitUntilCompleted()
@@ -453,9 +485,14 @@ final class GlobeSurface: MTKView {
   }
 
   override func mouseMoved(with event: NSEvent) {
-    onHover?(hit(convert(event.locationInWindow, from: nil))?.label ?? "")
+    let target = hit(convert(event.locationInWindow, from: nil))
+    hovered = target?.selection
+    onHover?(target?.label ?? "")
   }
-  override func mouseExited(with event: NSEvent) { onHover?("") }
+  override func mouseExited(with event: NSEvent) {
+    hovered = nil
+    onHover?("")
+  }
   override func mouseDown(with event: NSEvent) {
     window?.makeFirstResponder(self)
     startPoint = event.locationInWindow

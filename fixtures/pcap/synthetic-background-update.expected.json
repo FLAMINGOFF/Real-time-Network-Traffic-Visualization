@@ -1,0 +1,66 @@
+[
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "bundle:example.fixture.Updater",
+        "Unknown",
+        25.284822463989258,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "bundle:example.fixture.Updater",
+        "203.0.113.10",
+        40,
+        0
+      ]
+    ],
+    "frameXxh64": "f04e68375814435e",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 100,
+    "upBps": 25.284822463989258
+  },
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "bundle:example.fixture.Updater",
+        "Unknown",
+        9.301766395568848,
+        0.0
+      ],
+      [
+        "path:/usr/libexec/nsurlsessiond",
+        "Unknown",
+        26.37468147277832,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "bundle:example.fixture.Updater",
+        "203.0.113.10",
+        40,
+        0
+      ],
+      [
+        "path:/usr/libexec/nsurlsessiond",
+        "203.0.113.10",
+        40,
+        0
+      ]
+    ],
+    "frameXxh64": "9df74eef5f42d97c",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 101,
+    "upBps": 35.676448822021484
+  }
+]

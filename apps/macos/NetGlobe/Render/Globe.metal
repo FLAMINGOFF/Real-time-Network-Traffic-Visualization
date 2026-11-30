@@ -164,3 +164,23 @@ fragment float4 compositeGlobe(SkyVertex in [[stage_in]], texture2d<float> scene
     float3 mapped = clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.0,1.0);
     return float4(mapped,1);
 }
+
+struct TextQuad { float4 bounds, atlas; };
+struct LabelVertex { float4 position [[position]]; float2 uv; };
+
+vertex LabelVertex labelVertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
+                              constant TextQuad *labels [[buffer(0)]]) {
+    float2 corner = float2(vertexID & 1u, vertexID >> 1u);
+    TextQuad quad = labels[instanceID];
+    float2 xy = quad.bounds.xy + corner * quad.bounds.zw;
+    float2 uv = quad.atlas.xy + float2(corner.x, 1.0 - corner.y) * quad.atlas.zw;
+    return {float4(xy * 2.0 - 1.0, 0.0, 1.0), uv};
+}
+
+fragment float4 labelFragment(LabelVertex in [[stage_in]], texture2d<float> atlas [[texture(0)]]) {
+    constexpr sampler glyphSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 coverage = atlas.sample(glyphSampler, in.uv).rg;
+    float ink = coverage.r * .94;
+    float outline = coverage.g * .8 * (1.0 - ink);
+    return float4(float3(.88,.92,.96) * ink + float3(.002,.003,.006) * outline, ink + outline);
+}

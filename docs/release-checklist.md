@@ -4,6 +4,8 @@ Record the source commit, archive SHA-256, runner or Mac model, architecture, ma
 
 ## Source and CI
 
+The [bootstrap run](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46389976687) built and launched the initial app. The [integration run](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46398399934) includes separate results for live network capture, Rust, Swift and lint. The [native curl recording](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46398391258) produced a sanitized 24-record arm64 PKTAP fixture on macOS 26.7.2. Its source-grounded metadata and hash are checked into `fixtures/pcap`.
+
 - [ ] Build a clean checkout with `make bootstrap && make lint && make test && make app`. Run the helper harness, fuzz smoke and `make e2e-capture` on the configured runners. Retain failing logs and Xcode result bundles.
 - [ ] Replay the synthetic fixture and the anonymized reference captures. Check process ground truth, naming, bytes and latency. Verify the privacy review and source/license for every distributed fixture.
 - [ ] Capture native rendering references and review the globe, star map, transition, accessibility and stress scenes on the reference configuration. Verify subsequent pixel comparisons against the reviewed baseline.

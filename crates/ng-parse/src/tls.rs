@@ -4,6 +4,7 @@ use crate::{MAX_HANDSHAKE, Parsed, hostname};
 pub struct TlsInfo {
     pub sni: Option<String>,
     pub ech: bool,
+    pub pq_kex: bool,
     pub alpn: Vec<String>,
 }
 
@@ -75,6 +76,19 @@ pub(crate) fn hello(data: &[u8]) -> Option<TlsInfo> {
                     {
                         info.alpn.push(std::str::from_utf8(entry).ok()?.to_string());
                     }
+                }
+            }
+            0x0033 => {
+                let mut shares = Cursor(e.bytes16()?);
+                if !e.0.is_empty() {
+                    return None;
+                }
+                while !shares.0.is_empty() {
+                    let group = shares.u16()?;
+                    if shares.bytes16()?.is_empty() {
+                        return None;
+                    }
+                    info.pq_kex |= matches!(group, 0x11eb..=0x11ed | 0x6399);
                 }
             }
             0xfe0d => info.ech = true,

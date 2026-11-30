@@ -41,6 +41,21 @@ fn number(args: &Value, key: &str) -> Result<u64, (&'static str, String)> {
         .as_u64()
         .ok_or_else(|| bad(format!("missing {key}")))
 }
+fn history_range(args: &Value, default_to: u64) -> Result<(u64, u64), (&'static str, String)> {
+    let time = |key: &str, default| match args.get(key) {
+        None => Ok(default),
+        Some(v) => v
+            .as_u64()
+            .filter(|t| *t <= i64::MAX as u64)
+            .ok_or_else(|| bad(format!("invalid {key}"))),
+    };
+    let from = time("fromUs", 0)?;
+    let to = time("toUs", default_to)?;
+    if from > to {
+        return Err(bad("fromUs exceeds toUs"));
+    }
+    Ok((from, to))
+}
 pub(crate) fn watch_countries(p: &Value) -> BTreeSet<String> {
     p.get("watchlistCountries")
         .unwrap_or(&p["watchCountries"])
@@ -94,7 +109,7 @@ impl Engine {
     fn query_op(&self, op: &str, a: &Value) -> Route {
         Ok(match op {
             "status.get" | "diag.stats" => {
-                json!({"source":self.source,"sourceStatus":self.status,"learningUntilUs":self.baseline.until,"helperStats":self.helper_stats,"capture":self.capture_info,"nowUs":self.now,"flows":self.flows.len(),"packets":self.packets,"bytesUp":self.total_up,"bytesDown":self.total_down,"flowsEvicted":self.evicted,"storeError":self.history_error,"readOnly":self.store.as_ref().is_some_and(|s|s.read_only)})
+                json!({"source":self.source,"sourceStatus":self.status,"learningUntilUs":self.baseline.until,"helperStats":self.helper_stats,"capture":self.capture_info,"nowUs":self.now,"flows":self.flows.len(),"packets":self.packets,"bytesUp":self.total_up,"bytesDown":self.total_down,"flowsEvicted":self.evicted,"natCopyBytes":self.nat_copy_bytes,"storeError":self.history_error,"readOnly":self.store.as_ref().is_some_and(|s|s.read_only)})
             }
             "geo.status" => {
                 let [city, asn, fallback] = self.geo.status();
@@ -174,25 +189,22 @@ impl Engine {
                 json!({"rows":count})
             }
             "history.flows" => {
+                let (from, to) = history_range(a, i64::MAX as u64)?;
                 let mut rows = Vec::new();
                 let mut count = 0;
                 let skip = a["offset"].as_u64().unwrap_or(0);
                 let limit = a["limit"].as_u64().unwrap_or(100).min(500);
                 if let Some(store) = &self.store {
                     store
-                        .visit_history(
-                            a["fromUs"].as_u64().unwrap_or(0),
-                            a["toUs"].as_u64().unwrap_or(i64::MAX as u64),
-                            |row| {
-                                if filtered(row, &a["filter"]) {
-                                    if count >= skip && count < skip.saturating_add(limit) {
-                                        rows.push(row.clone());
-                                    }
-                                    count += 1;
+                        .visit_history(from, to, |row| {
+                            if filtered(row, &a["filter"]) {
+                                if count >= skip && count < skip.saturating_add(limit) {
+                                    rows.push(row.clone());
                                 }
-                                Ok(true)
-                            },
-                        )
+                                count += 1;
+                            }
+                            Ok(true)
+                        })
                         .map_err(internal)?;
                 }
                 json!({"total":count,"rows":rows})
@@ -209,7 +221,7 @@ impl Engine {
             }
             "apps.list" | "apps.get" => {
                 let mut apps: BTreeMap<u32, (&str, f64, f64, usize)> = BTreeMap::new();
-                for f in self.flows.values() {
+                for f in self.flows.values().filter(|f| !f.row.nat_copy) {
                     let r = &f.row;
                     let entry = apps.entry(r.app_id).or_insert((&r.app, 0., 0., 0));
                     entry.1 += r.up_bps;
@@ -235,7 +247,7 @@ impl Engine {
             }
             "countries.top" => {
                 let mut groups = BTreeMap::new();
-                for f in self.flows.values() {
+                for f in self.flows.values().filter(|f| !f.row.nat_copy) {
                     if let Some(s) = &f.row.country {
                         let g = groups.entry(s).or_insert((0., 0., 0));
                         g.0 += f.row.up_bps;
@@ -285,13 +297,16 @@ impl Engine {
                 )
             }
             "history.minutes" => {
+                let (from, to) = history_range(a, self.now)?;
+                let group = match a.get("groupBy") {
+                    None => "app",
+                    Some(v) => v
+                        .as_str()
+                        .filter(|s| matches!(*s, "app" | "country"))
+                        .ok_or_else(|| bad("invalid groupBy"))?,
+                };
                 if let Some(s) = &self.store {
-                    s.minutes(
-                        a["fromUs"].as_u64().unwrap_or(0),
-                        a["toUs"].as_u64().unwrap_or(self.now),
-                        a["groupBy"].as_str().unwrap_or("app"),
-                    )
-                    .map_err(internal)?
+                    s.minutes(from, to, group).map_err(internal)?
                 } else {
                     json!([])
                 }
@@ -581,7 +596,10 @@ impl Engine {
                     }
                 }
                 self.watch = watch_countries(&updated);
+                self.alerts_dirty |= updated["recordHostnames"] != self.settings["recordHostnames"];
                 self.settings = updated;
+                self.last_prune = None;
+                self.maintain_history(self.now);
             }
             "trust.add" | "trust.remove" => {
                 let mut rules = self.trust.clone();
@@ -726,12 +744,14 @@ impl Engine {
                 fresh.home = self.home;
                 fresh.home_country = self.home_country.take();
                 fresh.interfaces = std::mem::take(&mut self.interfaces);
+                fresh.iface_names = std::mem::take(&mut self.iface_names);
                 std::mem::swap(self, &mut fresh);
             }
             _ => return Err(("unknown_op", op.into())),
         }
         self.advance(self.now);
         if op.starts_with("alerts.") || op.starts_with("trust.") {
+            self.alerts_dirty=true;
             self.flush_state();
         }
         Ok(json!({}))

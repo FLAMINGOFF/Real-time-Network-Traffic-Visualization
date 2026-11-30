@@ -33,6 +33,7 @@ jobs:
       - name: Render the reference scenes
         run: |
           sudo xcode-select -s /Applications/Xcode_26.3.app
+          bash scripts/ci/typecheck-swift.sh
           make bootstrap
           mkdir -p build
           touch build/record-render-snapshots

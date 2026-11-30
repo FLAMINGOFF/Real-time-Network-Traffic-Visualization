@@ -84,7 +84,23 @@ fn source_name(kind: u32) -> &'static str {
 impl Shared {
     fn query(&self, request: &str) -> String {
         let engine = self.engine.lock().unwrap();
-        if let Ok(input) = serde_json::from_str::<Value>(request)
+        let input = serde_json::from_str::<Value>(request);
+        if input.as_ref().is_ok_and(|v| v["op"] == "diag.stats") {
+            let response = engine.query(request);
+            if let Ok(mut value) = serde_json::from_str::<Value>(&response)
+                && value["ok"] == true
+            {
+                value["result"]["framePoolMisses"] = self
+                    .frame_builder
+                    .lock()
+                    .unwrap()
+                    .frame_pool_misses()
+                    .into();
+                return value.to_string();
+            }
+            return response;
+        }
+        if let Ok(input) = input
             && let Some(op @ ("nodes.get" | "arcs.get" | "star.get")) = input["op"].as_str()
         {
             let key = match op {
@@ -131,12 +147,8 @@ impl Shared {
                 | (u32::from(engine.store_state().0) << 7),
             ..Default::default()
         };
-        let frame = self
-            .frame_builder
-            .lock()
-            .unwrap()
-            .build_for_engine(engine, header);
-        self.frame.store(Some(Arc::new(frame)));
+        let frame = self.frame_builder.lock().unwrap().publish(engine, header);
+        self.frame.store(Some(frame));
     }
 }
 
@@ -724,9 +736,14 @@ fn shutdown_for_uninstall(config: &Config) -> Value {
 #[cfg(target_os = "macos")]
 fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
     use ng_proto::{ClientMsg, HelperMsg};
+    use std::hash::{BuildHasher, RandomState};
+    let jitter = RandomState::new();
     let mut delay = Duration::from_millis(250);
+    let mut failures = 0_u32;
     while !stop.load(Ordering::Acquire) {
-        shared.set_status(0, "connecting");
+        if failures < 3 {
+            shared.set_status(0, "connecting");
+        }
         let connect = if shared.config.kind == NG_SOURCE_DEV_HELPER {
             ng_procinfo::connect_dev_helper
         } else {
@@ -736,13 +753,18 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
         let connection = connect(&shared.config.version, &active);
         match connection {
             Ok(mut stream) => {
-                delay = Duration::from_millis(250);
+                let mut reader = ng_proto::HelperReader::default();
                 let mut ping = Instant::now();
-                // Bound idle reads. A timeout restarts the handshake so that a partial message
-                // can never be interpreted as the start of a new frame.
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+                let mut last_received = Instant::now();
+                let mut control = Instant::now();
+                let mut stalled = false;
+                let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
                 while !stop.load(Ordering::Acquire) {
-                    if ping.elapsed() >= Duration::from_secs(1) {
+                    if last_received.elapsed() >= Duration::from_secs(15) {
+                        stalled = true;
+                        break;
+                    }
+                    if control.elapsed() >= Duration::from_millis(250) {
                         let wanted = shared.capture.lock().unwrap().clone();
                         if wanted != active {
                             if ng_proto::write_client(
@@ -755,6 +777,9 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
                             }
                             active = wanted;
                         }
+                        control = Instant::now();
+                    }
+                    if ping.elapsed() >= Duration::from_secs(5) {
                         if ng_proto::write_client(&mut stream, &ClientMsg::Ping { nonce: now_us() })
                             .is_err()
                         {
@@ -762,15 +787,21 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
                         }
                         ping = Instant::now();
                     }
-                    match ng_proto::read_helper(&mut stream) {
-                        Ok(HelperMsg::Error(error)) if error.fatal => {
+                    match reader.read_next(&mut stream) {
+                        Ok(None) => continue,
+                        Ok(Some(HelperMsg::Error(error))) if error.fatal => {
                             let _ = tx.send(Work::Helper(Box::new(HelperMsg::Error(error))));
                             break;
                         }
                         Err(_) => break,
-                        Ok(message) => {
+                        Ok(Some(message)) => {
+                            last_received = Instant::now();
                             match &message {
-                                HelperMsg::CaptureStarted(_) => shared.set_status(1, "running"),
+                                HelperMsg::CaptureStarted(_) => {
+                                    failures = 0;
+                                    delay = Duration::from_millis(250);
+                                    shared.set_status(1, "running");
+                                }
                                 HelperMsg::CaptureStopped { .. } => {
                                     shared.set_status(3, "disconnected")
                                 }
@@ -783,7 +814,11 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
                     }
                 }
                 let _ = ng_proto::write_client(&mut stream, &ClientMsg::StopCapture);
-                shared.set_status(3, "disconnected");
+                if stalled {
+                    shared.set_status(2, "stalled");
+                } else {
+                    shared.set_status(3, "disconnected");
+                }
             }
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
                 shared.set_status(5, "unauthorized")
@@ -791,12 +826,16 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
                 shared.set_status(4, "versionMismatch")
             }
+            Err(_) if failures >= 2 => shared.set_status(2, "stalled"),
             Err(_) => shared.set_status(3, "disconnected"),
         }
-        let deadline = Instant::now() + delay;
+        failures = failures.saturating_add(1);
+        let scale = 800 + jitter.hash_one((failures, now_us())) % 401;
+        let deadline =
+            Instant::now() + Duration::from_millis(delay.as_millis() as u64 * scale / 1000);
         while Instant::now() < deadline && !stop.load(Ordering::Acquire) {
             thread::sleep(Duration::from_millis(50));
         }
-        delay = (delay * 2).min(Duration::from_secs(30));
+        delay = (delay * 2).min(Duration::from_secs(5));
     }
 }

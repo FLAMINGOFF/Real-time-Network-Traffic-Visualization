@@ -1,0 +1,78 @@
+[
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "bundle:com.apple.Safari",
+        "Unknown",
+        25.497507095336914,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "bundle:com.apple.Safari",
+        "127.0.0.1",
+        77,
+        0
+      ],
+      [
+        "bundle:com.apple.Safari",
+        "203.0.113.10",
+        40,
+        0
+      ]
+    ],
+    "frameXxh64": "04a92dd0562843c9",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 100,
+    "upBps": 25.497507095336914
+  },
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "bundle:com.apple.Safari",
+        "Unknown",
+        35.98078536987305,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "bundle:com.apple.Safari",
+        "127.0.0.1",
+        77,
+        0
+      ],
+      [
+        "bundle:com.apple.Safari",
+        "203.0.113.10",
+        40,
+        0
+      ],
+      [
+        "bundle:com.apple.Safari",
+        "127.0.0.1",
+        53,
+        0
+      ],
+      [
+        "bundle:com.apple.Safari",
+        "203.0.113.10",
+        40,
+        0
+      ]
+    ],
+    "frameXxh64": "aa016bca4d0cfb5b",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 101,
+    "upBps": 35.98078536987305
+  }
+]

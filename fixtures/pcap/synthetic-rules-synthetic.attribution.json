@@ -1,0 +1,32 @@
+[
+  {
+    "groupKey": "path:/tmp/Agent",
+    "localPort": 50080,
+    "proto": "TCP",
+    "remoteIp": "81.2.69.142",
+    "remotePort": 4444
+  },
+  {
+    "groupKey": "path:/tmp/Unsigned",
+    "localPort": 50081,
+    "proto": "TCP",
+    "remoteIp": "81.2.69.142",
+    "remotePort": 443
+  },
+  {
+    "groupKey": "path:/tmp/Adhoc",
+    "localPort": 50082,
+    "nameSource": "httpHost",
+    "proto": "TCP",
+    "remoteIp": "81.2.69.142",
+    "remotePort": 80
+  },
+  {
+    "bytesUp": 10805071,
+    "groupKey": "path:/tmp/Unsigned",
+    "localPort": 50083,
+    "proto": "UDP",
+    "remoteIp": "81.2.69.142",
+    "remotePort": 34567
+  }
+]

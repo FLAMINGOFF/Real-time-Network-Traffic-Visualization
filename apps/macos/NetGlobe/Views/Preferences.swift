@@ -26,6 +26,7 @@ struct Preferences: View {
   @AppStorage("ui.colorblind") private var alternate = false
   @AppStorage("ui.quality") private var quality = "auto"
   @AppStorage("ui.bloom") private var bloom = true
+  @AppStorage("ui.labels") private var labels = true
   @State private var values = EngineClient.Settings()
   @State private var saved: EngineClient.Settings?
   @State private var applying = false
@@ -80,6 +81,7 @@ struct Preferences: View {
           Toggle("Rotate after 30 seconds of inactivity", isOn: $autoRotate)
           Toggle("Color-blind palette", isOn: $alternate)
           Toggle("Glow around bright traffic", isOn: $bloom)
+          Toggle("Show place and application labels", isOn: $labels)
           Picker("Rendering quality", selection: $quality) {
             Text("Automatic").tag("auto")
             Text("High").tag("high")

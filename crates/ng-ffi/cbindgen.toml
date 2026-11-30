@@ -5,3 +5,41 @@ usize_is_size_t = true
 sys_includes = ["stdint.h", "stddef.h", "stdbool.h"]
 no_includes = true
 cpp_compat = true
+trailer = """
+#if defined(__cplusplus)
+#  define NG_ABI_ASSERT(condition) static_assert(condition, #condition)
+#else
+#  define NG_ABI_ASSERT(condition) _Static_assert(condition, #condition)
+#endif
+NG_ABI_ASSERT(sizeof(NgStrRef) == 8);
+NG_ABI_ASSERT(offsetof(NgStrRef, len) == 4);
+NG_ABI_ASSERT(sizeof(NgFrameHeader) == 72);
+NG_ABI_ASSERT(offsetof(NgFrameHeader, engine_time_us) == 16);
+NG_ABI_ASSERT(offsetof(NgFrameHeader, flags) == 44);
+NG_ABI_ASSERT(offsetof(NgFrameHeader, time_window) == 60);
+NG_ABI_ASSERT(offsetof(NgFrameHeader, alert_new_count) == 64);
+NG_ABI_ASSERT(sizeof(NgArc) == 40);
+NG_ABI_ASSERT(offsetof(NgArc, flags) == 15);
+NG_ABI_ASSERT(offsetof(NgArc, node_index) == 16);
+NG_ABI_ASSERT(offsetof(NgArc, age_s) == 32);
+NG_ABI_ASSERT(sizeof(NgNode) == 40);
+NG_ABI_ASSERT(offsetof(NgNode, kind) == 28);
+NG_ABI_ASSERT(offsetof(NgNode, label) == 32);
+NG_ABI_ASSERT(sizeof(NgAppSlot) == 308);
+NG_ABI_ASSERT(offsetof(NgAppSlot, color_override) == 8);
+NG_ABI_ASSERT(offsetof(NgAppSlot, star_pos) == 32);
+NG_ABI_ASSERT(offsetof(NgAppSlot, display_name) == 44);
+NG_ABI_ASSERT(offsetof(NgAppSlot, spark) == 68);
+NG_ABI_ASSERT(sizeof(NgStarEntity) == 48);
+NG_ABI_ASSERT(offsetof(NgStarEntity, kind) == 36);
+NG_ABI_ASSERT(offsetof(NgStarEntity, label) == 40);
+NG_ABI_ASSERT(sizeof(NgStarEdge) == 20);
+NG_ABI_ASSERT(offsetof(NgStarEdge, risk) == 16);
+#if UINTPTR_MAX == UINT64_MAX
+NG_ABI_ASSERT(sizeof(NgFrameView) == 104);
+NG_ABI_ASSERT(offsetof(NgFrameView, strings_len) == 96);
+NG_ABI_ASSERT(sizeof(NgBuf) == 24);
+NG_ABI_ASSERT(sizeof(NgConfig) == 80);
+#endif
+#undef NG_ABI_ASSERT
+"""

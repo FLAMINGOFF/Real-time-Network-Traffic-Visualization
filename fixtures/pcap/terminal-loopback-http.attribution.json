@@ -1,0 +1,9 @@
+[
+  {
+    "localPort": 52001,
+    "remoteIp": "198.51.100.1",
+    "remotePort": 18080,
+    "proto": "TCP",
+    "groupKey": "path:/usr/bin/curl"
+  }
+]

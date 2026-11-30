@@ -48,6 +48,8 @@ struct PickTarget {
   var label: String
   var star: Bool
   var coordinate: Coordinate?
+  var rate: Float = 0
+  var risk: Int = 0
 }
 struct PickArc {
   var start, end: SIMD3<Float>
@@ -60,6 +62,7 @@ struct SceneGeometry {
   var globeRouteCount = 0
   var nodes: [RenderNode] = []
   var targets: [PickTarget] = []
+  var labelTargets: [PickTarget] = []
   var arcs: [PickArc] = []
 
   init(
@@ -124,7 +127,7 @@ struct SceneGeometry {
       targets.append(
         PickTarget(
           position: pos, selection: .place(p.id), label: p.label, star: false,
-          coordinate: p.coordinate))
+          coordinate: p.coordinate, rate: p.up + p.down, risk: p.risk))
     }
     for link in frame.links {
       guard !hidden.contains(link.app), let app = apps[link.app], let star = stars[link.star] else {
@@ -141,7 +144,10 @@ struct SceneGeometry {
         RenderNode(
           position: SIMD4(a.star, 14), color: color(a, 0, a.name), style: SIMD4(1, 1, 0, 0),
           anchor: SIMD4(home, 0)))
-      targets.append(PickTarget(position: a.star, selection: .app(a.id), label: a.name, star: true))
+      targets.append(
+        PickTarget(
+          position: a.star, selection: .app(a.id), label: a.name, star: true, rate: a.up + a.down,
+          risk: a.risk))
     }
     for s in frame.stars where visibleStars.contains(s.id) {
       nodes.append(
@@ -149,7 +155,14 @@ struct SceneGeometry {
           position: SIMD4(s.position, 9), color: SIMD4(0.65, 0.84, 1, 1), style: SIMD4(0, 1, 0, 0),
           anchor: SIMD4(s.anchor.sphere * 1.002, 0)))
       targets.append(
-        PickTarget(position: s.position, selection: .star(s.id), label: s.label, star: true))
+        PickTarget(
+          position: s.position, selection: .star(s.id), label: s.label, star: true,
+          rate: s.up + s.down))
+    }
+    labelTargets = targets.sorted {
+      if $0.risk != $1.risk { return $0.risk > $1.risk }
+      if $0.rate != $1.rate { return $0.rate > $1.rate }
+      return $0.label < $1.label
     }
   }
 }

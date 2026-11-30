@@ -27,9 +27,43 @@ fn custom_app_color_reaches_the_abi_and_clears_to_palette() {
         );
         let f = b.build_for_engine(&engine, header(engine.now_us()));
         let slot = f.apps.iter().find(|s| s.app_id == id).unwrap();
-        assert_eq!(slot.flags & 16 != 0, want.is_some());
+        assert_eq!(slot.flags & NG_APP_COLOR_OVERRIDE != 0, want.is_some());
         assert_eq!(slot.color_override, want.unwrap_or(0));
     }
+}
+#[test]
+fn immutable_pool_reuses_storage_and_counts_slow_readers() {
+    let engine = Engine::demo();
+    let mut b = FrameBuilder::default();
+    let mut held: Vec<_> = (0..4)
+        .map(|i| {
+            let mut h = header(engine.now_us());
+            h.seq = i;
+            b.publish(&engine, h)
+        })
+        .collect();
+    let old = held.remove(0);
+    let view = old.view();
+    assert!(view.arc_count > 0 && view.app_count > 0 && view.strings_len > 0);
+    let slot = Arc::as_ptr(&old);
+    assert_eq!(b.frame_pool_misses(), 0);
+    let overflow = b.publish(&engine, header(engine.now_us()));
+    assert_eq!(b.frame_pool_misses(), 1);
+    assert_eq!(held[2].header.seq, 3);
+    assert_ne!(slot, Arc::as_ptr(&overflow));
+    drop(old);
+    let recycled = b.publish(&engine, header(engine.now_us()));
+    assert_eq!(Arc::as_ptr(&recycled), slot);
+    let next = recycled.view();
+    assert_eq!(next.arcs, view.arcs);
+    assert_eq!(next.apps, view.apps);
+    assert_eq!(next.nodes, view.nodes);
+    assert_eq!(next.star_entities, view.star_entities);
+    assert_eq!(next.star_edges, view.star_edges);
+    assert_eq!(next.strings, view.strings);
+    assert_eq!(b.frame_pool_misses(), 1);
+    drop(b);
+    assert!(overflow.validate() && held.iter().all(|f| f.validate()));
 }
 fn base() -> FlowRow {
     let mut r = Engine::demo().flow_rows().remove(0);
@@ -52,6 +86,32 @@ fn base() -> FlowRow {
 }
 fn str_at(frame: &NgFrame, r: NgStrRef) -> &str {
     std::str::from_utf8(&frame.strings[r.off as usize..(r.off + r.len) as usize]).unwrap()
+}
+#[test]
+fn record_flags_distinguish_anycast_new_apps_and_nat_copies() {
+    let mut r = base();
+    r.anycast = true;
+    r.location_uncertain = true;
+    r.dbip = true;
+    r.reasons.push("NEW_APP".into());
+    r.proxy_app_id = Some(r.app_id);
+    let mut duplicate = r.clone();
+    duplicate.flow_id += 1;
+    duplicate.nat_copy = true;
+    let filters = HashSet::new();
+    let f = FrameBuilder::default().build(
+        [&r, &duplicate].into_iter(),
+        header(r.first_seen_us),
+        (&filters, None, "", false, NG_WINDOW_LIVE),
+    );
+    assert_eq!(f.header.flows_active, 1);
+    assert_eq!(f.header.total_up_bps, r.up_bps as f32);
+    let wanted = NG_NODE_ANYCAST | NG_NODE_LOCATION_UNCERTAIN | NG_NODE_DBIP | NG_NODE_NEW;
+    assert_eq!(f.nodes[0].flags & wanted, wanted);
+    assert_ne!(f.header.flags & NG_FRAME_GEO_FALLBACK, 0);
+    assert_ne!(f.apps[0].flags & NG_APP_LOCAL_PROXY, 0);
+    assert_ne!(f.apps[0].flags & NG_APP_NEW_APP, 0);
+    assert_ne!(f.entities[0].flags & NG_STAR_NEW, 0);
 }
 #[test]
 fn history_age_search_and_strings() {

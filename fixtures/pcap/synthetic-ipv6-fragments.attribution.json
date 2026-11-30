@@ -1,0 +1,11 @@
+[
+  {
+    "bytesUp": 144,
+    "groupKey": "bundle:com.apple.Safari",
+    "localPort": 50060,
+    "pktsUp": 2,
+    "proto": "UDP",
+    "remoteIp": "2001:db8:2::20",
+    "remotePort": 33434
+  }
+]

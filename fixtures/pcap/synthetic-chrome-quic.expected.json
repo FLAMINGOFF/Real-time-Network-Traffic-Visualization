@@ -1,0 +1,60 @@
+[
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "bundle:com.google.Chrome",
+        "Unknown",
+        776.2440185546875,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "bundle:com.google.Chrome",
+        "203.0.113.10",
+        1228,
+        0
+      ]
+    ],
+    "frameXxh64": "30a608341795c011",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 100,
+    "upBps": 776.2440185546875
+  },
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "bundle:com.google.Chrome",
+        "Unknown",
+        1095.2669677734375,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "bundle:com.google.Chrome",
+        "203.0.113.10",
+        1228,
+        0
+      ],
+      [
+        "bundle:com.google.Chrome",
+        "203.0.113.10",
+        1228,
+        0
+      ]
+    ],
+    "frameXxh64": "4272fb0b62455808",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 101,
+    "upBps": 1095.2669677734375
+  }
+]

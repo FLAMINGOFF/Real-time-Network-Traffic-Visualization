@@ -1,0 +1,12 @@
+{
+  "fixture": "terminal-loopback-http",
+  "source": "macOS loopback PKTAP",
+  "macOS": "26.7.2",
+  "architecture": "arm64",
+  "groundTruth": "Spawned /usr/bin/curl PID matched PKTAP pid or epid on a client packet; loopback server independently checked both TCP ports and exact HTTP request.",
+  "normalization": "Documentation addresses and ports, client-relative direction, verified curl PID mapped to 500, relative TCP sequence numbers and timestamps, original IP/TCP options removed.",
+  "files": {
+    "packets": 24,
+    "sha256": "c2e873bf729e009fb0b5a63c9b78c688e5d812d3947552a1453f2aac59563201"
+  }
+}

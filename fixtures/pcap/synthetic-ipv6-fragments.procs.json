@@ -1,0 +1,18 @@
+{
+  "localAddresses": [
+    "192.0.2.10",
+    "127.0.0.1"
+  ],
+  "processes": [
+    {
+      "bundleId": "com.apple.Safari",
+      "comm": "Safari",
+      "path": "/Applications/Safari.app/Contents/MacOS/Safari",
+      "pid": 100,
+      "ppid": 1,
+      "responsiblePid": null,
+      "startUs": 1
+    }
+  ],
+  "sockets": []
+}

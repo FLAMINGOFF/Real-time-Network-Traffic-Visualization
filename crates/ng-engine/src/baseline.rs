@@ -54,7 +54,7 @@ impl Baseline {
     }
     /// Aggregate packet bytes and up to four distinct app IDs per country per UTC day.
     /// Four proves the country has exceeded the three-app rarity threshold.
-    pub fn record_traffic(&mut self, ts: u64, app: u32, country: Option<&str>, bytes: u32) {
+    pub fn record_traffic(&mut self, ts: u64, app: u32, country: Option<&str>, bytes: u64) {
         let day = ts / crate::DAY;
         let newest = self
             .daily
@@ -73,7 +73,7 @@ impl Baseline {
             self.daily.retain(|d, _| d.saturating_add(7) >= newest);
         }
         let bucket = self.daily.entry(day).or_default();
-        bucket.bytes = bucket.bytes.saturating_add(u64::from(bytes));
+        bucket.bytes = bucket.bytes.saturating_add(bytes);
         if let Some(iso) = country
             && iso.len() == 2
             && iso.bytes().all(|b| b.is_ascii_uppercase())
@@ -83,7 +83,7 @@ impl Baseline {
             } else {
                 bucket.countries.entry(iso.to_owned()).or_default()
             };
-            c.bytes = c.bytes.saturating_add(u64::from(bytes));
+            c.bytes = c.bytes.saturating_add(bytes);
             if c.apps.len() < 4 && !c.apps.contains(&app) {
                 c.apps.push(app);
             }

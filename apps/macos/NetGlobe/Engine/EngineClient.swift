@@ -364,7 +364,8 @@ actor EngineClient {
           iconPath: label(a.icon_path), color: Int(a.color_index), up: a.up_bps, down: a.down_bps,
           flows: Int(a.flows_active), risk: Int(a.risk), spark: spark,
           star: SIMD3(a.star_pos.0, a.star_pos.1, a.star_pos.2),
-          customColor: (a.flags & 0x10) == 0 ? nil : a.color_override, hidden: (a.flags & 1) != 0)
+          customColor: (a.flags & UInt8(NG_APP_COLOR_OVERRIDE)) == 0 ? nil : a.color_override,
+          hidden: (a.flags & UInt8(NG_APP_HIDDEN)) != 0)
       }
     }
     if let p = view.nodes {

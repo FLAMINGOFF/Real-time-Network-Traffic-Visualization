@@ -41,9 +41,9 @@ def verify_pcap(data):
         data[:24] == struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 258),
         "invalid pcap header",
     )
-    streams = [dict(), dict()]
+    streams = [{}, {}]
     addr = [socket.inet_aton(ip) for ip in ("192.0.2.1", "198.51.100.1")]
-    count = curl_packets = pos = 0
+    count = curl_packets = 0
     pos = 24
     while pos < len(data):
         sec, usec, n, original = struct.unpack_from("<IIII", data, pos)
@@ -138,7 +138,14 @@ def verify(folder, cli):
         ),
         "CLI replay attribution/HTTP host mismatch",
     )
-    return {"packets": count, "sha256": hashlib.sha256(data).hexdigest()}
+    result = {"packets": count, "sha256": hashlib.sha256(data).hexdigest()}
+    provenance = folder / f"{STEM}.provenance.json"
+    if provenance.exists():
+        require(
+            json.loads(provenance.read_text()).get("files") == result,
+            "provenance packet count or digest mismatch",
+        )
+    return result
 
 
 def ready(proc):

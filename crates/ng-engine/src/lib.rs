@@ -1,5 +1,6 @@
 //! Offline, packet-clock driven flow accounting shared by the GUI and CLI.
 #![forbid(unsafe_code)]
+mod accounting;
 mod baseline;
 mod demo;
 mod export;
@@ -60,6 +61,8 @@ pub struct Engine {
     interfaces: HashMap<u16, ng_proto::IfaceKind>,
     iface_names: HashMap<u16, String>,
     bridges: HashMap<(u8, SocketAddr), u64>,
+    pending_nat: HashMap<Key, accounting::Pending>,
+    nat_copy_bytes: u64,
     home: Option<(f64, f64, f64)>,
     home_country: Option<String>,
     procs: HashMap<i32, Process>,
@@ -96,12 +99,17 @@ pub struct Engine {
     idle_secs: u64,
     upload: HashMap<u32, VecDeque<(u64, u64)>>,
     last_flush: u64,
+    last_prune: Option<u64>,
+    last_write: Option<u64>,
+    retired_rows: Vec<FlowRow>,
+    last_vacuum: Option<u64>,
     minutes: MinuteBatch,
     rare: BTreeSet<String>,
     rare_day: Option<u64>,
     trust: Vec<rules::TrustRule>,
     next_rule: u64,
     alerts: BTreeMap<String, Value>,
+    alerts_dirty: bool,
     alert_changes: Option<BTreeMap<String, bool>>,
     next_alert: u64,
     store: Option<store::Store>,
@@ -137,6 +145,8 @@ impl Engine {
             interfaces: HashMap::new(),
             iface_names: HashMap::new(),
             bridges: HashMap::new(),
+            pending_nat: HashMap::new(),
+            nat_copy_bytes: 0,
             home: None,
             home_country: None,
             procs: HashMap::new(),
@@ -173,12 +183,17 @@ impl Engine {
             idle_secs: 0,
             upload: HashMap::new(),
             last_flush: 0,
+            last_prune: None,
+            last_write: None,
+            retired_rows: Vec::new(),
+            last_vacuum: None,
             minutes: MinuteBatch::new(),
             rare: BTreeSet::new(),
             rare_day: None,
             trust: vec![],
             next_rule: 1,
             alerts: BTreeMap::new(),
+            alerts_dirty: false,
             alert_changes: None,
             next_alert: 1,
             store: None,
@@ -200,6 +215,9 @@ impl Engine {
         }
     }
     pub fn set_source(&mut self, kind: &str, status: &str) {
+        if matches!(kind, "pcap" | "pcapFile") && status == "finished" {
+            self.settle_pending_nat(self.now, true);
+        }
         self.source = kind.to_owned();
         self.status = status.to_owned();
     }
@@ -272,6 +290,7 @@ impl Engine {
             f.row.lon = g.lon;
             f.row.asn = g.asn;
             f.anycast = g.is_anycast;
+            f.row.anycast = g.is_anycast;
             f.row.location_uncertain = g.is_anycast;
             f.row.organization = g.organization;
             f.row.location_accuracy_km = g.accuracy_km;
@@ -280,6 +299,11 @@ impl Engine {
     }
     pub fn open_store(&mut self, dir: &Path) -> Result<(), String> {
         let store = store::Store::open(dir)?;
+        if store.read_only {
+            // A newer version may have moved or renamed tables and preference keys.
+            self.store = Some(store);
+            return Ok(());
+        }
         let (id, apps) = store.identities()?;
         self.next_id = self.next_id.max(id);
         self.apps.extend(apps);
@@ -401,6 +425,7 @@ impl Engine {
     pub fn render_rows(&self) -> impl Iterator<Item = &FlowRow> {
         self.frame_rows().filter(|r| {
             !r.ended
+                && !r.nat_copy
                 && !self.hidden.contains(&r.app_id)
                 && self.focus.is_none_or(|id| id == r.app_id)
                 && (self.search.is_empty()
@@ -410,15 +435,21 @@ impl Engine {
         })
     }
     fn retire(&mut self, key: &Key) {
+        self.resolve_pending(*key, false);
         if let Some(mut f) = self.flows.remove(key) {
-            self.baseline.observe(&mut f, self.now);
+            if !f.row.nat_copy {
+                self.baseline.observe(&mut f, self.now);
+            }
             self.by_id.remove(&f.row.flow_id);
             self.windows -= usize::from(f.handshake.is_some());
             self.windows -= usize::from(f.quic.is_some());
-            if let Some(s) = &mut self.store
-                && let Err(_) = s.save(&f.row, &self.settings)
-            {
-                self.history_error = true;
+            if !f.row.nat_copy && self.store.as_ref().is_some_and(|s| !s.read_only) {
+                if self.retired_rows.len() >= 4096 {
+                    self.flush_state();
+                }
+                if self.retired_rows.len() < 4096 {
+                    self.retired_rows.push(f.row);
+                }
             }
         }
     }
@@ -616,6 +647,16 @@ impl Engine {
         {
             self.retire(&key);
         }
+        let kind = self.interfaces.get(&p.iface).copied();
+        let forwarded = kind == Some(ng_proto::IfaceKind::Bridge)
+            && !self.locals.is_empty()
+            && !self.locals.contains(&p.src)
+            && !self.locals.contains(&p.dst)
+            && !p.src.is_loopback()
+            && !p.dst.is_loopback();
+        if forwarded {
+            self.note_forwarded(key, now);
+        }
         let new_flow = !self.flows.contains_key(&key);
         if new_flow {
             if self.flows.len() >= MAX_FLOWS
@@ -641,7 +682,21 @@ impl Engine {
         } else {
             p.pid
         };
-        if pid > 0 && (f.row.confidence < 95 || (out && f.row.pid != pid)) {
+        if forwarded {
+            let iface = self
+                .iface_names
+                .get(&p.iface)
+                .cloned()
+                .unwrap_or_else(|| format!("bridge{}", p.iface));
+            let group = format!("synthetic:forwarded:{iface}");
+            let id = self.app_id(&group);
+            let f = self.flows.get_mut(&key).unwrap();
+            f.row.app_id = id;
+            f.row.group_key = group;
+            f.row.app = format!("Shared network ({iface})");
+            f.row.confidence = 95;
+            f.row.path = "forwarded".into();
+        } else if pid > 0 && (f.row.confidence < 95 || (out && f.row.pid != pid)) {
             self.assign(key, pid, &packet.comm, 95);
         } else if f.row.confidence < 90
             && let Some((pid, conf)) = self.socket_for(key)
@@ -652,8 +707,13 @@ impl Engine {
             self.assign(key, 0, "", 0);
         }
         let f = self.flows.get_mut(&key).expect("inserted flow");
-        if !matches!(f.row.path.as_str(), "proxy" | "privateRelay" | "tunFakeIp")
-            && let Some(kind) = self.interfaces.get(&p.iface)
+        if f.row.iface.is_none() {
+            f.row.iface = self.iface_names.get(&p.iface).cloned();
+        }
+        if !matches!(
+            f.row.path.as_str(),
+            "proxy" | "privateRelay" | "tunFakeIp" | "forwarded"
+        ) && let Some(kind) = self.interfaces.get(&p.iface)
         {
             f.row.path = match kind {
                 ng_proto::IfaceKind::Tunnel if classify(f.row.remote_ip) == AddrClass::FakeIp => {
@@ -670,39 +730,6 @@ impl Engine {
             .into();
         }
         f.account(p, now, out);
-        self.baseline
-            .record_traffic(now, f.row.app_id, f.row.country.as_deref(), p.ip_len);
-        if self.store.as_ref().is_some_and(|s| !s.read_only) && self.settings["retentionDays"] != 0
-        {
-            let k = (
-                now / 60_000_000,
-                f.row.app_id,
-                f.row.country.clone().unwrap_or_default(),
-            );
-            if self.minutes.len() < 100_000 || self.minutes.contains_key(&k) {
-                let m = self.minutes.entry(k).or_default();
-                let i = usize::from(!out);
-                m[i] = m[i].saturating_add(p.ip_len.into());
-                m[2] += u64::from(new_flow);
-            }
-        }
-        if out && (self.upload.len() < 20_000 || self.upload.contains_key(&f.row.app_id)) {
-            let bucket = now / 1_000_000;
-            let samples = self.upload.entry(f.row.app_id).or_default();
-            while samples
-                .front()
-                .is_some_and(|(s, _)| s.saturating_add(60) <= bucket)
-            {
-                samples.pop_front();
-            }
-            if let Some((s, total)) = samples.back_mut()
-                && *s == bucket
-            {
-                *total = total.saturating_add(p.ip_len.into());
-            } else if samples.len() < 60 {
-                samples.push_back((bucket, u64::from(p.ip_len)));
-            }
-        }
         if p.proto == 17
             && out
             && !f.parse_done
@@ -718,6 +745,11 @@ impl Engine {
                 Parsed::Done(info) => {
                     f.tls_seen = true;
                     f.ech = info.ech;
+                    f.row.ech = info.ech;
+                    f.row.pq_kex = info.pq_kex;
+                    if info.ech {
+                        f.row.outer_sni = info.sni.clone();
+                    }
                     f.parse_done = true;
                     if let Some(host) = info.sni {
                         f.tls_ip = host.parse::<IpAddr>().is_ok();
@@ -734,11 +766,7 @@ impl Engine {
                 self.windows -= 1;
             }
         }
-        if out {
-            self.total_up = self.total_up.saturating_add(p.ip_len.into());
-        } else {
-            self.total_down = self.total_down.saturating_add(p.ip_len.into());
-        }
+
         if !f.parse_done
             && out
             && let (Some(tcp), Some(bytes)) = (p.tcp, p.payload.as_deref())
@@ -774,6 +802,11 @@ impl Engine {
                     Parsed::Done(tls) => {
                         f.tls_seen = true;
                         f.ech = tls.ech;
+                        f.row.ech = tls.ech;
+                        f.row.pq_kex = tls.pq_kex;
+                        if tls.ech {
+                            f.row.outer_sni = tls.sni.clone();
+                        }
                         f.parse_done = true;
                         f.tls_ip = tls
                             .sni
@@ -818,6 +851,7 @@ impl Engine {
                 self.windows -= 1;
             }
         }
+        self.account_packet(key, now, p.ip_len, out, new_flow, kind);
         if now.saturating_sub(self.last_tick) >= 100_000 {
             self.advance(now);
         }
@@ -831,6 +865,7 @@ impl Engine {
         let second = now / 1_000_000;
         let sample = second > self.last_second;
         self.last_tick = now;
+        self.settle_pending_nat(now, false);
         if !self.proxy_pending.is_empty() {
             self.correlate_proxies(now);
         }
@@ -889,8 +924,10 @@ impl Engine {
         for key in self.by_id.values() {
             let f = self.flows.get_mut(key).expect("indexed flow");
             f.rates(now);
-            total[0] += f.row.up_bps;
-            total[1] += f.row.down_bps;
+            if !f.row.nat_copy {
+                total[0] += f.row.up_bps;
+                total[1] += f.row.down_bps;
+            }
             let idle = now.saturating_sub(f.row.last_seen_us);
             if now.saturating_sub(f.row.first_seen_us) > 2_000_000 && f.handshake.take().is_some() {
                 self.windows -= 1;
@@ -906,9 +943,11 @@ impl Engine {
             {
                 f.name(name.clone(), "dns");
             }
-            if evaluation
-                .as_ref()
-                .is_none_or(|ids| ids.contains(&f.row.flow_id))
+            if !f.row.nat_copy
+                && !self.pending_nat.contains_key(key)
+                && evaluation
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(&f.row.flow_id))
             {
                 f.check_rtt(self.home);
                 rules::evaluate(f, &policy);
@@ -958,11 +997,12 @@ impl Engine {
                             || muted
                             || f.row.last_seen_us.saturating_sub(last) <= DAY
                         {
-                            if let Some(changes) = &mut self.alert_changes
-                                && (a["status"] == "muted" && !muted
+                            let changed=a["status"] == "muted" && !muted
                                     || f.row.flow_id > a["lastFlowId"].as_u64().unwrap_or(0)
                                     || f.row.last_seen_us > last
-                                    || score as u64 > a["score"].as_u64().unwrap_or(0))
+                                    || score as u64 > a["score"].as_u64().unwrap_or(0);
+                            self.alerts_dirty |= changed;
+                            if changed && let Some(changes) = &mut self.alert_changes
                             {
                                 changes.entry(k.clone()).or_insert(false);
                             }
@@ -988,6 +1028,7 @@ impl Engine {
                         }
                     }
                     if self.alerts.len() < 10_000 {
+                        self.alerts_dirty=true;
                         if let Some(changes) = &mut self.alert_changes {
                             changes.insert(k.clone(), true);
                         }
@@ -1014,7 +1055,7 @@ impl Engine {
             self.retire(&key);
         }
         if sample {
-            self.flush_minutes();
+            self.maintain_history(now);
             if self.last_flush == 0 || now.saturating_sub(self.last_flush) >= 60_000_000 {
                 self.last_flush = now;
                 for f in self.flows.values_mut() {
@@ -1023,8 +1064,16 @@ impl Engine {
                     {
                         continue;
                     }
-                    self.baseline.observe(f, now);
+                    if !f.row.nat_copy {
+                        self.baseline.observe(f, now);
+                    }
                 }
+            }
+            if self
+                .last_write
+                .is_none_or(|t| now.saturating_sub(t) >= 2_000_000)
+            {
+                self.last_write = Some(now);
                 self.flush_state();
             }
             self.last_second = second;
@@ -1041,25 +1090,46 @@ impl Engine {
         }
     }
 
-    fn flush_minutes(&mut self) {
-        if let Some(store) = &mut self.store {
-            match store.write_minutes(&self.minutes) {
-                Ok(()) => self.minutes.clear(),
-                Err(_) => self.history_error = true,
-            }
+    fn maintain_history(&mut self, now: u64) {
+        let Some(store) = self.store.as_ref().filter(|s| !s.read_only) else {
+            return;
+        };
+        if self
+            .last_prune
+            .is_some_and(|ts| now.saturating_sub(ts) < 3_600_000_000)
+        {
+            return;
+        }
+        let vacuum = self
+            .last_vacuum
+            .is_none_or(|ts| now.saturating_sub(ts) >= DAY);
+        let days = self.settings["retentionDays"].as_u64().unwrap_or(7);
+        if store.maintenance(now, days, vacuum).is_err() {
+            self.history_error = true;
+            return;
+        }
+        if vacuum {
+            self.last_vacuum = Some(now);
+        }
+        self.last_prune = Some(now);
+        if days > 0 {
+            let cutoff = now.saturating_sub(days.saturating_mul(DAY));
+            let old_len=self.alerts.len();
+            self.alerts.retain(|_, a| {
+                a["status"] == "trusted" || a["lastSeenUs"].as_u64().unwrap_or(0) >= cutoff
+            });
+            self.alerts_dirty |= old_len!=self.alerts.len();
         }
     }
     fn flush_state(&mut self) {
-        self.flush_minutes();
-        if let Some(store) = &self.store
-            && !store.read_only
-        {
-            if self.baseline.dirty {
-                match store.pref("learning", &json!(self.baseline)) {
-                    Ok(()) => self.baseline.dirty = false,
-                    Err(_) => self.history_error = true,
-                }
-            }
+        let Some(store) = self.store.as_mut().filter(|s| !s.read_only) else {
+            return;
+        };
+        let mut state = Vec::new();
+        if self.baseline.dirty {
+            state.push(("learning", json!(self.baseline)));
+        }
+        if self.alerts_dirty {
             let mut saved = json!(self.alerts);
             if self.settings["recordHostnames"] == false
                 && let Some(rows) = saved.as_object_mut()
@@ -1068,7 +1138,22 @@ impl Engine {
                     row["host"] = row["registrable"].clone();
                 }
             }
-            if store.pref("recent_alerts", &saved).is_err() {
+            state.push(("recent_alerts", saved));
+        }
+        match store.write_batch(
+            &self.retired_rows,
+            &self.minutes,
+            &self.settings,
+            self.now,
+            &state,
+        ) {
+            Ok(()) => {
+                self.retired_rows.clear();
+                self.minutes.clear();
+                self.baseline.dirty = false;
+                self.alerts_dirty=false;
+            }
+            Err(_) => {
                 self.history_error = true;
             }
         }
@@ -1077,6 +1162,7 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         if self.store.as_ref().is_some_and(|s| !s.read_only) {
+            self.settle_pending_nat(self.now, true);
             let keys: Vec<_> = self.by_id.values().copied().collect();
             for key in keys {
                 self.retire(&key);

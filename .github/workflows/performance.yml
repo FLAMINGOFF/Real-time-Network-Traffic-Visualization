@@ -1,0 +1,47 @@
+name: Measure native performance
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/performance.yml
+      - scripts/perf-capture.sh
+      - scripts/ci/performance-report.py
+      - crates/ng-engine/benches/**
+      - crates/ng-ffi/benches/**
+permissions:
+  contents: read
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Record runner configuration
+        run: |
+          mkdir -p build/measurements
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          { git rev-parse HEAD; sw_vers; uname -m; sysctl hw.model hw.ncpu hw.memsize; xcodebuild -version; } > build/measurements/configuration.txt
+      - name: Measure ingestion, tick, frame and layout
+        run: |
+          cargo bench -p ng-engine --bench engine --locked
+          cargo bench -p ng-ffi --bench frame --locked
+          python3 scripts/ci/performance-report.py
+      - name: Measure authenticated helper on local loopback
+        run: |
+          command -v iperf3 >/dev/null || brew install iperf3
+          bash scripts/perf-capture.sh | tee build/measurements/capture.jsonl
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: macos-native-measurements
+          path: |
+            build/measurements/
+            target/criterion/*/new/*.json
+          retention-days: 14

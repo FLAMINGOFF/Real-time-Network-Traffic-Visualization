@@ -1,4 +1,6 @@
 use super::*;
+#[path = "../../../fixtures/pcap/replay_context.rs"]
+mod replay_context;
 
 // Serialize the pointed-to arrays in ABI order with zeroed C padding. A raw
 // memory read would include uninitialized padding and process-local pointers.
@@ -158,6 +160,7 @@ fn check_capture(fixture: &std::path::Path, abi_version: u32, source_kind: u8) {
     use std::fs;
     let mut replay = ReplaySource::open(fixture).unwrap();
     let mut engine = Engine::new();
+    replay_context::prepare(&mut engine, fixture);
     replay.configure(&mut engine);
     let mut packets = Vec::new();
     loop {
@@ -218,15 +221,14 @@ fn check_capture(fixture: &std::path::Path, abi_version: u32, source_kind: u8) {
     }
     let expectation = fixture.with_extension("expected.json");
     let actual = Value::Array(summaries);
+    let rendered = serde_json::to_string_pretty(&actual).unwrap() + "\n";
     if std::env::var("UPDATE_GOLDEN").as_deref() == Ok("1") {
-        fs::write(
-            &expectation,
-            serde_json::to_string_pretty(&actual).unwrap() + "\n",
-        )
-        .unwrap();
+        fs::write(&expectation, &rendered).unwrap();
     }
-    let expected: Value = serde_json::from_slice(&fs::read(expectation).unwrap()).unwrap();
-    assert_eq!(actual, expected, "{}", fixture.display());
+    let expected = fs::read_to_string(expectation)
+        .unwrap()
+        .replace("\r\n", "\n");
+    assert_eq!(rendered, expected, "{}", fixture.display());
 
     let truth: Value =
         serde_json::from_slice(&fs::read(fixture.with_extension("attribution.json")).unwrap())

@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/native-fixture.yml"
       - "scripts/ci/native-fixture.py"
+      - "fixtures/pcap/terminal-loopback-http.*"
       - "tools/pcapanon/**"
       - "crates/ng-capture/**"
       - "crates/ng-decode/**"
@@ -25,6 +26,8 @@ jobs:
         run: |
           cargo build --locked -p pcapanon --example record_loopback
           cargo build --locked -p ng-cli
+      - name: Verify checked-in native fixture
+        run: python3 scripts/ci/native-fixture.py verify fixtures/pcap --cli target/debug/netglobe
       - name: Capture only the local test connection
         run: |
           python3 scripts/ci/native-fixture.py record build/native-fixture --recorder target/debug/examples/record_loopback --cli target/debug/netglobe

@@ -1,0 +1,42 @@
+{
+  "localAddresses": [
+    "192.0.2.10",
+    "127.0.0.1"
+  ],
+  "processes": [
+    {
+      "background": true,
+      "bundleId": null,
+      "comm": "Agent",
+      "path": "/tmp/Agent",
+      "pid": 611,
+      "ppid": 1,
+      "responsiblePid": null,
+      "signing": "invalid",
+      "startUs": 1,
+      "teamId": "FIXTURENEW"
+    },
+    {
+      "background": true,
+      "bundleId": null,
+      "comm": "Unsigned",
+      "path": "/tmp/Unsigned",
+      "pid": 612,
+      "ppid": 1,
+      "responsiblePid": null,
+      "signing": "unsigned",
+      "startUs": 1
+    },
+    {
+      "bundleId": null,
+      "comm": "Adhoc",
+      "path": "/tmp/Adhoc",
+      "pid": 613,
+      "ppid": 1,
+      "responsiblePid": null,
+      "signing": "adHoc",
+      "startUs": 1
+    }
+  ],
+  "sockets": []
+}

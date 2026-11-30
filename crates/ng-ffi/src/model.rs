@@ -4,6 +4,7 @@ use ng_engine::FlowRow;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::net::IpAddr;
+use std::sync::Arc;
 use xxhash_rust::xxh64::xxh64;
 #[path = "aggregate.rs"]
 mod aggregate;
@@ -30,6 +31,7 @@ const ENTITIES: usize = 600;
 const EDGES: usize = 3_000;
 const STRINGS: usize = 1 << 20;
 
+#[derive(Default)]
 pub struct NgFrame {
     pub header: NgFrameHeader,
     arcs: Vec<NgArc>,
@@ -50,7 +52,8 @@ struct Traffic {
     first: Option<u64>,
     last: u64,
     flags: u8,
-    dbip: bool,
+    node_flags: u8,
+    app_flags: u8,
 }
 impl Traffic {
     fn add(&mut self, other: Self) {
@@ -65,7 +68,8 @@ impl Traffic {
         };
         self.last = self.last.max(other.last);
         self.flags |= other.flags;
-        self.dbip |= other.dbip;
+        self.node_flags |= other.node_flags;
+        self.app_flags |= other.app_flags;
     }
     fn rate(self) -> f32 {
         self.up + self.down
@@ -85,6 +89,9 @@ impl Traffic {
             .min(3_600_000_000) as f32)
             / 1_000_000.0
     }
+}
+fn flag(value: bool, mask: u8) -> u8 {
+    if value { mask } else { 0 }
 }
 fn rank(x: &str) -> u8 {
     match x {
@@ -164,6 +171,10 @@ pub(crate) struct FrameBuilder {
     layout: StarLayout,
     sparks: HashMap<u32, Spark>,
     last_time: u64,
+    pool: [Option<Arc<NgFrame>>; 4],
+    next_buffer: usize,
+    pool_misses: u64,
+    spare: NgFrame,
 }
 struct App<'a> {
     row: &'a FlowRow,
@@ -188,6 +199,7 @@ struct Groups<'a> {
     services: HashMap<u64, Service<'a>>,
     edges: HashMap<(u32, u64), Traffic>,
     endpoints: HashMap<(u64, IpAddr), (f32, [f32; 2])>,
+    proxy_apps: HashSet<u32>,
 }
 impl<'a> Groups<'a> {
     fn collect(
@@ -208,10 +220,10 @@ impl<'a> Groups<'a> {
         };
         header.time_window = window;
         if focus.is_some() {
-            header.flags |= 32;
+            header.flags |= NG_FRAME_FOCUS_ACTIVE;
         }
         if !search.is_empty() {
-            header.flags |= 16;
+            header.flags |= NG_FRAME_SEARCH_ACTIVE;
         }
         for (row, up, down, count) in rows {
             let idle = now.saturating_sub(row.last_seen_us);
@@ -224,24 +236,23 @@ impl<'a> Groups<'a> {
             if !show_lan && place == PlaceKey::Lan {
                 continue;
             }
+            if let Some(id) = row.proxy_app_id {
+                g.proxy_apps.insert(id);
+            }
             let (app, node) = (row.app_id, place.id());
-            let mut flags = if aggregate::matches(row, search) {
-                64
-            } else {
-                0
-            };
+            let mut flags = flag(aggregate::matches(row, search), NG_ARC_SEARCH_MATCH);
             if row.privacy_score > 0 && row.reasons.iter().any(|r| r == "TRACKER_DOMAIN") {
-                flags |= 32;
+                flags |= NG_ARC_TRACKER;
             }
             flags |= match row.path.as_str() {
-                "vpn" | "tunFakeIp" => 8,
-                "proxy" | "privateRelay" => 16,
+                "vpn" | "tunFakeIp" => NG_ARC_VIA_VPN,
+                "proxy" | "privateRelay" => NG_ARC_VIA_PROXY,
                 _ => 0,
             };
             if matches!(place, PlaceKey::Unknown | PlaceKey::LocalProxy { .. })
                 || row.location_uncertain
             {
-                flags |= 4;
+                flags |= NG_ARC_LOCATION_UNCERTAIN;
             }
             let t = Traffic {
                 up,
@@ -256,7 +267,8 @@ impl<'a> Groups<'a> {
                 },
                 first: Some(row.first_seen_us),
                 last: row.last_seen_us,
-                dbip: row.dbip,
+                node_flags: flag(row.dbip, NG_NODE_DBIP) | flag(row.anycast, NG_NODE_ANYCAST),
+                app_flags: flag(row.reasons.iter().any(|r| r == "NEW_APP"), NG_APP_NEW_APP),
                 flags,
             };
             header.total_up_bps += t.up;
@@ -319,6 +331,35 @@ impl<'a> Groups<'a> {
     }
 }
 impl FrameBuilder {
+    pub(crate) fn frame_pool_misses(&self) -> u64 {
+        self.pool_misses
+    }
+
+    pub(crate) fn publish(
+        &mut self,
+        engine: &ng_engine::Engine,
+        header: NgFrameHeader,
+    ) -> Arc<NgFrame> {
+        let available = (0..self.pool.len())
+            .map(|offset| (self.next_buffer + offset) % self.pool.len())
+            .find(|&i| {
+                self.pool[i]
+                    .as_ref()
+                    .is_none_or(|f| Arc::strong_count(f) == 1)
+            });
+        let Some(index) = available else {
+            self.pool_misses = self.pool_misses.saturating_add(1);
+            return Arc::new(self.build_for_engine(engine, header));
+        };
+        let mut slot = self.pool[index].take().unwrap_or_default();
+        let output = Arc::get_mut(&mut slot).expect("unpublished frame has no readers");
+        self.spare = std::mem::take(output);
+        *output = self.build_for_engine(engine, header);
+        self.next_buffer = (index + 1) % self.pool.len();
+        self.pool[index] = Some(Arc::clone(&slot));
+        slot
+    }
+
     pub(crate) fn build_for_engine(
         &mut self,
         engine: &ng_engine::Engine,
@@ -367,7 +408,7 @@ impl FrameBuilder {
         );
         for app in &mut frame.apps {
             if let Some(rgb) = engine.app_color(app.app_id) {
-                app.flags |= 16;
+                app.flags |= NG_APP_COLOR_OVERRIDE;
                 app.color_override = rgb & 0x00ff_ffff;
             }
         }
@@ -383,16 +424,17 @@ impl FrameBuilder {
         let keep_legs = self.keep_proxy_legs;
         let selection = self.selection;
         if now < self.last_time {
-            *self = Self::default();
-            self.keep_proxy_legs = keep_legs;
-            self.selection = selection;
+            self.windows = windows::Windows::default();
+            self.layout = StarLayout::default();
+            self.sparks.clear();
+            self.flow_arc = None;
         }
         self.last_time = now;
         let second = now / 1_000_000;
         self.sparks
             .retain(|_, s| second.saturating_sub(s.second) < 60);
         self.windows.begin(now);
-        let live_rows = rows.map(|r| {
+        let live_rows = rows.filter(|r| !r.nat_copy).map(|r| {
             if selection == Selection::Flow(r.flow_id)
                 && let Some(place) = PlaceKey::from_row(r)
             {
@@ -430,7 +472,25 @@ impl FrameBuilder {
                 filter,
             )
         };
-        let mut strings = Strings::default();
+        let NgFrame {
+            mut apps,
+            mut nodes,
+            mut arcs,
+            mut entities,
+            mut edges,
+            mut strings,
+            ..
+        } = std::mem::take(&mut self.spare);
+        apps.clear();
+        nodes.clear();
+        arcs.clear();
+        entities.clear();
+        edges.clear();
+        strings.clear();
+        let mut strings = Strings {
+            data: strings,
+            refs: HashMap::new(),
+        };
         let mut candidates: Vec<_> = g
             .arcs
             .into_iter()
@@ -475,69 +535,72 @@ impl FrameBuilder {
         }
         let mut app_indices = HashMap::new();
         let mut hashes = Vec::new();
-        let mut apps: Vec<_> = app_list
-            .into_iter()
-            .filter(|(id, _)| needed_apps.contains(id))
-            .enumerate()
-            .map(|(slot, (id, a))| {
-                app_indices.insert(id, slot as u16);
-                let key = a.row.group_key.as_str();
-                let hash = xxh64(key.as_bytes(), 0);
-                hashes.push(hash);
-                let spark = self.sparks.get_mut(&id).map_or([0.0; 60], |s| {
-                    if s.second == second {
-                        s.values
-                    } else {
-                        s.update(second, 0.0)
+        apps.extend(
+            app_list
+                .into_iter()
+                .filter(|(id, _)| needed_apps.contains(id))
+                .enumerate()
+                .map(|(slot, (id, a))| {
+                    app_indices.insert(id, slot as u16);
+                    let key = a.row.group_key.as_str();
+                    let hash = xxh64(key.as_bytes(), 0);
+                    hashes.push(hash);
+                    let spark = self.sparks.get_mut(&id).map_or([0.0; 60], |s| {
+                        if s.second == second {
+                            s.values
+                        } else {
+                            s.update(second, 0.0)
+                        }
+                    });
+                    let (hide, focus, ..) = filter;
+                    use ng_engine::Signing;
+                    let category = match a.row.category.as_str() {
+                        _ if header.source_kind == 2 => 5,
+                        "system" => 0,
+                        "app" if a.row.signing == Signing::Apple => 1,
+                        "app" => 2,
+                        "commandLine" => 3,
+                        "background" => 4,
+                        _ => 6,
+                    };
+                    let signing = match a.row.signing {
+                        Signing::Apple if category == 0 => 0,
+                        Signing::Apple => 1,
+                        Signing::AppStore => 2,
+                        Signing::DeveloperId => 3,
+                        Signing::AdHoc => 4,
+                        Signing::Unsigned => 5,
+                        Signing::Invalid => 6,
+                        Signing::Unknown => 7,
+                    };
+                    let flags = a.t.app_flags
+                        | flag(hide.contains(&id), NG_APP_HIDDEN)
+                        | flag(header.source_kind == 2, NG_APP_SYNTHETIC)
+                        | flag(focus == Some(id), NG_APP_FOCUSED)
+                        | flag(g.proxy_apps.contains(&id), NG_APP_LOCAL_PROXY)
+                        | flag(key.starts_with("comm:"), NG_APP_PROVISIONAL);
+                    NgAppSlot {
+                        app_id: id,
+                        color_index: (hash % 24) as u16,
+                        risk: a.t.risk,
+                        flags,
+                        color_override: 0,
+                        up_bps: a.t.up,
+                        down_bps: a.t.down,
+                        flows_active: a.t.count,
+                        arc_count: 0,
+                        category,
+                        signing,
+                        ui_presence: 3,
+                        privacy: a.t.privacy,
+                        star_pos: [0.0; 3],
+                        display_name: strings.label(&a.row.app),
+                        group_key: strings.intern(key),
+                        icon_path: strings.intern(key.strip_prefix("path:").unwrap_or("")),
+                        spark,
                     }
-                });
-                let (hide, focus, ..) = filter;
-                use ng_engine::Signing;
-                let category = match a.row.category.as_str() {
-                    _ if header.source_kind == 2 => 5,
-                    "system" => 0,
-                    "app" if a.row.signing == Signing::Apple => 1,
-                    "app" => 2,
-                    "commandLine" => 3,
-                    "background" => 4,
-                    _ => 6,
-                };
-                let signing = match a.row.signing {
-                    Signing::Apple if category == 0 => 0,
-                    Signing::Apple => 1,
-                    Signing::AppStore => 2,
-                    Signing::DeveloperId => 3,
-                    Signing::AdHoc => 4,
-                    Signing::Unsigned => 5,
-                    Signing::Invalid => 6,
-                    Signing::Unknown => 7,
-                };
-                let flags = u8::from(hide.contains(&id))
-                    | if header.source_kind == 2 { 8 } else { 0 }
-                    | if focus == Some(id) { 64 } else { 0 }
-                    | if key.starts_with("comm:") { 2 } else { 0 };
-                NgAppSlot {
-                    app_id: id,
-                    color_index: (hash % 24) as u16,
-                    risk: a.t.risk,
-                    flags,
-                    color_override: 0,
-                    up_bps: a.t.up,
-                    down_bps: a.t.down,
-                    flows_active: a.t.count,
-                    arc_count: 0,
-                    category,
-                    signing,
-                    ui_presence: 3,
-                    privacy: a.t.privacy,
-                    star_pos: [0.0; 3],
-                    display_name: strings.label(&a.row.app),
-                    group_key: strings.intern(key),
-                    icon_path: strings.intern(key.strip_prefix("path:").unwrap_or("")),
-                    spark,
-                }
-            })
-            .collect();
+                }),
+        );
         let mut places: Vec<_> = g
             .nodes
             .into_iter()
@@ -550,73 +613,61 @@ impl FrameBuilder {
             2 => 3_600_000_000,
             _ => 30_000_000,
         };
-        let nodes: Vec<_> = places
-            .into_iter()
-            .enumerate()
-            .map(|(i, (id, n))| {
-                node_indices.insert(id, i as u32);
-                let t = n.t;
-                let k = n.key.kind();
-                let flags = if t.dbip { 64 } else { 0 }
-                    | (t.flags & 4) >> 1
-                    | (t.flags & 32) >> 3
-                    | (t.flags & 64) >> 3
-                    | if t.age(now) < 1.0 { 16 } else { 0 }
-                    | if now.saturating_sub(t.last) >= live_us {
-                        32
-                    } else {
-                        0
-                    };
-                NgNode {
-                    id,
-                    lat: n.coords[0],
-                    lon: n.coords[1],
-                    up_bps: t.up,
-                    down_bps: t.down,
-                    flows_active: t.count,
-                    kind: k,
-                    risk: t.risk,
-                    flags,
-                    precision: match k {
-                        0 | 1 => k,
-                        _ => 3,
-                    },
-                    label: strings.label(&n.key.label()),
-                }
-            })
-            .collect();
-        if nodes.iter().any(|n| n.flags & 64 != 0) {
-            header.flags |= 4;
+        nodes.extend(places.into_iter().enumerate().map(|(i, (id, n))| {
+            node_indices.insert(id, i as u32);
+            let t = n.t;
+            let k = n.key.kind();
+            let flags = t.node_flags
+                | flag(
+                    t.flags & NG_ARC_LOCATION_UNCERTAIN != 0,
+                    NG_NODE_LOCATION_UNCERTAIN,
+                )
+                | flag(t.flags & NG_ARC_TRACKER != 0, NG_NODE_TRACKER)
+                | flag(t.flags & NG_ARC_SEARCH_MATCH != 0, NG_NODE_SEARCH_MATCH)
+                | flag(t.age(now) < 1.0, NG_NODE_NEW)
+                | flag(now.saturating_sub(t.last) >= live_us, NG_NODE_CLOSING);
+            NgNode {
+                id,
+                lat: n.coords[0],
+                lon: n.coords[1],
+                up_bps: t.up,
+                down_bps: t.down,
+                flows_active: t.count,
+                kind: k,
+                risk: t.risk,
+                flags,
+                precision: match k {
+                    0 | 1 => k,
+                    _ => 3,
+                },
+                label: strings.label(&n.key.label()),
+            }
+        }));
+        if nodes.iter().any(|n| n.flags & NG_NODE_DBIP != 0) {
+            header.flags |= NG_FRAME_GEO_FALLBACK;
         }
         retained.sort_unstable_by(|a, b| a.3.draw(b.3).then(a.2.cmp(&b.2)));
-        let arcs = retained
-            .into_iter()
-            .map(|(app, node, id, t)| {
-                let slot = app_indices[&app];
-                apps[slot as usize].arc_count += 1;
-                let age_s = t.age(now);
-                let flags = t.flags
-                    | u8::from(age_s < 1.0)
-                    | if now.saturating_sub(t.last) >= live_us {
-                        2
-                    } else {
-                        0
-                    };
-                NgArc {
-                    id,
-                    app_id: app,
-                    app_slot: slot,
-                    node_index: node_indices[&node],
-                    risk: t.risk,
-                    flags,
-                    flows_active: t.count,
-                    up_bps: t.up,
-                    down_bps: t.down,
-                    age_s,
-                    _reserved: 0,
-                }
-            })
-            .collect();
+        arcs.extend(retained.into_iter().map(|(app, node, id, t)| {
+            let slot = app_indices[&app];
+            apps[slot as usize].arc_count += 1;
+            let age_s = t.age(now);
+            let flags = t.flags
+                | flag(age_s < 1.0, NG_ARC_NEW)
+                | flag(now.saturating_sub(t.last) >= live_us, NG_ARC_CLOSING);
+            NgArc {
+                id,
+                app_id: app,
+                app_slot: slot,
+                node_index: node_indices[&node],
+                risk: t.risk,
+                flags,
+                flows_active: t.count,
+                up_bps: t.up,
+                down_bps: t.down,
+                age_s,
+                _reserved: 0,
+            }
+        }));
         let mut edge_list: Vec<_> = g
             .edges
             .into_iter()
@@ -642,40 +693,35 @@ impl FrameBuilder {
             .collect();
         service_list.sort_unstable_by_key(|(id, _)| *id);
         let mut service_indices = HashMap::new();
-        let mut entities: Vec<_> = service_list
-            .into_iter()
-            .enumerate()
-            .map(|(i, (id, s))| {
-                service_indices.insert(id, i as u32);
-                let t = s.t;
-                NgStarEntity {
-                    id,
-                    pos: [0.0; 3],
-                    anchor_lat: s.anchor[0],
-                    anchor_lon: s.anchor[1],
-                    up_bps: t.up,
-                    down_bps: t.down,
-                    kind: s.key.kind(),
-                    risk: t.risk,
-                    flags: (t.flags & 32) >> 5 | (t.flags & 64) >> 4,
-                    _reserved: 0,
-                    label: strings.label(&s.key.label()),
-                }
-            })
-            .collect();
-        selected.sort_unstable_by_key(|(app, service, _)| (*app, *service));
-        let edges: Vec<_> = selected
-            .into_iter()
-            .map(|(app, id, t)| NgStarEdge {
-                app_slot: u32::from(app_indices[&app]),
-                entity_index: service_indices[&id],
+        entities.extend(service_list.into_iter().enumerate().map(|(i, (id, s))| {
+            service_indices.insert(id, i as u32);
+            let t = s.t;
+            NgStarEntity {
+                id,
+                pos: [0.0; 3],
+                anchor_lat: s.anchor[0],
+                anchor_lon: s.anchor[1],
                 up_bps: t.up,
                 down_bps: t.down,
+                kind: s.key.kind(),
                 risk: t.risk,
-                flags: t.flags & (16 | 32 | 64),
+                flags: flag(t.flags & NG_ARC_TRACKER != 0, NG_STAR_TRACKER)
+                    | flag(t.age(now) < 1.0, NG_STAR_NEW)
+                    | flag(t.flags & NG_ARC_SEARCH_MATCH != 0, NG_STAR_SEARCH_MATCH),
                 _reserved: 0,
-            })
-            .collect();
+                label: strings.label(&s.key.label()),
+            }
+        }));
+        selected.sort_unstable_by_key(|(app, service, _)| (*app, *service));
+        edges.extend(selected.into_iter().map(|(app, id, t)| NgStarEdge {
+            app_slot: u32::from(app_indices[&app]),
+            entity_index: service_indices[&id],
+            up_bps: t.up,
+            down_bps: t.down,
+            risk: t.risk,
+            flags: t.flags & (NG_ARC_VIA_PROXY | NG_ARC_TRACKER | NG_ARC_SEARCH_MATCH),
+            _reserved: 0,
+        }));
         self.layout
             .update(now, &mut apps, &hashes, &mut entities, &edges);
         let frame = NgFrame {
@@ -702,7 +748,7 @@ impl NgFrame {
                 .get(r.off as usize..r.off as usize + r.len as usize)
                 .is_some_and(|bytes| std::str::from_utf8(bytes).is_ok())
         };
-        self.header.magic == 0x3146474e
+        self.header.magic == NG_FRAME_MAGIC
             && self.header.abi_version != 0
             && self.arcs.len() <= ARCS
             && self.nodes.len() <= NODES

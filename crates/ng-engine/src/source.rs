@@ -181,6 +181,7 @@ impl Engine {
             }
         }
         self.advance(self.now);
+        self.settle_pending_nat(self.now, true);
         self.status = "finished".into();
         Ok(())
     }

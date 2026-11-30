@@ -1,0 +1,20 @@
+{
+  "localAddresses": [
+    "192.0.2.10",
+    "127.0.0.1"
+  ],
+  "processes": [
+    {
+      "bundleId": null,
+      "comm": "Agent",
+      "path": "/tmp/Agent",
+      "pid": 611,
+      "ppid": 1,
+      "responsiblePid": null,
+      "signing": "developerId",
+      "startUs": 1,
+      "teamId": "FIXTUREOLD"
+    }
+  ],
+  "sockets": []
+}

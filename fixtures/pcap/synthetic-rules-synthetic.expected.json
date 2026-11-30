@@ -1,0 +1,857 @@
+[
+  {
+    "alerts": [
+      {
+        "alertId": 4,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "privacy",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "TRACKER_DOMAIN",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "low",
+        "score": 35,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 3,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "medium",
+        "score": 55,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 2,
+        "app": "Unsigned",
+        "appId": 2,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200002000,
+        "flowId": 3,
+        "hitCount": 1,
+        "host": "9.8.7.6",
+        "lastFlowId": 3,
+        "lastSeenUs": 691200002000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "UNSIGNED",
+          "SNI_IP_LITERAL",
+          "NEW_APP"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "medium",
+        "score": 64,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 1,
+        "app": "Agent",
+        "appId": 1,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200000000,
+        "flowId": 2,
+        "hitCount": 1,
+        "host": null,
+        "lastFlowId": 2,
+        "lastSeenUs": 691200001000,
+        "primarySignal": "INVALID_SIGNATURE",
+        "reasons": [
+          "INVALID_SIGNATURE",
+          "SIGNER_CHANGED",
+          "UNUSUAL_COUNTRY",
+          "NO_SNI",
+          "EXEC_FROM_TEMP",
+          "BACKGROUND_PROCESS",
+          "NONSTANDARD_PORT"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 92,
+        "status": "new",
+        "teamId": "FIXTURENEW"
+      }
+    ],
+    "arcs": [
+      [
+        "path:/tmp/Adhoc",
+        "GB",
+        35.05038833618164,
+        0.0
+      ],
+      [
+        "path:/tmp/Agent",
+        "GB",
+        51.331573486328125,
+        0.0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "GB",
+        1880947.125,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "path:/tmp/Agent",
+        "81.2.69.142",
+        132,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        108,
+        0
+      ],
+      [
+        "path:/tmp/Adhoc",
+        "81.2.69.142",
+        90,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        3001400,
+        0
+      ]
+    ],
+    "frameXxh64": "eccea1bd56ffd56d",
+    "nodes": [
+      "GB"
+    ],
+    "second": 691200,
+    "upBps": 1881033.5
+  },
+  {
+    "alerts": [
+      {
+        "alertId": 4,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "privacy",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "TRACKER_DOMAIN",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "low",
+        "score": 35,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 3,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "medium",
+        "score": 55,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 2,
+        "app": "Unsigned",
+        "appId": 2,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200002000,
+        "flowId": 3,
+        "hitCount": 1,
+        "host": "9.8.7.6",
+        "lastFlowId": 3,
+        "lastSeenUs": 691200002000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "UNSIGNED",
+          "SNI_IP_LITERAL",
+          "NEW_APP"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 75,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 1,
+        "app": "Agent",
+        "appId": 1,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200000000,
+        "flowId": 2,
+        "hitCount": 1,
+        "host": null,
+        "lastFlowId": 2,
+        "lastSeenUs": 691200001000,
+        "primarySignal": "INVALID_SIGNATURE",
+        "reasons": [
+          "INVALID_SIGNATURE",
+          "SIGNER_CHANGED",
+          "UNUSUAL_COUNTRY",
+          "NO_SNI",
+          "EXEC_FROM_TEMP",
+          "BACKGROUND_PROCESS",
+          "NONSTANDARD_PORT"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 92,
+        "status": "new",
+        "teamId": "FIXTURENEW"
+      }
+    ],
+    "arcs": [
+      [
+        "path:/tmp/Adhoc",
+        "GB",
+        12.894316673278809,
+        0.0
+      ],
+      [
+        "path:/tmp/Agent",
+        "GB",
+        18.883831024169922,
+        0.0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "GB",
+        2572177.25,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "path:/tmp/Agent",
+        "81.2.69.142",
+        132,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        108,
+        0
+      ],
+      [
+        "path:/tmp/Adhoc",
+        "81.2.69.142",
+        90,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        6002800,
+        0
+      ]
+    ],
+    "frameXxh64": "3023b988c5f2ebc3",
+    "nodes": [
+      "GB"
+    ],
+    "second": 691201,
+    "upBps": 2572209.0
+  },
+  {
+    "alerts": [
+      {
+        "alertId": 4,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "privacy",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "TRACKER_DOMAIN",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "low",
+        "score": 35,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 3,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "medium",
+        "score": 55,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 2,
+        "app": "Unsigned",
+        "appId": 2,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200002000,
+        "flowId": 3,
+        "hitCount": 1,
+        "host": "9.8.7.6",
+        "lastFlowId": 3,
+        "lastSeenUs": 691200002000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "UNSIGNED",
+          "SNI_IP_LITERAL",
+          "NEW_APP"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 75,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 1,
+        "app": "Agent",
+        "appId": 1,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200000000,
+        "flowId": 2,
+        "hitCount": 1,
+        "host": null,
+        "lastFlowId": 2,
+        "lastSeenUs": 691200001000,
+        "primarySignal": "INVALID_SIGNATURE",
+        "reasons": [
+          "INVALID_SIGNATURE",
+          "SIGNER_CHANGED",
+          "UNUSUAL_COUNTRY",
+          "NO_SNI",
+          "EXEC_FROM_TEMP",
+          "BACKGROUND_PROCESS",
+          "NONSTANDARD_PORT"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 92,
+        "status": "new",
+        "teamId": "FIXTURENEW"
+      }
+    ],
+    "arcs": [
+      [
+        "path:/tmp/Adhoc",
+        "GB",
+        4.74355411529541,
+        0.0
+      ],
+      [
+        "path:/tmp/Agent",
+        "GB",
+        6.9469733238220215,
+        0.0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "GB",
+        2826466.5,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "path:/tmp/Agent",
+        "81.2.69.142",
+        132,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        108,
+        0
+      ],
+      [
+        "path:/tmp/Adhoc",
+        "81.2.69.142",
+        90,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        9004200,
+        0
+      ]
+    ],
+    "frameXxh64": "cd5908a3ba74a56d",
+    "nodes": [
+      "GB"
+    ],
+    "second": 691202,
+    "upBps": 2826478.25
+  },
+  {
+    "alerts": [
+      {
+        "alertId": 2,
+        "app": "Unsigned",
+        "appId": 2,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200002000,
+        "flowId": 3,
+        "hitCount": 2,
+        "host": "9.8.7.6",
+        "lastFlowId": 5,
+        "lastSeenUs": 691203590000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "UNSIGNED",
+          "SNI_IP_LITERAL",
+          "NEW_APP"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 84,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 4,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "privacy",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "TRACKER_DOMAIN",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "low",
+        "score": 35,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 3,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "medium",
+        "score": 55,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 1,
+        "app": "Agent",
+        "appId": 1,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200000000,
+        "flowId": 2,
+        "hitCount": 1,
+        "host": null,
+        "lastFlowId": 2,
+        "lastSeenUs": 691200001000,
+        "primarySignal": "INVALID_SIGNATURE",
+        "reasons": [
+          "INVALID_SIGNATURE",
+          "SIGNER_CHANGED",
+          "UNUSUAL_COUNTRY",
+          "NO_SNI",
+          "EXEC_FROM_TEMP",
+          "BACKGROUND_PROCESS",
+          "NONSTANDARD_PORT"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 92,
+        "status": "new",
+        "teamId": "FIXTURENEW"
+      }
+    ],
+    "arcs": [
+      [
+        "path:/tmp/Adhoc",
+        "GB",
+        1.7450560331344604,
+        0.0
+      ],
+      [
+        "path:/tmp/Agent",
+        "GB",
+        2.5556485652923584,
+        0.0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "GB",
+        1975876.75,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "path:/tmp/Agent",
+        "81.2.69.142",
+        132,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        108,
+        0
+      ],
+      [
+        "path:/tmp/Adhoc",
+        "81.2.69.142",
+        90,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        10805040,
+        0
+      ]
+    ],
+    "frameXxh64": "1ff75daef5b59787",
+    "nodes": [
+      "GB"
+    ],
+    "second": 691203,
+    "upBps": 1975881.0
+  },
+  {
+    "alerts": [
+      {
+        "alertId": 2,
+        "app": "Unsigned",
+        "appId": 2,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200002000,
+        "flowId": 3,
+        "hitCount": 2,
+        "host": "9.8.7.6",
+        "lastFlowId": 5,
+        "lastSeenUs": 691204100000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "UNSIGNED",
+          "SNI_IP_LITERAL",
+          "NEW_APP"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 84,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 4,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "privacy",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "TRACKER_DOMAIN",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "low",
+        "score": 35,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 3,
+        "app": "Adhoc",
+        "appId": 3,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200003000,
+        "flowId": 4,
+        "hitCount": 1,
+        "host": "www.google-analytics.com",
+        "lastFlowId": 4,
+        "lastSeenUs": 691200003000,
+        "primarySignal": "UNUSUAL_COUNTRY",
+        "reasons": [
+          "TRACKER_DOMAIN",
+          "UNUSUAL_COUNTRY",
+          "EXEC_FROM_TEMP",
+          "NEW_APP",
+          "ADHOC_SIGNED"
+        ],
+        "registrable": "google-analytics.com",
+        "remoteIp": "81.2.69.142",
+        "risk": "medium",
+        "score": 55,
+        "status": "new",
+        "teamId": null
+      },
+      {
+        "alertId": 1,
+        "app": "Agent",
+        "appId": 1,
+        "asn": null,
+        "category": "security",
+        "country": "GB",
+        "firstSeenUs": 691200000000,
+        "flowId": 2,
+        "hitCount": 1,
+        "host": null,
+        "lastFlowId": 2,
+        "lastSeenUs": 691200001000,
+        "primarySignal": "INVALID_SIGNATURE",
+        "reasons": [
+          "INVALID_SIGNATURE",
+          "SIGNER_CHANGED",
+          "UNUSUAL_COUNTRY",
+          "NO_SNI",
+          "EXEC_FROM_TEMP",
+          "BACKGROUND_PROCESS",
+          "NONSTANDARD_PORT"
+        ],
+        "registrable": null,
+        "remoteIp": "81.2.69.142",
+        "risk": "high",
+        "score": 92,
+        "status": "new",
+        "teamId": "FIXTURENEW"
+      }
+    ],
+    "arcs": [
+      [
+        "path:/tmp/Adhoc",
+        "GB",
+        0.0,
+        0.0
+      ],
+      [
+        "path:/tmp/Agent",
+        "GB",
+        0.0,
+        0.0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "GB",
+        726895.625,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "path:/tmp/Agent",
+        "81.2.69.142",
+        132,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        108,
+        0
+      ],
+      [
+        "path:/tmp/Adhoc",
+        "81.2.69.142",
+        90,
+        0
+      ],
+      [
+        "path:/tmp/Unsigned",
+        "81.2.69.142",
+        10805071,
+        0
+      ]
+    ],
+    "frameXxh64": "4fdb79ac5798328a",
+    "nodes": [
+      "GB"
+    ],
+    "second": 691204,
+    "upBps": 726895.625
+  }
+]

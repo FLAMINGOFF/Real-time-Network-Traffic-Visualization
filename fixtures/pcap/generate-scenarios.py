@@ -48,15 +48,19 @@ def proc(pid, comm, path, bundle=None, responsible=None):
 def expected(port, target, dport, group, proto="TCP", **fields):
     return dict(localPort=port, remoteIp=target, remotePort=dport, groupKey=group, proto=proto, **fields)
 
-def save(stem, records, processes, truth, sockets=None):
+def save(stem, records, processes, truth, sockets=None, epoch_us=100_000_000):
     stem = "synthetic-" + stem
     with (ROOT / (stem+".pcap")).open("wb") as out:
         out.write(struct.pack("<IHHIIII", 0xa1b2c3d4,2,4,0,0,65535,258))
         for us, data in records:
-            sec, micros = divmod(100_000_000+us,1_000_000)
-            out.write(struct.pack("<IIII",sec,micros,len(data),len(data))+data)
+            sec, micros = divmod(epoch_us+us,1_000_000)
+            # The rule matrix uses short snapshots of synthetic large IPv4 packets.
+            wire_len = 108+struct.unpack_from("!H",data,110)[0] if data[108]>>4 == 4 else len(data)
+            out.write(struct.pack("<IIII",sec,micros,len(data),wire_len)+data)
     side = {"localAddresses":[CLIENT,"127.0.0.1"],"processes":processes,"sockets":sockets or []}
     for suffix,value in [(".procs.json",side),(".attribution.json",truth)]:
+        if value is None:
+            continue
         (ROOT/(stem+suffix)).write_text(json.dumps(value,indent=2,sort_keys=True)+"\n",encoding="utf-8",newline="\n")
 
 def dns(reply):
@@ -65,10 +69,12 @@ def dns(reply):
     rr=b"\xc0\x0c"+struct.pack("!HHIH",1,1,60,4)+ipaddress.ip_address(SERVER).packed
     return header+question+(rr if reply else b"")
 
-def hello(host):
-    server=host.encode("ascii")
-    names=struct.pack("!HBH",3+len(server),0,len(server))+server
-    ext=struct.pack("!HH",0,len(names))+names
+def hello(host=None, extra=b""):
+    ext=extra
+    if host is not None:
+        server=host.encode("ascii")
+        names=struct.pack("!HBH",3+len(server),0,len(server))+server
+        ext+=struct.pack("!HH",0,len(names))+names
     content=b"\x03\x03"+bytes(32)+b"\0\0\x02\x13\x01\x01\0"+struct.pack("!H",len(ext))+ext
     handshake=b"\x01"+len(content).to_bytes(3,"big")+content
     return b"\x16\x03\x03"+struct.pack("!H",len(handshake))+handshake
@@ -115,3 +121,62 @@ save("vm-nat",[(0,frame(guest,SERVER,50050,443,iface="bridge100",flags=2)),
                (1_102_000,frame(CLIENT,SERVER,50150,443,b"abc",iface="en0",seq=101))],[],
     [expected(50050,SERVER,443,"synthetic:forwarded:bridge100",path="forwarded",natCopy=False),
      expected(50150,SERVER,443,"synthetic:unknown",natCopy=True)])
+
+def extension(number, data):
+    return struct.pack("!HH",number,len(data))+data
+
+# Hop-by-hop → fragment → UDP. The second record has no transport header.
+v6_local="2001:db8:1::10"
+v6_remote="2001:db8:2::20"
+src6=ipaddress.ip_address(v6_local).packed
+dst6=ipaddress.ip_address(v6_remote).packed
+udp=bytearray(struct.pack("!HHHH",50060,33434,32,0)+bytes(range(24)))
+struct.pack_into("!H",udp,6,checksum(src6+dst6+struct.pack("!I3xB",len(udp),17)+bytes(udp)) or 65535)
+tap=frame(CLIENT,SERVER,0,0,pid=100,comm="Safari")[:108]
+def fragment(offset,more,part):
+    payload=b"\x2c\0"+bytes(6)+struct.pack("!BBHI",17,0,offset|more,0xf00d)+part
+    return tap+struct.pack("!IHBB16s16s",6<<28,len(payload),0,64,src6,dst6)+payload
+save("ipv6-fragments",[(0,fragment(0,1,udp[:16])),(1_100_000,fragment(16,0,udp[16:]))],
+     [browser],[expected(50060,v6_remote,33434,safari,"UDP",bytesUp=144,pktsUp=2)])
+
+# X25519MLKEM768-sized opaque test key share and an ECH outer extension.
+# The synthetic bytes test parsing, without establishing a cryptographic session.
+share=struct.pack("!HH",0x11ec,1216)+bytes((i*17)%256 for i in range(1216))
+ech_outer=struct.pack("!BHHBH",0,1,1,7,32)+bytes(32)+struct.pack("!H",32)+bytes(32)
+extra=extension(0x33,struct.pack("!H",len(share))+share)+extension(0xfe0d,ech_outer)
+outer=hello("public.example",extra)
+save("ech-and-pq",[
+    (0,frame(CLIENT,DNS,50070,53,dns(False),proto=17,pid=100,comm="Safari")),
+    (20_000,frame(DNS,CLIENT,53,50070,dns(True),proto=17,pid=100,comm="Safari",outbound=False)),
+    (100_000,frame(CLIENT,SERVER,50071,443,iface="en0",pid=100,comm="Safari",flags=2,seq=99)),
+    (700_000,frame(CLIENT,SERVER,50071,443,outer[:1000],pid=100,comm="Safari")),
+    (1_100_000,frame(CLIENT,SERVER,50071,443,outer[1000:],pid=100,comm="Safari",seq=1100))],
+    [browser],[expected(50070,DNS,53,safari,"UDP"),expected(50071,SERVER,443,safari,
+    host="observed.example",nameSource="dns",outerSni="public.example",pqKex=True,ech=True)])
+
+# A fictitious user previously trusted a different signing team. Feed the short
+# historical prelude separately so snapshots of the rule exercise cover four seconds.
+previous=proc(611,"Agent","/tmp/Agent")
+previous.update(signing="developerId",teamId="FIXTUREOLD")
+save("rules-synthetic.seed",[(0,frame(CLIENT,SERVER,51000,80,b"old",pid=611,comm="Agent"))],
+    [previous],None,epoch_us=1_000_000)
+
+public="81.2.69.142" # public address from MaxMind's test database; no packets are transmitted.
+agent=dict(previous,signing="invalid",teamId="FIXTURENEW",background=True)
+unsigned=dict(proc(612,"Unsigned","/tmp/Unsigned"),signing="unsigned",background=True)
+adhoc=dict(proc(613,"Adhoc","/tmp/Adhoc"),signing="adHoc")
+records=[
+    (0,frame(CLIENT,public,50080,4444,flags=2,seq=99,pid=611,comm="Agent")),
+    (1_000,frame(CLIENT,public,50080,4444,hello(),pid=611,comm="Agent")),
+    (2_000,frame(CLIENT,public,50081,443,hello("9.8.7.6"),pid=612,comm="Unsigned")),
+    (3_000,frame(CLIENT,public,50082,80,b"GET / HTTP/1.1\r\nHost: www.google-analytics.com\r\n\r\n",pid=613,comm="Adhoc")),
+]
+# Capture only headers. Sizes/checksums refer to the full on-wire, zero-filled datagram.
+template=frame(CLIENT,public,50083,34567,bytes(60_000),proto=17,pid=612,comm="Unsigned")[:136]
+records.extend((10_000+i*20_000,template) for i in range(180))
+records.append((4_100_000,frame(CLIENT,public,50083,34567,b"end",proto=17,pid=612,comm="Unsigned")))
+save("rules-synthetic",records,[agent,unsigned,adhoc],[
+    expected(50080,public,4444,"path:/tmp/Agent"),expected(50081,public,443,"path:/tmp/Unsigned"),
+    expected(50082,public,80,"path:/tmp/Adhoc",nameSource="httpHost"),
+    expected(50083,public,34567,"path:/tmp/Unsigned","UDP",bytesUp=180*60_028+31)
+],epoch_us=8*86_400_000_000)

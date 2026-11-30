@@ -8,6 +8,7 @@ struct MainWindow: View {
   @Environment(\.colorSchemeContrast) private var contrast
   @AppStorage("ui.quality") private var quality = "auto"
   @AppStorage("ui.bloom") private var bloom = true
+  @AppStorage("ui.labels") private var labels = true
   @AppStorage("ui.autoRotate") private var autoRotate = true
   @AppStorage("ui.colorblind") private var alternate = false
   @AppStorage("ui.homeCity") private var homeCity = ""
@@ -214,7 +215,7 @@ struct MainWindow: View {
         Color(red: 0.025, green: 0.05, blue: 0.09)
         GlobeView(
           model: model, reducedMotion: reduced, autoRotate: autoRotate, alternate: alternate,
-          quality: quality, contrast: contrast == .increased, bloom: bloom,
+          quality: quality, contrast: contrast == .increased, bloom: bloom, labels: labels,
           home: CityCatalog.coordinate(for: homeCity), hover: $hover, renderError: $renderError)
         if let renderError {
           ContentUnavailableView(

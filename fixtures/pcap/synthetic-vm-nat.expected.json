@@ -1,0 +1,66 @@
+[
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "synthetic:forwarded:bridge100",
+        "Unknown",
+        25.284822463989258,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "synthetic:forwarded:bridge100",
+        "203.0.113.10",
+        40,
+        0
+      ],
+      [
+        "synthetic:unknown",
+        "203.0.113.10",
+        40,
+        0
+      ]
+    ],
+    "frameXxh64": "c1f0d5da37efdd26",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 100,
+    "upBps": 25.284822463989258
+  },
+  {
+    "alerts": [],
+    "arcs": [
+      [
+        "synthetic:forwarded:bridge100",
+        "Unknown",
+        25.938560485839844,
+        0.0
+      ]
+    ],
+    "downBps": 0.0,
+    "flows": [
+      [
+        "synthetic:forwarded:bridge100",
+        "203.0.113.10",
+        83,
+        0
+      ],
+      [
+        "synthetic:unknown",
+        "203.0.113.10",
+        83,
+        0
+      ]
+    ],
+    "frameXxh64": "d72ea1efece8c897",
+    "nodes": [
+      "Unknown"
+    ],
+    "second": 101,
+    "upBps": 25.938560485839844
+  }
+]
