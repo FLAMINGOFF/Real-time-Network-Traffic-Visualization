@@ -13,7 +13,34 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. Reference-machine measurements are pending.
 
-## Hosted macOS measurements, 30 November 2026
+## Hosted macOS candidate, 30 November 2026
+
+GitHub Actions measured commit `cf1ad1bc8ee423defd5d798c0378fd29753174e3` on a 3-vCPU, 7 GiB arm64 VirtualMac2,1 with macOS 26.7.2 and Xcode 26.3. The SHA-256 of the original engine and capture artifact is `8f370792fc6be74bf939728f91273fcadc7217c3d5c71daa326947ff6507ad07`. [Workflow](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46412611357) · [Runner configuration](measurements/macos26-46412611357/configuration.txt)
+
+The resident engine held 100,000 UDP flows for 720 ticks. Each 100 ms of simulated time delivered 1,000 records before the timed call to `advance`. Individual calls took 3.30 ms at p50, 7.32 ms at p95 and 8.97 ms at p99, with a 17.44 ms maximum. This run meets the 10 ms resident-tick p99 target on the hosted configuration. [Raw tick timings](measurements/macos26-46412611357/tick-latency.json)
+
+Criterion measured the following workloads in release mode. Each percentile describes ten per-sample means. The fresh-engine benchmark creates and fills a new engine before each timed `advance`. Its p99 was 33.05 ms. [Criterion results](measurements/macos26-46412611357/criterion.json)
+
+| CPU workload | p50 | p99 |
+| --- | ---: | ---: |
+| Ingest 1,024 packet records | 1.14 ms (895,873 records/s) | 1.25 ms |
+| Advance a freshly populated 100,000-flow engine | 18.84 ms | 33.05 ms |
+| Publish the capped render frame | 14.18 ms | 20.95 ms |
+| Publish a live frame after 5,000 of 100,000 flows change | 13.91 ms | 20.11 ms |
+| Publish the 5-minute window after the same rotating updates | 17.73 ms | 20.48 ms |
+| Lay out 600 stars with 3,000 edges | 1.02 ms | 1.12 ms |
+| Sort 100,000 connections and return a fresh 500-row page | 8.08 ms | 15.63 ms |
+
+The loopback harness sustained each rate for 60 seconds. At 1 Gbit/s the helper received about 19,003 records/s, reported zero drops and used 11.76% of one core. The design's small-packet workload calls for roughly 130,000 packets/s. At 5 Gbit/s the kernel reported 533 drops. Interface, client and record drop counters stayed at zero in both runs. [Capture counters](measurements/macos26-46412611357/capture.jsonl)
+
+| Received rate | Captured records | Kernel drops | Helper CPU, one-core basis | Final RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 0.99994 Gbit/s | 1,140,200 | 0 | 11.76% | 21.25 MiB |
+| 4.99988 Gbit/s | 5,602,174 | 533 | 41.58% | 25.66 MiB |
+
+All three native XCTest performance cases passed on the arm64 runner. Five timed samples in the Debug app averaged 385 ms to fetch and decode 500 rows through the Swift client, 32 ms to update and upload the stress scene, and 15 ms to render the 1600×1000 labeled globe offscreen. Physical display frame intervals and reference-machine GPU execution times still require a presentation trace. [Native measurement job](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46412611357/job/141827109322)
+
+## Earlier hosted macOS measurements, 30 November 2026
 
 The GitHub arm64 runner used macOS 26.7.2, Xcode 26.3 and a VirtualMac2,1 with 3 virtual CPUs and 7 GiB of RAM. The build used the PR merge commit `3da6e3398e58e9a04fe4a9235a3c8ee702e422d3`. Criterion collected 10 samples per benchmark. Percentiles here describe sorted per-sample mean times. [Workflow and logs](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46400075089) · [Runner configuration](measurements/macos26-46400075089/configuration.txt) · [Criterion results](measurements/macos26-46400075089/criterion.json)
 
@@ -32,6 +59,19 @@ The CLI throughput harness generated TCP traffic on loopback for 60 seconds at e
 | 4.99988 Gbit/s | 5,640,680 | 31.12% | 26.50 MiB |
 
 Run `make swift-bench` on a Mac to measure 500-row queries, instance uploads and a 1600×1000 offscreen rendering of the labeled stress globe. XCTest records elapsed time, CPU and memory in its result bundle.
+
+## Resident engine on Apple M3, 30 November 2026
+
+On macOS 27.2 with 8 GiB of RAM, `cargo bench --locked -p ng-engine --bench tick_latency` timed 720 individual calls to `advance` on one engine per process. Each 100 ms of simulated time updated 1,000 of 100,000 existing UDP flows. Baseline and candidate used the same workload. Each p99 is the nearest-rank percentile of the 720 wall-clock samples.
+
+| Process order | Baseline p99 | Candidate p99 | System swap-in during baseline / candidate |
+| --- | ---: | ---: | ---: |
+| Baseline, then candidate | 5.89 ms | 43.48 ms | 76 / 414 MiB |
+| Candidate, then baseline | 121.12 ms | 56.24 ms | 590 / 362 MiB |
+
+Both candidate runs exceeded the 10 ms target. The second process in each pair had more system-wide swap-in and a higher p99. Relative speed under these conditions varied with run order. [Source fingerprints, raw samples and development trials](measurements/m3-macos27-20261130/tick-latency.json)
+
+Separate engine-only processes loaded the same data and applied a single update. For the UDP workload, baseline and candidate physical footprints were 290.7 and 129.9 MiB. For the 100,000-flow, 5,000-route demo they were 308.0 and 145.6 MiB. The experiment excludes the GUI, renderer, capture helper and writable history store. Full-application memory acceptance remains pending. [Raw process and allocator counters](measurements/m3-macos27-20261130/engine-memory.json)
 
 ## Windows CPU profiling, 30 November 2026
 
