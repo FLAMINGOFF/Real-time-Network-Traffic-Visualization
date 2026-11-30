@@ -51,7 +51,11 @@ final class HelperController {
       if openSession { try await client.open(.helper) }
       _ = try await client.commandResult("helper.shutdown_uninstall", data: Data("{}".utf8))
     }
-    try await service.unregister()
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      service.unregister { @Sendable error in
+        if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+      }
+    }
   }
 
   func settings() { SMAppService.openSystemSettingsLoginItems() }
