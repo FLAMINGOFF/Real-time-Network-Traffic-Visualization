@@ -1,6 +1,6 @@
 //! Validate the entire distribution archive before replacing a database.
 use flate2::read::GzDecoder;
-use maxminddb::{MaxMindDBError, Reader};
+use maxminddb::Reader;
 use std::io::{Read, Write};
 use std::path::Path;
 
@@ -95,10 +95,10 @@ fn extract(input: impl Read, edition: &str, now: u64) -> Result<Archive, String>
     }
     // No match is valid; corruption at a database search path is an error.
     for ip in ["1.1.1.1", "8.8.8.8", "2606:4700::1111"] {
-        match reader.lookup::<super::Entry>(ip.parse().unwrap()) {
-            Ok(_) | Err(MaxMindDBError::AddressNotFoundError(_)) => {}
-            Err(e) => return Err(e.to_string()),
-        }
+        reader
+            .lookup(ip.parse().unwrap())
+            .and_then(|v| v.decode::<super::Entry>())
+            .map_err(|e| e.to_string())?;
     }
     Ok(Archive {
         mmdb: data,
@@ -115,7 +115,7 @@ pub fn validate_archive<R: Read>(
     extract(input, edition, now_epoch).map(|a| a.mmdb)
 }
 
-fn write_file(directory: &Path, name: &str, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write_file(directory: &Path, name: &str, data: &[u8]) -> Result<(), String> {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -148,14 +148,7 @@ pub fn install_maxmind_archive<R: Read>(
         &data.copyright,
     )?;
     write_file(directory, &format!("{edition}.mmdb"), &data.mmdb)?;
-    let path = directory.join("state.json");
-    let mut state = match std::fs::read(&path) {
-        Ok(b) if b.len() <= 64 * 1024 => serde_json::from_slice::<serde_json::Value>(&b)
-            .ok()
-            .filter(|v| v.is_object())
-            .unwrap_or_else(|| serde_json::json!({})),
-        _ => serde_json::json!({}),
-    };
+    let mut state = read_state(directory);
     state[edition] =
         serde_json::json!({"buildEpoch":data.epoch,"installedAt":now_epoch,"source":"maxmind"});
     write_file(
@@ -163,4 +156,60 @@ pub fn install_maxmind_archive<R: Read>(
         "state.json",
         &serde_json::to_vec(&state).map_err(|e| e.to_string())?,
     )
+}
+pub(crate) fn read_state(directory: &Path) -> serde_json::Value {
+    let mut bytes = vec![];
+    std::fs::File::open(directory.join("state.json"))
+        .and_then(|f| f.take(65537).read_to_end(&mut bytes))
+        .ok();
+    if bytes.len() <= 65536
+        && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes)
+        && v.is_object()
+    {
+        v
+    } else {
+        serde_json::json!({})
+    }
+}
+pub(crate) fn write_state(directory: &Path, state: &serde_json::Value) -> Result<(), String> {
+    write_file(
+        directory,
+        "state.json",
+        &serde_json::to_vec(state).map_err(|e| e.to_string())?,
+    )
+}
+/// Expire an obsolete managed edition after an unsuccessful explicit update.
+pub fn record_update_failure(directory: &Path, edition: &str, now: u64) -> Result<(), String> {
+    if !matches!(edition, "GeoLite2-City" | "GeoLite2-ASN") {
+        return Err("invalid database edition".into());
+    }
+    let mut state = read_state(directory);
+    if state[edition]["source"] != "maxmind" {
+        return Ok(());
+    }
+    state[edition]["lastFailure"] = serde_json::json!(now);
+    let epoch = state[edition]["buildEpoch"]
+        .as_u64()
+        .ok_or("invalid database state")?;
+    if now.saturating_sub(epoch) > 30 * DAY {
+        let path = directory.join(format!("{edition}.mmdb"));
+        if path.is_file() {
+            let reader = super::open_if_exists(
+                &path,
+                edition
+                    .split('-')
+                    .next_back()
+                    .unwrap()
+                    .to_ascii_lowercase()
+                    .as_str(),
+            )?
+            .ok_or("missing database")?;
+            if reader.metadata.database_type == edition && reader.metadata.build_epoch == epoch {
+                drop(reader);
+                std::fs::remove_file(path).map_err(|e| e.to_string())?;
+            }
+        }
+        state[edition]["expired"] = serde_json::json!(true);
+    }
+    write_state(directory, &state)
 }

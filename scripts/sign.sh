@@ -10,7 +10,7 @@ plist="$app/Contents/Library/LaunchDaemons/$label.helper.plist"
 if [[ "$mode" == --sign ]]; then
   id=${SIGN_IDENTITY:?Developer ID Application identity required}
   codesign --force --timestamp --options runtime --identifier "$label.helper" --sign "$id" "$helper"
-  codesign --force --timestamp --options runtime --sign "$id" "$app"
+  codesign --force --timestamp --options runtime --entitlements apps/macos/Config/NetGlobe.entitlements --sign "$id" "$app"
 elif [[ "$mode" != --verify ]]; then exit 1; fi
 codesign --verify --strict --deep --verbose=2 "$app"
 for item in "$helper" "$app"; do
@@ -24,3 +24,4 @@ done
 xcrun lipo "$helper" -verify_arch arm64 x86_64
 xcrun lipo "$app/Contents/MacOS/NetGlobe" -verify_arch arm64 x86_64
 plutil -lint "$plist"
+cmp "$plist" "apps/macos/LaunchDaemons/$label.helper.plist"

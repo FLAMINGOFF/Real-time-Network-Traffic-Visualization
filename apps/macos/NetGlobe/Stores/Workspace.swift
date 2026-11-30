@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import OSLog
 import UniformTypeIdentifiers
 
 struct ActivityPoint: Identifiable {
@@ -12,9 +13,15 @@ struct ActivityPoint: Identifiable {
 
 @MainActor @Observable
 final class Workspace {
+  private let log = Logger(subsystem: "io.github.flamingoff.netglobe", category: "engine")
   let client = EngineClient()
   let helper = HelperController()
   let subscriptions = TrackerSubscriptionUpdater()
+  let geo = GeoMaintenance()
+  let notifications = NotificationManager()
+  let presence = ApplicationMonitor()
+  var confirmNotificationTrust: AlertRow?
+  var awaitingApproval = false
   var source = TrafficSource.demo("demo")
   var tab = WorkspaceTab.globe
   var frame = TrafficFrame()
@@ -34,6 +41,7 @@ final class Workspace {
   var window = "live"
   var started = false
   @ObservationIgnored private var poller: Task<Void, Never>?
+  @ObservationIgnored private var maintenance: Task<Void, Never>?
   private var generation = 0
 
   var status: String {
@@ -55,25 +63,84 @@ final class Workspace {
   func begin() {
     guard !started else { return }
     started = true
-    var initial = TrafficSource.demo("demo")
+    helper.refresh()
+    var initial: TrafficSource =
+      UserDefaults.standard.bool(forKey: "capture.preferLocal") && helper.status == .enabled
+      ? .helper : .demo("demo")
     #if DEBUG
       let defaults = UserDefaults.standard
       if let replay = defaults.string(forKey: "NGReplay") {
         initial = .replay(URL(fileURLWithPath: replay))
+      } else if defaults.string(forKey: "NGSource") == "devHelper" {
+        initial = .devHelper
       } else if let value = defaults.string(forKey: "NGSource"), value.hasPrefix("synthetic:") {
         initial = .demo(String(value.dropFirst("synthetic:".count)))
       }
     #endif
+    notifications.onOpen = { [weak self] id, trust in
+      guard let self else { return }
+      self.tab = .alerts
+      if self.source.localCapture, let alert = self.alerts.first(where: { $0.id == id }) {
+        self.select(.alert(alert.id))
+        if trust { self.confirmNotificationTrust = alert }
+      }
+    }
+    maintenance = Task { [weak self] in
+      while !Task.isCancelled {
+        guard let self else { return }
+        self.helper.refresh()
+        if self.awaitingApproval && self.helper.status == .enabled {
+          self.activate(.helper)
+        }
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+      }
+    }
     activate(initial)
   }
 
+  func requestCapture() {
+    helper.refresh()
+    if helper.status == .enabled {
+      activate(.helper)
+      return
+    }
+    if helper.status == .notRegistered || helper.status == .notFound {
+      helper.register()
+    }
+    awaitingApproval = helper.issue == nil && helper.status == .requiresApproval
+    if helper.status == .enabled { activate(.helper) }
+  }
+
+  func removeHelper(repair: Bool = false) async {
+    awaitingApproval = false
+    helper.issue = nil
+    do {
+      let live = source == .helper
+      let cleanup = live ? client : EngineClient()
+      do {
+        try await helper.removeService(client: cleanup, openSession: !live)
+      } catch {
+        if !live { await cleanup.close() }
+        throw error
+      }
+      if !live { await cleanup.close() }
+      if live { activate(.demo("demo")) }
+      if repair { requestCapture() }
+    } catch { helper.issue = error.localizedDescription }
+  }
+
   func activate(_ next: TrafficSource) {
+    awaitingApproval = false
+    UserDefaults.standard.set(next == .helper, forKey: "capture.preferLocal")
     generation += 1
     let token = generation
     let previous = poller
     previous?.cancel()
     source = next
-    subscriptions.reset(localCapture: next == .helper)
+    confirmNotificationTrust = nil
+    presence.stop()
+    notifications.reset()
+    subscriptions.reset(localCapture: next.localCapture)
     connecting = true
     issue = nil
     frame = TrafficFrame()
@@ -91,9 +158,17 @@ final class Workspace {
       await previous?.value
       guard !Task.isCancelled else { return }
       do {
+        log.info("engine.open")
         try await client.open(next)
         guard generation == token else { return }
         connecting = false
+        log.info("engine.ready")
+        let home = UserDefaults.standard.string(forKey: "ui.homeCity") ?? ""
+        sendHome(home)
+        if next.localCapture {
+          presence.start(self)
+          send("settings.set", ["patch": ["notificationsEnabled": notifications.enabled]])
+        }
         var tick = 0
         var lastAlertCount = 0
         while !Task.isCancelled {
@@ -101,8 +176,11 @@ final class Workspace {
           guard generation == token else { return }
           if let snapshot { frame = snapshot }
           if tick % 10 == 0 {
-            helper.refresh()
-            if tick % 600 == 0 { Task { await subscriptions.refreshIfDue(client: client) } }
+            if tick != 0 && tick % 300 == 0 { presence.idle() }
+            if tick % 600 == 0 {
+              Task { await subscriptions.refreshIfDue(client: client) }
+              if next.localCapture { Task { await geo.refreshIfDue(client: client) } }
+            }
             if let failure = await client.lastFailure(), token == generation { issue = failure }
             await refreshTables(token: token)
             if generation == token, frame.sequence > 0 {
@@ -123,6 +201,7 @@ final class Workspace {
       } catch is CancellationError {
       } catch {
         guard generation == token else { return }
+        log.error("engine.failed")
         connecting = false
         issue = error.localizedDescription
       }
@@ -139,6 +218,7 @@ final class Workspace {
       if filter == current { flowPage = flows }
       alerts = alertRows
       countries = ranking
+      if source.localCapture { await notifications.receive(alertRows) }
     } catch {
       if token == generation { issue = error.localizedDescription }
     }
@@ -160,6 +240,7 @@ final class Workspace {
     do {
       let data = try JSONSerialization.data(withJSONObject: args)
       Task {
+        guard generation == token else { return }
         do { try await client.command(name, data: data) } catch {
           if token == generation { issue = error.localizedDescription }
         }
@@ -175,6 +256,12 @@ final class Workspace {
     ]
     panel.canChooseDirectories = false
     if panel.runModal() == .OK, let url = panel.url { activate(.replay(url)) }
+  }
+
+  func sendHome(_ city: String) {
+    let value: Any = city.isEmpty ? NSNull() as Any : city as Any
+    send("settings.set", ["patch": ["homeCityId": value]])
+    cameraReset += 1
   }
 
   func select(_ value: Selection?) {
@@ -200,8 +287,11 @@ final class Workspace {
   }
 
   func shutdown() async {
+    log.info("engine.stop")
+    presence.stop()
     generation += 1
     poller?.cancel()
+    maintenance?.cancel()
     await poller?.value
     await client.close()
   }

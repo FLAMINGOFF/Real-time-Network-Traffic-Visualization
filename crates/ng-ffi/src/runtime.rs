@@ -1,4 +1,9 @@
-use crate::{layout::NgFrameHeader, model::NgFrame, *};
+use crate::location::Home;
+use crate::{
+    layout::NgFrameHeader,
+    model::{FrameBuilder, NgFrame},
+    *,
+};
 use arc_swap::ArcSwapOption;
 use ng_engine::Engine;
 use serde_json::{Value, json};
@@ -32,12 +37,15 @@ pub(crate) struct Config {
 
 struct Shared {
     config: Config,
+    #[cfg(target_os = "macos")]
+    capture: Mutex<ng_proto::CaptureConfig>,
     engine: Mutex<Engine>,
     frame: ArcSwapOption<NgFrame>,
+    frame_builder: Mutex<FrameBuilder>,
     seq: AtomicU64,
     source_state: AtomicU8,
     failed: AtomicBool,
-    home: (f32, f32),
+    home: Mutex<Home>,
     sink: Option<Sink>,
 }
 
@@ -69,24 +77,27 @@ fn source_name(kind: u32) -> &'static str {
     }
 }
 
-fn home(config: &Config) -> (f32, f32) {
-    if config.kind == NG_SOURCE_SYNTHETIC {
-        return (37.7749, -122.4194);
-    }
-    let Ok(bytes) = std::fs::read(config.resources.join("timezones.json")) else {
-        return (0.0, 0.0);
-    };
-    let Ok(map) = serde_json::from_slice::<Value>(&bytes) else {
-        return (0.0, 0.0);
-    };
-    let city = &map[&config.timezone];
-    (
-        city["lat"].as_f64().unwrap_or_default() as f32,
-        city["lon"].as_f64().unwrap_or_default() as f32,
-    )
-}
-
 impl Shared {
+    fn query(&self, request: &str) -> String {
+        let engine = self.engine.lock().unwrap();
+        if let Ok(input) = serde_json::from_str::<Value>(request)
+            && let Some(op @ ("nodes.get" | "arcs.get" | "star.get")) = input["op"].as_str()
+        {
+            let key = match op {
+                "nodes.get" => "nodeId",
+                "arcs.get" => "arcId",
+                _ => "entityId",
+            };
+            let Some(id) = input["args"][key].as_u64() else {
+                return json!({"ok":false,"error":{"code":"invalid_arg","message":format!("expected {key}")}}).to_string();
+            };
+            return match self.frame.load().as_ref().and_then(|f| f.inspect(&engine, op, id)) {
+                Some(value) => json!({"ok":true,"result":value}),
+                None => json!({"ok":false,"error":{"code":"not_found","message":"item is no longer visible"}}),
+            }.to_string();
+        }
+        engine.query(request)
+    }
     fn set_status(&self, state: u8, status: &str) {
         self.source_state.store(state, Ordering::Release);
         if let Ok(mut engine) = self.engine.lock() {
@@ -95,14 +106,16 @@ impl Shared {
     }
 
     fn publish(&self, engine: &Engine, time: u64) {
+        let home = self.home.lock().unwrap();
         let header = NgFrameHeader {
             magic: 0x3146474e,
             abi_version: NG_ABI_VERSION,
             seq: self.seq.fetch_add(1, Ordering::Relaxed) + 1,
             engine_time_us: time,
-            home_lat: self.home.0,
-            home_lon: self.home.1,
-            home_radius_km: 1500.0,
+            home_lat: home.lat,
+            home_lon: home.lon,
+            home_radius_km: home.radius,
+            alert_new_count: engine.new_alert_count(),
             source_kind: self.config.kind as u8,
             source_state: self.source_state.load(Ordering::Acquire),
             flags: if self.config.kind >= NG_SOURCE_SYNTHETIC {
@@ -112,8 +125,36 @@ impl Shared {
             },
             ..Default::default()
         };
-        self.frame
-            .store(Some(Arc::new(NgFrame::build(engine.render_rows(), header))));
+        let frame = self
+            .frame_builder
+            .lock()
+            .unwrap()
+            .build_for_engine(engine, header);
+        self.frame.store(Some(Arc::new(frame)));
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn configure_capture(capture: &mut ng_proto::CaptureConfig, settings: &Value) {
+    if let Some(ifaces) = settings.get("interfaces") {
+        capture.interfaces = if let Some(names) = ifaces.as_array() {
+            ng_proto::InterfaceSelection::Only(
+                names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect(),
+            )
+        } else {
+            ng_proto::InterfaceSelection::All
+        };
+    }
+    if let Some(enabled) = settings["loopbackCapture"].as_bool() {
+        capture.loopback = if enabled {
+            ng_proto::LoopbackMode::Control
+        } else {
+            ng_proto::LoopbackMode::Off
+        };
     }
 }
 
@@ -138,12 +179,25 @@ impl NgEngine {
             engine.open_store(&config.data).map_err(|_| NG_E_STORE)?;
         }
         engine.set_source(source_name(config.kind), "stopped");
+        let settings: Value =
+            serde_json::from_str(&engine.query(r#"{"op":"settings.get"}"#)).unwrap_or_default();
+        let home = Home::resolve(&config, &settings["result"]["homeCityId"]);
+        home.apply(&mut engine);
+        #[cfg(target_os = "macos")]
+        let capture = {
+            let mut capture = ng_proto::CaptureConfig::default();
+            configure_capture(&mut capture, &settings["result"]);
+            Mutex::new(capture)
+        };
         Ok(Self {
             shared: Arc::new(Shared {
-                home: home(&config),
+                home: Mutex::new(home),
+                #[cfg(target_os = "macos")]
+                capture,
                 config,
                 engine: Mutex::new(engine),
                 frame: ArcSwapOption::empty(),
+                frame_builder: Mutex::new(FrameBuilder::default()),
                 seq: 0.into(),
                 source_state: 7.into(),
                 failed: false.into(),
@@ -253,12 +307,7 @@ impl NgEngine {
                     .try_send(Work::Query(request, send))
                     .map_err(|_| NG_E_BUSY)?;
             } else {
-                return Ok(self
-                    .shared
-                    .engine
-                    .lock()
-                    .map_err(|_| NG_E_PANIC)?
-                    .query(&request));
+                return Ok(self.shared.query(&request));
             }
         }
         Ok(receive
@@ -292,6 +341,7 @@ impl NgEngine {
                     | "baseline.relearn"
                     | "geo.install_archive"
                     | "geo.import_mmdb"
+                    | "helper.shutdown_uninstall"
                     | "trackers.import"
                     | "trackers.apply_update"
                     | "trackers.set_enabled"
@@ -379,12 +429,8 @@ impl Replay {
 
 fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSender<Vec<u8>>) {
     let cfg = &shared.config;
-    let mut event_seq = 0u64;
-    let mut emit = |kind: &str, data: Value| {
-        event_seq += 1;
-        let data = json!({"type":kind,"seq":event_seq,"data":data});
-        let _ = events.try_send(data.to_string().into_bytes());
-    };
+    let mut events = crate::events::Events::new(events);
+    events.emit("engine.state", json!({"state":"running"}));
     {
         let mut engine = shared.engine.lock().unwrap();
         let fallback = cfg.resources.join("GeoFallback/dbip-country-lite.mmdb");
@@ -426,10 +472,11 @@ fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSen
         if Instant::now() >= deadline {
             let time = now_us();
             let state = shared.source_state.load(Ordering::Acquire);
+            events.flush();
             if state != last_state {
-                emit(
-                    "engine.state",
-                    json!({"sourceKind":cfg.kind,"sourceState":state}),
+                events.emit(
+                    "source.status",
+                    json!({"kind":source_name(cfg.kind),"status":state}),
                 );
                 last_state = state;
             }
@@ -444,25 +491,97 @@ fn core(shared: &Shared, stop: &AtomicBool, rx: Receiver<Work>, events: &SyncSen
         }
         match rx.recv_timeout(replay_wait.min(deadline.saturating_duration_since(Instant::now()))) {
             Ok(Work::Query(request, send)) => {
-                let _ = send.send(shared.engine.lock().unwrap().query(&request));
+                let _ = send.send(shared.query(&request));
             }
             Ok(Work::Command(cmd)) => {
-                let result = shared.engine.lock().unwrap().command(&cmd);
-                if let Ok(mut envelope) = serde_json::from_str::<Value>(&result) {
-                    if let Ok(request) = serde_json::from_str::<Value>(&cmd)
-                        && let Some(id) = request.get("requestId")
-                    {
-                        envelope["requestId"] = id.clone();
-                    }
-                    emit("command.result", envelope);
+                let request: Value = serde_json::from_str(&cmd).unwrap_or(Value::Null);
+                let mut envelope = if request["op"] == "helper.shutdown_uninstall" {
+                    shutdown_for_uninstall(cfg)
+                } else {
+                    let result = shared.engine.lock().unwrap().command(&cmd);
+                    serde_json::from_str(&result).unwrap_or_else(|_| {
+                        json!({"ok":false,"error":{"code":"internal","message":"invalid command result"}})
+                    })
+                };
+                if let Some(id) = request.get("requestId") {
+                    envelope["requestId"] = id.clone();
                 }
+                #[cfg(target_os = "macos")]
+                if envelope["ok"] == true {
+                    if request["op"] == "settings.set" {
+                        configure_capture(
+                            &mut shared.capture.lock().unwrap(),
+                            &request["args"]["patch"],
+                        );
+                    } else if request["op"] == "ui.system_proxy" {
+                        let mut ports: Vec<u16> = ["http", "https", "socks"]
+                            .iter()
+                            .filter_map(|key| {
+                                let item = &request["args"][*key];
+                                let host = item["host"].as_str()?.trim_matches(['[', ']']);
+                                let local = host.eq_ignore_ascii_case("localhost")
+                                    || host
+                                        .parse::<std::net::IpAddr>()
+                                        .is_ok_and(|ip| ip.is_loopback());
+                                if !local || item["enabled"] != true {
+                                    return None;
+                                }
+                                u16::try_from(item["port"].as_u64()?)
+                                    .ok()
+                                    .filter(|p| *p != 0)
+                            })
+                            .collect();
+                        ports.sort_unstable();
+                        ports.dedup();
+                        shared.capture.lock().unwrap().loopback_ports = ports;
+                    }
+                }
+                if envelope["ok"] == true
+                    && request["op"] == "settings.set"
+                    && let Some(choice) = request["args"]["patch"].get("homeCityId")
+                {
+                    let home = Home::resolve(cfg, choice);
+                    let mut engine = shared.engine.lock().unwrap();
+                    home.apply(&mut engine);
+                    *shared.home.lock().unwrap() = home;
+                }
+                if matches!(
+                    request["op"].as_str(),
+                    Some("geo.install_archive" | "geo.import_mmdb")
+                ) {
+                    events.emit("geo.installed",json!({"edition":request["args"]["edition"],"ok":envelope["ok"],"error":envelope.get("error")}));
+                }
+                events.emit("command.result", envelope);
             }
             #[cfg(target_os = "macos")]
-            Ok(Work::Helper(message)) => shared.engine.lock().unwrap().ingest_helper(*message),
+            Ok(Work::Helper(message)) => {
+                if let ng_proto::HelperMsg::Error(error) = &*message {
+                    events.emit(
+                        "helper.error",
+                        json!({"code":error.code,"fatal":error.fatal}),
+                    );
+                }
+                shared.engine.lock().unwrap().ingest_helper(*message);
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
+    events.emit("engine.state", json!({"state":"stopped"}));
+}
+
+fn shutdown_for_uninstall(config: &Config) -> Value {
+    #[cfg(target_os = "macos")]
+    if config.kind == NG_SOURCE_HELPER {
+        return match ng_procinfo::shutdown_helper(&config.version) {
+            Ok(()) => json!({"ok":true,"result":{}}),
+            Err(error) => {
+                json!({"ok":false,"error":{"code":"helper_shutdown","message":error.to_string()}})
+            }
+        };
+    }
+    let _ = config;
+    json!({"ok":false,"error":{"code":"unsupported","message":"requires the installed macOS capture source"}})
 }
 
 #[cfg(target_os = "macos")]
@@ -476,10 +595,10 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
         } else {
             ng_procinfo::connect_helper
         };
-        let connection = connect(&shared.config.version, &ng_proto::CaptureConfig::default());
+        let mut active = shared.capture.lock().unwrap().clone();
+        let connection = connect(&shared.config.version, &active);
         match connection {
             Ok(mut stream) => {
-                shared.set_status(1, "running");
                 delay = Duration::from_millis(250);
                 let mut ping = Instant::now();
                 // Bound idle reads. A timeout restarts the handshake so that a partial message
@@ -487,6 +606,18 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
                 while !stop.load(Ordering::Acquire) {
                     if ping.elapsed() >= Duration::from_secs(1) {
+                        let wanted = shared.capture.lock().unwrap().clone();
+                        if wanted != active {
+                            if ng_proto::write_client(
+                                &mut stream,
+                                &ClientMsg::StartCapture(wanted.clone()),
+                            )
+                            .is_err()
+                            {
+                                break;
+                            }
+                            active = wanted;
+                        }
                         if ng_proto::write_client(&mut stream, &ClientMsg::Ping { nonce: now_us() })
                             .is_err()
                         {
@@ -495,8 +626,19 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
                         ping = Instant::now();
                     }
                     match ng_proto::read_helper(&mut stream) {
-                        Ok(HelperMsg::Error(_)) | Err(_) => break,
+                        Ok(HelperMsg::Error(error)) if error.fatal => {
+                            let _ = tx.send(Work::Helper(Box::new(HelperMsg::Error(error))));
+                            break;
+                        }
+                        Err(_) => break,
                         Ok(message) => {
+                            match &message {
+                                HelperMsg::CaptureStarted(_) => shared.set_status(1, "running"),
+                                HelperMsg::CaptureStopped { .. } => {
+                                    shared.set_status(3, "disconnected")
+                                }
+                                _ => {}
+                            }
                             if tx.send(Work::Helper(Box::new(message))).is_err() {
                                 break;
                             }
@@ -508,6 +650,9 @@ fn helper_loop(shared: &Shared, stop: &AtomicBool, tx: &SyncSender<Work>) {
             }
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
                 shared.set_status(5, "unauthorized")
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+                shared.set_status(4, "versionMismatch")
             }
             Err(_) => shared.set_status(3, "disconnected"),
         }

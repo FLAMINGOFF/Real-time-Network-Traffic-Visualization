@@ -76,6 +76,18 @@ pub struct FlowRow {
     pub tcp_state: String,
     pub rtt_us: Option<u64>,
     pub initiated_locally: Option<bool>,
+    pub signing: ng_identity::Signing,
+    pub category: String,
+    pub location_uncertain: bool,
+    pub path: String,
+    pub proxy_app: Option<String>,
+    pub proxy_app_id: Option<u32>,
+    pub linked_flow_id: Option<u64>,
+    pub proxy_leg: bool,
+    pub location_accuracy_km: Option<f64>,
+    pub rtt_consistency: String,
+    pub organization: Option<String>,
+    pub team_id: Option<String>,
 }
 pub(crate) struct Flow {
     pub row: FlowRow,
@@ -91,6 +103,10 @@ pub(crate) struct Flow {
     pub tls_ip: bool,
     pub background: bool,
     pub apple: bool,
+    pub signing: ng_identity::Signing,
+    pub exec_path: Option<String>,
+    pub baseline_bytes: u64,
+    pub baseline_at: Option<u64>,
     pub last_tick: u64,
     pub last_up: u64,
     pub last_down: u64,
@@ -147,6 +163,18 @@ impl Flow {
                 },
                 rtt_us: None,
                 initiated_locally: None,
+                signing: ng_identity::Signing::Unknown,
+                category: "unknown".into(),
+                location_uncertain: geo.is_anycast,
+                location_accuracy_km: geo.accuracy_km,
+                organization: geo.organization,
+                rtt_consistency: "unchecked".into(),
+                path: "unknown".into(),
+                proxy_app: None,
+                proxy_app_id: None,
+                linked_flow_id: None,
+                proxy_leg: false,
+                team_id: None,
             },
             syn: None,
             fin: 0,
@@ -160,6 +188,10 @@ impl Flow {
             tls_ip: false,
             background: false,
             apple: false,
+            signing: ng_identity::Signing::Unknown,
+            exec_path: None,
+            baseline_bytes: 0,
+            baseline_at: None,
             last_tick: now,
             last_up: 0,
             last_down: 0,
@@ -214,7 +246,42 @@ impl Flow {
             r.ended = true;
         }
     }
+    pub fn check_rtt(&mut self, home: Option<(f64, f64, f64)>) {
+        let row = &mut self.row;
+        if row.path != "direct" || row.initiated_locally != Some(true) {
+            return;
+        }
+        let (Some((home_lat, home_lon, home_accuracy)), Some(lat), Some(lon), Some(rtt)) =
+            (home, row.lat, row.lon, row.rtt_us)
+        else {
+            return;
+        };
+        let radians = f64::to_radians;
+        let a = (radians(lat - home_lat) / 2.).sin().powi(2)
+            + radians(home_lat).cos()
+                * radians(lat).cos()
+                * (radians(lon - home_lon) / 2.).sin().powi(2);
+        let distance = 12742. * a.clamp(0., 1.).sqrt().asin();
+        let effective =
+            (distance - home_accuracy - row.location_accuracy_km.unwrap_or(500.) - 100.).max(0.);
+        let impossible = (rtt as f64) < 9. * effective;
+        row.rtt_consistency = if impossible {
+            "impossible"
+        } else {
+            "consistent"
+        }
+        .into();
+        row.location_uncertain |= impossible;
+    }
     pub fn name(&mut self, name: String, source: &str) {
+        if matches!(source, "sni" | "quicSni")
+            && matches!(name.as_str(), "mask.icloud.com" | "mask-h2.icloud.com")
+        {
+            self.row.path = "privateRelay".into();
+        }
+        if source == "proxyRequest" {
+            self.row.path = "proxy".into();
+        }
         let priority = |s: &str| match s {
             "proxyRequest" => 4,
             "sni" | "quicSni" => 3,

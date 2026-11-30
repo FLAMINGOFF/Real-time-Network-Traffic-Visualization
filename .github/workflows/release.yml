@@ -62,6 +62,13 @@ jobs:
           if test -f "$RUNNER_TEMP/netglobe-signing.keychain-db"; then
             security delete-keychain "$RUNNER_TEMP/netglobe-signing.keychain-db"
           fi
+      - if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: notarization-diagnostic
+          path: build/notarization-log.json
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: distribution

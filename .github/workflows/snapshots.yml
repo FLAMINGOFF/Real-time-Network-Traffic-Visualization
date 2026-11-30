@@ -1,0 +1,36 @@
+name: Capture native rendering references
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: snapshot-macos-26-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - name: Render the reference scenes
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          make bootstrap
+          mkdir -p build
+          touch build/record-render-snapshots
+          make swift-test TEST_SELECTION='-only-testing:NetGlobeTests/RenderSnapshotTests -only-testing:NetGlobeUITests/LaunchTests'
+          for scene in globe-high globe-low stars transition accessible-palette reduced-motion increased-contrast stress-5k window; do
+            test -s "build/snapshots/$scene.png"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: netglobe-metal-snapshots
+          path: build/snapshots/*.png
+          if-no-files-found: error
+          retention-days: 14

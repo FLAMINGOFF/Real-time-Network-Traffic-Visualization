@@ -5,7 +5,7 @@ mod dns;
 mod http;
 mod proxy;
 mod quic;
-pub use proxy::proxy_host;
+pub use proxy::{proxy_host, proxy_target};
 mod tls;
 
 pub use dns::{DnsMessage, dns_message};

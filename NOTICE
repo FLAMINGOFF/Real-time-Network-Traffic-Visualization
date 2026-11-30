@@ -13,3 +13,6 @@ Creative Commons Attribution 4.0 International
 GeoLite2 data is created by MaxMind, available from https://www.maxmind.com.
 Users will supply their own databases. The NetGlobe source license does
 not grant rights to these databases.
+
+The three small MaxMind test databases in fixtures/geo are provided under
+the MIT license included in fixtures/geo/LICENSE-MaxMind. They are test inputs.

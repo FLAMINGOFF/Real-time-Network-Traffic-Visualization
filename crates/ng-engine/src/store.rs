@@ -12,6 +12,9 @@ pub(crate) struct Store {
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+fn sql_uint(value: u64) -> Result<i64, String> {
+    i64::try_from(value).map_err(err)
+}
 fn ip_bytes(ip: IpAddr) -> Vec<u8> {
     match ip {
         IpAddr::V4(v) => v.octets().to_vec(),
@@ -75,9 +78,10 @@ impl Store {
         let max = self
             .db
             .query_row("SELECT COALESCE(MAX(flow_id),0)+1 FROM flows", [], |r| {
-                r.get(0)
+                r.get::<_, i64>(0)
             })
             .map_err(err)?;
+        let max = u64::try_from(max).map_err(err)?;
         let mut st = self
             .db
             .prepare("SELECT group_key,app_id FROM apps")
@@ -111,13 +115,38 @@ impl Store {
             .map_err(err)?;
         Ok(())
     }
+    pub fn update_settings(&self, settings: &Value, now: u64) -> Result<(), String> {
+        if self.read_only {
+            return Err("read_only".into());
+        }
+        let keep = settings["retentionDays"].as_u64().unwrap_or(7);
+        let cutoff = if keep == 0 {
+            i64::MAX
+        } else {
+            sql_uint(now.saturating_sub(keep.saturating_mul(super::DAY)))?
+        };
+        let tx = self.db.unchecked_transaction().map_err(err)?;
+        tx.execute("DELETE FROM flows WHERE last_seen_us<?1", [cutoff])
+            .map_err(err)?;
+        tx.execute(
+            "DELETE FROM minute_stats WHERE minute<?1",
+            [cutoff / 60_000_000],
+        )
+        .map_err(err)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO meta(key,value) VALUES('settings',?1)",
+            [settings.to_string()],
+        )
+        .map_err(err)?;
+        tx.commit().map_err(err)
+    }
     pub fn save(&mut self, row: &FlowRow, settings: &Value) -> Result<(), String> {
         if self.read_only {
             return Ok(());
         }
         let keep = settings["retentionDays"].as_u64().unwrap_or(7);
         let tx = self.db.transaction().map_err(err)?;
-        tx.execute("INSERT INTO apps(app_id,group_key,display_name,signing,category,color_index,first_seen_us,last_seen_us) VALUES(?1,?2,?3,0,0,?4,?5,?6) ON CONFLICT(app_id) DO UPDATE SET last_seen_us=excluded.last_seen_us",params![row.app_id,row.group_key,row.app,row.app_id%24,row.first_seen_us,row.last_seen_us]).map_err(err)?;
+        tx.execute("INSERT INTO apps(app_id,group_key,display_name,signing,category,color_index,first_seen_us,last_seen_us) VALUES(?1,?2,?3,0,0,?4,?5,?6) ON CONFLICT(app_id) DO UPDATE SET last_seen_us=excluded.last_seen_us",params![row.app_id,row.group_key,row.app,row.app_id%24,sql_uint(row.first_seen_us)?,sql_uint(row.last_seen_us)?]).map_err(err)?;
         if keep > 0 {
             let host = if settings["recordHostnames"].as_bool().unwrap_or(true) {
                 row.host.as_deref()
@@ -131,8 +160,7 @@ impl Store {
                 "ICMPv6" => 58,
                 _ => 255,
             };
-            tx.execute("INSERT INTO flows(flow_id,app_id,proto,local_ip,local_port,remote_ip,remote_port,host,name_source,registrable,country,city,asn,lat,lon,first_seen_us,last_seen_us,bytes_out,bytes_in,pkts_out,pkts_in,initiator,path,risk_score,risk_level,flags) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,0,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,0,0,?21,?22,0)",params![row.flow_id,row.app_id,proto,ip_bytes(row.local_ip),row.local_port,ip_bytes(row.remote_ip),row.remote_port,host,row.registrable,row.country,row.city,row.asn,row.lat,row.lon,row.first_seen_us,row.last_seen_us,row.bytes_up,row.bytes_down,row.pkts_up,row.pkts_down,row.score,match row.risk.as_str(){"low"=>1,"medium"=>2,"high"=>3,_=>0}]).map_err(err)?;
-            tx.execute("INSERT INTO minute_stats(minute,app_id,country,bytes_out,bytes_in,flows) VALUES(?1,?2,?3,?4,?5,1) ON CONFLICT(minute,app_id,country) DO UPDATE SET bytes_out=bytes_out+excluded.bytes_out, bytes_in=bytes_in+excluded.bytes_in, flows=flows+1",params![row.last_seen_us/60_000_000,row.app_id,row.country.as_deref().unwrap_or(""),row.bytes_up,row.bytes_down]).map_err(err)?;
+            tx.execute("INSERT INTO flows(flow_id,app_id,proto,local_ip,local_port,remote_ip,remote_port,host,name_source,registrable,country,city,asn,lat,lon,first_seen_us,last_seen_us,bytes_out,bytes_in,pkts_out,pkts_in,initiator,path,risk_score,risk_level,flags) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,0,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,0,0,?21,?22,0)",params![sql_uint(row.flow_id)?,row.app_id,proto,ip_bytes(row.local_ip),row.local_port,ip_bytes(row.remote_ip),row.remote_port,host,row.registrable,row.country,row.city,row.asn,row.lat,row.lon,sql_uint(row.first_seen_us)?,sql_uint(row.last_seen_us)?,sql_uint(row.bytes_up)?,sql_uint(row.bytes_down)?,sql_uint(row.pkts_up)?,sql_uint(row.pkts_down)?,row.score,match row.risk.as_str(){"low"=>1,"medium"=>2,"high"=>3,_=>0}]).map_err(err)?;
         }
         let cutoff = if keep == 0 {
             u64::MAX >> 1
@@ -140,14 +168,102 @@ impl Store {
             row.last_seen_us
                 .saturating_sub(keep.saturating_mul(super::DAY))
         };
-        tx.execute("DELETE FROM flows WHERE last_seen_us<?1", [cutoff])
-            .map_err(err)?;
+        tx.execute(
+            "DELETE FROM flows WHERE last_seen_us<?1",
+            [sql_uint(cutoff)?],
+        )
+        .map_err(err)?;
         tx.execute(
             "DELETE FROM minute_stats WHERE minute<?1",
-            [cutoff / 60_000_000],
+            [sql_uint(cutoff / 60_000_000)?],
         )
         .map_err(err)?;
         tx.commit().map_err(err)
+    }
+    pub fn write_minutes(&mut self, minutes: &super::MinuteBatch) -> Result<(), String> {
+        if self.read_only || minutes.is_empty() {
+            return Ok(());
+        }
+        let tx = self.db.transaction().map_err(err)?;
+        {
+            let mut st=tx.prepare_cached("INSERT INTO minute_stats(minute,app_id,country,bytes_out,bytes_in,flows) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(minute,app_id,country) DO UPDATE SET bytes_out=bytes_out+excluded.bytes_out, bytes_in=bytes_in+excluded.bytes_in, flows=flows+excluded.flows").map_err(err)?;
+            for ((minute, app, country), [up, down, flows]) in minutes {
+                st.execute(params![
+                    sql_uint(*minute)?,
+                    app,
+                    country,
+                    sql_uint(*up)?,
+                    sql_uint(*down)?,
+                    sql_uint(*flows)?
+                ])
+                .map_err(err)?;
+            }
+        }
+        tx.commit().map_err(err)
+    }
+    pub fn visit_history(
+        &self,
+        from: u64,
+        to: u64,
+        mut visit: impl FnMut(&FlowRow) -> Result<bool, String>,
+    ) -> Result<(), String> {
+        let mut st=self.db.prepare("SELECT f.flow_id,f.app_id,f.proto,f.local_ip,f.local_port,f.remote_ip,f.remote_port,f.host,f.registrable,f.country,f.city,f.asn,f.lat,f.lon,f.first_seen_us,f.last_seen_us,f.bytes_out,f.bytes_in,f.pkts_out,f.pkts_in,f.risk_score,f.risk_level,a.group_key,a.display_name FROM flows f JOIN apps a ON f.app_id=a.app_id WHERE f.last_seen_us BETWEEN ?1 AND ?2 ORDER BY f.last_seen_us DESC,f.flow_id DESC").map_err(err)?;
+        let mut rows = st
+            .query(params![sql_uint(from)?, sql_uint(to)?])
+            .map_err(err)?;
+        while let Some(r) = rows.next().map_err(err)? {
+            let uint = |i| {
+                r.get::<_, i64>(i)
+                    .map_err(err)
+                    .and_then(|v| u64::try_from(v).map_err(err))
+            };
+            let ip = |i| -> Result<IpAddr, String> {
+                let b = r.get::<_, Vec<u8>>(i).map_err(err)?;
+                match b.len() {
+                    4 => Ok(IpAddr::from(<[u8; 4]>::try_from(b.as_slice()).unwrap())),
+                    16 => Ok(IpAddr::from(<[u8; 16]>::try_from(b.as_slice()).unwrap())),
+                    _ => Err("invalid stored IP".into()),
+                }
+            };
+            let key = crate::Key {
+                proto: r.get(2).map_err(err)?,
+                local: (ip(3)?, r.get::<_, u16>(4).map_err(err)?).into(),
+                remote: (ip(5)?, r.get::<_, u16>(6).map_err(err)?).into(),
+            };
+            let geo = ng_geo::GeoInfo {
+                country: r.get(9).map_err(err)?,
+                city: r.get(10).map_err(err)?,
+                asn: r.get(11).map_err(err)?,
+                lat: r.get(12).map_err(err)?,
+                lon: r.get(13).map_err(err)?,
+                ..Default::default()
+            };
+            let mut f = crate::model::Flow::new(uint(0)?, key, uint(14)?, geo).row;
+            f.app_id = r.get(1).map_err(err)?;
+            f.host = r.get(7).map_err(err)?;
+            f.registrable = r.get(8).map_err(err)?;
+            f.last_seen_us = uint(15)?;
+            f.bytes_up = uint(16)?;
+            f.bytes_down = uint(17)?;
+            f.pkts_up = uint(18)?;
+            f.pkts_down = uint(19)?;
+            f.score = r.get(20).map_err(err)?;
+            f.risk = match r.get::<_, u8>(21).map_err(err)? {
+                1 => "low",
+                2 => "medium",
+                3 => "high",
+                _ => "none",
+            }
+            .into();
+            f.group_key = r.get(22).map_err(err)?;
+            f.app = r.get(23).map_err(err)?;
+            f.ended = true;
+            f.tcp_state = if key.proto == 6 { "closed" } else { "none" }.into();
+            if !visit(&f)? {
+                break;
+            }
+        }
+        Ok(())
     }
     pub fn minutes(&self, from: u64, to: u64, group: &str) -> Result<Value, String> {
         let column = if group == "country" {
@@ -159,7 +275,7 @@ impl Store {
             "SELECT minute, CAST({column} AS TEXT), SUM(bytes_out), SUM(bytes_in), SUM(flows) FROM minute_stats WHERE minute BETWEEN ?1 AND ?2 GROUP BY minute,{column} ORDER BY minute,{column} LIMIT 10000"
         );
         let mut st = self.db.prepare(&sql).map_err(err)?;
-        let rows=st.query_map(params![from/60_000_000,to/60_000_000],|r|Ok(json!({"minute":r.get::<_,u64>(0)?,"group":r.get::<_,String>(1)?,"bytesUp":r.get::<_,u64>(2)?,"bytesDown":r.get::<_,u64>(3)?,"flows":r.get::<_,u64>(4)?}))).map_err(err)?.collect::<Result<Vec<_>,_>>().map_err(err)?;
+        let rows=st.query_map(params![sql_uint(from/60_000_000)?,sql_uint(to/60_000_000)?],|r|Ok(json!({"minute":r.get::<_,i64>(0)?,"group":r.get::<_,String>(1)?,"bytesUp":r.get::<_,i64>(2)?,"bytesDown":r.get::<_,i64>(3)?,"flows":r.get::<_,i64>(4)?}))).map_err(err)?.collect::<Result<Vec<_>,_>>().map_err(err)?;
         Ok(json!(rows))
     }
     pub fn clear(&mut self) -> Result<(), String> {

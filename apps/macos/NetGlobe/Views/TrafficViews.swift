@@ -203,6 +203,14 @@ func signalText(_ id: String) -> String {
   case "SNI_IP_LITERAL": String(localized: "Server name is a literal IP address")
   case "HIGH_UPLOAD_RATIO": String(localized: "Upload volume is much higher than download volume")
   case "DIRECT_IP": String(localized: "No DNS name observed for this destination")
+  case "NONSTANDARD_PORT": String(localized: "Unusual destination port")
+  case "NEW_APP": String(localized: "Newly observed application")
+  case "EXEC_FROM_TEMP": String(localized: "Application runs from a temporary or downloads folder")
+  case "BACKGROUND_UPLOAD": String(localized: "Background upload while this Mac is idle")
+  case "INVALID_SIGNATURE": String(localized: "Invalid code signature")
+  case "UNSIGNED": String(localized: "Unsigned application")
+  case "ADHOC_SIGNED": String(localized: "Application has an ad hoc signature")
+  case "SIGNER_CHANGED": String(localized: "Application signing identity changed")
   default: id.replacingOccurrences(of: "_", with: " ").capitalized
   }
 }

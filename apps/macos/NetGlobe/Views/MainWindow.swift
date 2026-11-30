@@ -1,10 +1,13 @@
 import NetGlobeCore
+
 import SwiftUI
 
 struct MainWindow: View {
   @Bindable var model: Workspace
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.openSettings) private var openSettings
+  @Environment(\.colorSchemeContrast) private var contrast
+  @AppStorage("ui.quality") private var quality = "auto"
   @AppStorage("ui.autoRotate") private var autoRotate = true
   @AppStorage("ui.colorblind") private var alternate = false
   @AppStorage("ui.homeCity") private var homeCity = ""
@@ -58,6 +61,9 @@ struct MainWindow: View {
             model.helper.refresh()
             if model.helper.status == .enabled { model.activate(.helper) } else { openSettings() }
           }
+          #if DEBUG
+            Button("Development capture helper") { model.activate(.devHelper) }
+          #endif
         } label: {
           Label(model.source.title, systemImage: "waveform.path.ecg")
         }
@@ -110,27 +116,25 @@ struct MainWindow: View {
       if !welcomed { intro = true }
     }
     .sheet(isPresented: $intro) {
-      VStack(alignment: .leading, spacing: 16) {
-        Image(systemName: "globe.americas.fill").font(.largeTitle).foregroundStyle(.teal)
-        Text("Welcome to NetGlobe").font(.title)
-        Text("See where your apps connect. Packet analysis and IP lookup stay on this Mac.")
-        Text(
-          "Explore synthetic traffic, open a local capture, or enable the capture component in Settings."
-        )
-        .foregroundStyle(.secondary)
-        HStack {
-          Button("Capture settings") {
-            welcomed = true
-            intro = false
-            openSettings()
-          }
-          Spacer()
-          Button("Explore demo") {
-            welcomed = true
-            intro = false
-          }.keyboardShortcut(.defaultAction)
-        }
-      }.padding(28).frame(width: 470)
+      Onboarding(model: model) {
+        welcomed = true
+        intro = false
+        model.cameraReset += 1
+      }
+    }
+    .alert(
+      "Trust this app?",
+      isPresented: Binding(
+        get: { model.confirmNotificationTrust != nil },
+        set: { if !$0 { model.confirmNotificationTrust = nil } }
+      ), presenting: model.confirmNotificationTrust
+    ) { alert in
+      Button("Trust this app") {
+        model.send("trust.add", ["scope": "app", "appId": alert.appId, "alertId": alert.id])
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: { alert in
+      Text("Trust future connections from \(alert.app)?")
     }
   }
 
@@ -150,7 +154,10 @@ struct MainWindow: View {
             } label: {
               Image(systemName: model.hiddenApps.contains(app.id) ? "circle" : "circle.fill")
                 .foregroundStyle(Palette.color(app.color, accessible: alternate))
-            }.buttonStyle(.plain).accessibilityLabel("Toggle visibility")
+            }.buttonStyle(.plain).accessibilityLabel("Show \(app.name) on the globe")
+              .accessibilityValue(
+                model.hiddenApps.contains(app.id)
+                  ? String(localized: "Hidden") : String(localized: "Visible"))
             Button {
               model.select(.app(app.id))
             } label: {
@@ -201,6 +208,7 @@ struct MainWindow: View {
         Color(red: 0.025, green: 0.05, blue: 0.09)
         GlobeView(
           model: model, reducedMotion: reduced, autoRotate: autoRotate, alternate: alternate,
+          quality: quality, contrast: contrast == .increased,
           home: CityCatalog.coordinate(for: homeCity), hover: $hover, renderError: $renderError)
         if let renderError {
           ContentUnavailableView(

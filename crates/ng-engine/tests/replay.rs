@@ -8,18 +8,28 @@ fn fixture() -> PathBuf {
 }
 
 #[test]
-fn stress_profile_has_five_thousand_distinct_routes(){
-    let mut e=Engine::new();e.demo_tick_profile(1_000_000,"stress-5k");
-    let count=|e:&Engine|{
+fn stress_profile_has_five_thousand_distinct_routes() {
+    let mut e = Engine::new();
+    e.demo_tick_profile(1_000_000, "stress-5k");
+    let count = |e: &Engine| {
         use std::collections::HashSet;
-        let mut apps=HashSet::new();let mut nodes=HashSet::new();let mut arcs=HashSet::new();let mut n=0;
-        for row in e.render_rows(){apps.insert(row.app_id);nodes.insert(row.remote_ip);arcs.insert((row.app_id,row.remote_ip));n+=1;}
-        (n,apps.len(),nodes.len(),arcs.len())
+        let mut apps = HashSet::new();
+        let mut nodes = HashSet::new();
+        let mut arcs = HashSet::new();
+        let mut n = 0;
+        for row in e.render_rows() {
+            apps.insert(row.app_id);
+            nodes.insert(row.remote_ip);
+            arcs.insert((row.app_id, row.remote_ip));
+            n += 1;
+        }
+        (n, apps.len(), nodes.len(), arcs.len())
     };
-    assert_eq!(count(&e),(100000,1000,2000,5000));
-    let id=e.render_rows().next().unwrap().flow_id;
-    e.demo_tick_profile(1_100_000,"stress-5k");
-    assert_eq!(count(&e),(100000,1000,2000,5000));assert_eq!(e.render_rows().next().unwrap().flow_id,id);
+    assert_eq!(count(&e), (100000, 1000, 2000, 5000));
+    let id = e.render_rows().next().unwrap().flow_id;
+    e.demo_tick_profile(1_100_000, "stress-5k");
+    assert_eq!(count(&e), (100000, 1000, 2000, 5000));
+    assert_eq!(e.render_rows().next().unwrap().flow_id, id);
 }
 fn query(engine: &Engine, op: &str, args: Value) -> Value {
     let v: Value =
@@ -112,6 +122,22 @@ fn timeouts_release_flow_and_retention_zero_suppresses_history() {
                 .unwrap()
                 .is_empty()
         );
+        let historic = query(&e, "history.flows", json!({"filter":{"appId":1}}));
+        assert_eq!(historic["total"], 1);
+        assert_eq!(historic["rows"][0]["bytesUp"], 161);
+        assert_eq!(historic["rows"][0]["ended"], true);
+        let export = dir.join("export.json");
+        let exported = query(
+            &e,
+            "export.flows",
+            json!({"format":"json","scope":"history","path":export}),
+        );
+        assert_eq!(exported["rows"], 1);
+        let saved: Value = serde_json::from_slice(&std::fs::read(&export).unwrap()).unwrap();
+        assert_eq!(saved[0]["host"], "fixture.example");
+        std::fs::remove_file(export).unwrap();
+        e.command(r#"{"op":"settings.set","args":{"patch":{"retentionDays":0}}}"#);
+        assert_eq!(query(&e, "history.flows", json!({}))["total"], 0);
         e.command(r#"{"op":"data.clear_all"}"#);
         e.command(r#"{"op":"settings.set","args":{"patch":{"retentionDays":0}}}"#);
         e.replay_file(&fixture()).unwrap();

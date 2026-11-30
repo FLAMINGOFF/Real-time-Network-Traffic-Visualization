@@ -39,14 +39,19 @@ final class HelperController {
     refresh()
   }
 
-  func unregister() async {
+  func removeService(client: EngineClient, openSession: Bool) async throws {
     busy = true
     defer {
       busy = false
       refresh()
     }
-    issue = nil
-    do { try await service.unregister() } catch { issue = error.localizedDescription }
+    refresh()
+    if status == .notRegistered || status == .notFound { return }
+    if status == .enabled {
+      if openSession { try await client.open(.helper) }
+      _ = try await client.commandResult("helper.shutdown_uninstall", data: Data("{}".utf8))
+    }
+    try await service.unregister()
   }
 
   func settings() { SMAppService.openSystemSettingsLoginItems() }

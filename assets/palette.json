@@ -1,0 +1,50 @@
+{
+  "default": [
+    "#C3BC5A",
+    "#96A136",
+    "#A6C56D",
+    "#74AA54",
+    "#85CC87",
+    "#4AB074",
+    "#62D0A4",
+    "#02B194",
+    "#44D0C1",
+    "#00AEAE",
+    "#3BCDDC",
+    "#01AAC6",
+    "#51C7F1",
+    "#2EA4DC",
+    "#71BFFF",
+    "#5E9AE7",
+    "#95B6FE",
+    "#8190E8",
+    "#B0ADFF",
+    "#9E87E0",
+    "#C9A3F5",
+    "#B67ECF",
+    "#DE9CE2",
+    "#C978B8"
+  ],
+  "colorblind": [
+    "#56B4E9",
+    "#1DB386",
+    "#F0E442",
+    "#3C8DDB",
+    "#CC79A7",
+    "#E8E8E8"
+  ],
+  "fixed": {
+    "BACKGROUND": "#05070D",
+    "OCEAN": "#0B1426",
+    "LAND": "#1B2A41",
+    "COAST": "#3E5C80",
+    "ATMOSPHERE": "#4FA3FF",
+    "HOME": "#5CE1E6",
+    "NODE": "#F2F5FA",
+    "STAR_ENTITY": "#DCE6F5",
+    "RISK_MEDIUM": "#F5A524",
+    "RISK_HIGH": "#FF4D4F",
+    "ACCESSIBLE_RISK_MEDIUM": "#E69F00",
+    "ACCESSIBLE_RISK_HIGH": "#D55E00"
+  }
+}

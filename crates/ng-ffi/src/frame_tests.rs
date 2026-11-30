@@ -1,0 +1,250 @@
+use super::*;
+use ng_engine::Engine;
+
+fn header(time: u64) -> NgFrameHeader {
+    NgFrameHeader {
+        magic: 0x3146474e,
+        abi_version: 2,
+        engine_time_us: time,
+        source_kind: 2,
+        home_lat: 40.,
+        home_lon: -70.,
+        ..Default::default()
+    }
+}
+fn base() -> FlowRow {
+    let mut r = Engine::demo().flow_rows().remove(0);
+    r.first_seen_us = 1_000_000;
+    r.last_seen_us = 5_000_000;
+    r.app_id = 10;
+    r.group_key = "bundle:example.app".into();
+    r.app = "Browser".into();
+    r.remote_ip = "8.8.8.8".parse().unwrap();
+    r.country = Some("US".into());
+    r.city = Some("Test city".into());
+    r.lat = Some(1.);
+    r.lon = Some(2.);
+    r.registrable = Some("example.com".into());
+    r.up_bps = 30.;
+    r.down_bps = 70.;
+    r.risk = "none".into();
+    r.ended = false;
+    r
+}
+fn str_at(frame: &NgFrame, r: NgStrRef) -> &str {
+    std::str::from_utf8(&frame.strings[r.off as usize..(r.off + r.len) as usize]).unwrap()
+}
+#[test]
+fn history_age_search_and_strings() {
+    let mut r = base();
+    let path = format!("/Applications/{}/app", "名称".repeat(60));
+    r.group_key = format!("path:{path}");
+    r.app = "名称".repeat(60);
+    let hide = HashSet::new();
+    let mut builder = FrameBuilder::default();
+    let f = builder.build(
+        [&r].into_iter(),
+        header(5_000_000),
+        (&hide, None, "example.com", false, 0),
+    );
+    assert!(f.validate());
+    assert_eq!(f.arcs[0].age_s, 4.0);
+    assert_eq!(f.apps[0].spark[59], 100.);
+    assert_eq!(f.apps[0].spark[58], 0.);
+    assert_eq!(str_at(&f, f.apps[0].group_key), r.group_key);
+    assert_eq!(str_at(&f, f.apps[0].icon_path), path);
+    let label = str_at(&f, f.apps[0].display_name);
+    assert!(label.len() <= 120 && label.ends_with('…'));
+    assert_ne!(f.header.flags & 16, 0);
+    assert_ne!(f.arcs[0].flags & 64, 0);
+    assert_ne!(f.nodes[0].flags & 8, 0);
+    assert_ne!(f.entities[0].flags & 4, 0);
+    r.up_bps = 40.;
+    let next = builder.build(
+        [&r].into_iter(),
+        header(7_000_000),
+        (&hide, None, "missing", false, 0),
+    );
+    assert_eq!(&next.apps[0].spark[57..], &[100., 0., 110.]);
+    assert_eq!(next.arcs[0].flags & 64, 0);
+    let closing = builder.build(
+        [&r].into_iter(),
+        header(36_000_000),
+        (&hide, None, "", false, 0),
+    );
+    assert_ne!(closing.arcs[0].flags & 2, 0);
+    let expired = builder.build(
+        [&r].into_iter(),
+        header(38_000_000),
+        (&hide, None, "", false, 0),
+    );
+    assert!(expired.arcs.is_empty());
+}
+#[test]
+fn local_unknown_and_hidden_apps_remain_distinct() {
+    let mut lan = base();
+    lan.flow_id = 1;
+    lan.remote_ip = "192.168.1.7".parse().unwrap();
+    let mut unknown = base();
+    unknown.flow_id = 2;
+    unknown.lat = None;
+    let mut hidden = base();
+    hidden.flow_id = 3;
+    hidden.app_id = 11;
+    let rows = [&lan, &unknown, &hidden];
+    let hide = HashSet::from([11]);
+    let mut b = FrameBuilder::default();
+    let f = b.build(
+        rows.into_iter(),
+        header(5_500_000),
+        (&hide, None, "", false, 0),
+    );
+    assert_eq!(f.apps.len(), 2);
+    assert_eq!(f.arcs.len(), 1);
+    assert_eq!(f.nodes[0].kind, 5);
+    let slot = f.apps.iter().find(|a| a.app_id == 11).unwrap();
+    assert!(slot.flags & 1 != 0 && slot.arc_count == 0);
+    let f = b.build(
+        rows.into_iter(),
+        header(5_500_000),
+        (&hide, Some(10), "", true, 1),
+    );
+    assert_eq!(f.header.flags & 32, 32);
+    assert_eq!(f.header.time_window, 1);
+    assert_eq!(
+        f.nodes.iter().map(|n| n.kind).collect::<HashSet<_>>(),
+        [3, 5].into()
+    );
+    assert!(f.nodes.iter().all(|n| n.lat == 40.0 && n.lon == -70.0));
+    assert_eq!(f.apps.iter().map(|a| a.arc_count).sum::<u32>(), 2);
+}
+#[test]
+fn shared_service_center_and_history_smoothing() {
+    let a = base();
+    let mut b = a.clone();
+    b.app_id = 11;
+    b.group_key = "bundle:second.app".into();
+    b.remote_ip = "8.8.4.4".parse().unwrap();
+    b.lat = Some(45.);
+    b.up_bps = 1000.;
+    let hide = HashSet::new();
+    let filter = (&hide, None, "", false, 0);
+    let mut builder = FrameBuilder::default();
+    let initial = builder.build([&a].into_iter(), header(5_000_000), filter);
+    let old = initial.entities[0].pos;
+    assert!(old[0].hypot(old[1]) >= 0.75);
+    let target = FrameBuilder::default().build([&a, &b].into_iter(), header(5_100_000), filter);
+    let center = target.entities[0].pos;
+    assert!(center[0].hypot(center[1]) < 0.38);
+    assert_eq!(target.entities[0].anchor_lat, 45.);
+    let smooth = builder.build([&a, &b].into_iter(), header(5_100_000), filter);
+    for (i, &coord) in smooth.entities[0].pos.iter().enumerate() {
+        assert!((coord - (old[i] + 0.25 * (center[i] - old[i]))).abs() < 0.00001);
+    }
+    assert_eq!(target.entities[0].flags & 2, 2);
+    assert_eq!(smooth.entities[0].flags & 2, 0);
+    let again = FrameBuilder::default().build([&b, &a].into_iter(), header(5_100_000), filter);
+    assert_eq!(target.entities[0].pos, again.entities[0].pos);
+    assert_eq!(target.entities[0].anchor_lat, again.entities[0].anchor_lat);
+    assert_eq!(
+        target.arcs.iter().map(|a| a.id).collect::<Vec<_>>(),
+        again.arcs.iter().map(|a| a.id).collect::<Vec<_>>()
+    );
+}
+#[test]
+fn caps_preserve_risky_arcs_stable_order_and_valid_references() {
+    let src = base();
+    let mut rows = Vec::new();
+    for i in 0..6_101 {
+        let mut r = src.clone();
+        let (app, city) = if i < 5_000 {
+            let a = i % 1000;
+            (a, (a + [0, 1000, 251, 751, 1501][i / 1000]) % 2000)
+        } else {
+            (1000 + i - 5000, 2000 + i - 5000)
+        };
+        r.app_id = app as u32;
+        r.flow_id = i as u64 + 1;
+        r.city = Some(format!("City {city}"));
+        r.group_key = format!("synthetic:{app}");
+        r.registrable = Some(format!("svc-{}.example", city % 800));
+        r.up_bps = if i < 5000 { 10_000. + i as f64 } else { 1. };
+        r.down_bps = 0.;
+        rows.push(r);
+    }
+    rows.last_mut().unwrap().risk = "high".into();
+    let f = FrameBuilder::default().build(
+        rows.iter(),
+        header(6_000_000),
+        (&HashSet::new(), None, "", true, 0),
+    );
+    assert!(f.validate());
+    assert_eq!(f.apps.len(), APPS);
+    assert_eq!(f.nodes.len(), NODES);
+    assert_eq!(
+        f.arcs.len() + f.header.hidden_arc_count as usize,
+        rows.len()
+    );
+    assert_eq!(f.nodes.len() + f.header.hidden_node_count as usize, 3101);
+    assert_eq!(f.entities.len(), ENTITIES);
+    assert!(f.edges.len() <= EDGES);
+    assert_eq!(f.arcs.last().unwrap().app_id, 2100);
+    assert_eq!(f.arcs.last().unwrap().risk, 3);
+    assert!(f.apps.windows(2).all(|p| p[0].up_bps >= p[1].up_bps));
+    let mut referenced = vec![0u32; f.apps.len()];
+    for a in &f.arcs {
+        referenced[a.app_slot as usize] += 1;
+    }
+    assert!(f.apps.iter().zip(referenced).all(|(a, n)| a.arc_count == n));
+}
+
+#[test]
+fn minute_windows_count_deltas_across_retirement_and_expiry() {
+    let hide = HashSet::new();
+    let mut r = base();
+    r.bytes_up = 600;
+    r.bytes_down = 300;
+    let mut b = FrameBuilder::default();
+    b.build(
+        [&r].into_iter(),
+        header(5_000_000),
+        (&hide, None, "", false, 0),
+    );
+    r.last_seen_us = 70_000_000;
+    r.bytes_up = 900;
+    r.bytes_down = 600;
+    let f = b.build(
+        [&r].into_iter(),
+        header(70_000_000),
+        (&hide, None, "", false, 1),
+    );
+    assert_eq!(f.header.time_window, 1);
+    assert_eq!((f.arcs[0].up_bps, f.arcs[0].down_bps), (3., 2.));
+    assert_eq!(f.apps[0].spark[59], 100.);
+    let later = b.build(
+        [].into_iter(),
+        header(301_000_000),
+        (&hide, None, "", false, 1),
+    );
+    assert_eq!(
+        (
+            later.arcs[0].up_bps,
+            later.arcs[0].down_bps,
+            later.arcs[0].flows_active
+        ),
+        (1., 1., 0)
+    );
+    let hour = b.build(
+        [].into_iter(),
+        header(302_000_000),
+        (&hide, None, "", false, 2),
+    );
+    assert_eq!(hour.header.time_window, 2);
+    assert_eq!(hour.arcs[0].up_bps, 900. / 3600.);
+    let expired = b.build(
+        [].into_iter(),
+        header(3_671_000_000),
+        (&hide, None, "", false, 2),
+    );
+    assert!(expired.arcs.is_empty());
+}

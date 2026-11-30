@@ -9,10 +9,12 @@ cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import sys,js
 grep -Eq "^[[:space:]]*MARKETING_VERSION: ['\"]?${version//./\\.}['\"]?$" apps/macos/project.yml
 export CONFIGURATION=Release NG_BUILD_NUMBER=${NG_BUILD_NUMBER:-0}
 make dbip project
+cargo about generate --locked -o build/third-party-licenses.html packaging/licenses.hbs
 xcodebuild -project apps/macos/NetGlobe.xcodeproj -scheme NetGlobe -configuration Release \
-  -derivedDataPath build/DerivedData -destination 'generic/platform=macOS' \
-  CURRENT_PROJECT_VERSION="$NG_BUILD_NUMBER" CODE_SIGNING_ALLOWED=NO build
-app=build/DerivedData/Build/Products/Release/NetGlobe.app
+  -derivedDataPath build/DerivedData -archivePath build/NetGlobe.xcarchive -destination 'generic/platform=macOS' \
+  CURRENT_PROJECT_VERSION="$NG_BUILD_NUMBER" CODE_SIGNING_ALLOWED=NO archive
+app=build/NetGlobe.xcarchive/Products/Applications/NetGlobe.app
+install -m 644 NOTICE build/third-party-licenses.html "$app/Contents/Resources/"
 bash scripts/sign.sh --sign "$app"
 bash scripts/notarize.sh "$app"
 mkdir -p build/dist

@@ -37,6 +37,12 @@ final class TrackerSubscriptionUpdater {
       UserDefaults.standard.set(data, forKey: defaultsKey)
     }
   }
+  func cleared() {
+    epoch += 1
+    items = []
+    issue = nil
+    save()
+  }
   func update(_ raw: String, client: EngineClient) async {
     guard !busy else { return }
     guard let url = URL(string: raw), url.scheme?.lowercased() == "https",

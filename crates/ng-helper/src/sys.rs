@@ -71,6 +71,19 @@ pub fn setup() -> io::Result<u64> {
         if libc::geteuid() != 0 {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
+        // Captured bytes must never be written to a core dump. Bound open
+        // descriptors before accepting clients or opening capture interfaces.
+        for (resource, limit) in [(libc::RLIMIT_CORE, 0), (libc::RLIMIT_NOFILE, 256)] {
+            let mut current: libc::rlimit = std::mem::zeroed();
+            if libc::getrlimit(resource, &mut current) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            current.rlim_max = current.rlim_max.min(limit);
+            current.rlim_cur = current.rlim_cur.min(current.rlim_max);
+            if libc::setrlimit(resource, &current) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
         let mut action: libc::sigaction = std::mem::zeroed();
         action.sa_sigaction = stop as *const () as usize;
         libc::sigemptyset(&mut action.sa_mask);

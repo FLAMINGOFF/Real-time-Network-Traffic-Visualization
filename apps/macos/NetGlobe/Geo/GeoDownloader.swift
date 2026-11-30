@@ -150,31 +150,47 @@ enum GeoDownloader {
     }
   }
 
-  static func install(edition: String, account: String, password: String, client: EngineClient)
-    async throws
-  {
+  enum ResponseError: LocalizedError {
+    case credentials, quota
+    var errorDescription: String? {
+      switch self {
+      case .credentials: String(localized: "MaxMind rejected the credentials.")
+      case .quota: String(localized: "MaxMind download limit reached. Try again in 24 hours.")
+      }
+    }
+  }
+
+  static func install(
+    edition: String, account: String, password: String, client: EngineClient,
+    previousModified: String? = nil
+  ) async throws -> String? {
     guard ["GeoLite2-City", "GeoLite2-ASN"].contains(edition), !account.isEmpty, !password.isEmpty
     else {
       throw EngineFailure(
         message: String(localized: "Enter your MaxMind account ID and license key."))
     }
     let authorization = "Basic " + Data((account + ":" + password).utf8).base64EncodedString()
-    func download(_ suffix: String, limit: Int64) async throws -> DownloadedFile {
+    func download(_ suffix: String, limit: Int64, method: String = "GET") async throws
+      -> DownloadedFile
+    {
       let url = URL(
         string: "https://download.maxmind.com/geoip/databases/\(edition)/download?suffix=\(suffix)")!
       var request = URLRequest(url: url)
+      request.httpMethod = method
       request.setValue(authorization, forHTTPHeaderField: "Authorization")
       let file = try await LocalDownload(hosts: hosts, limit: limit).fetch(request)
       if file.status == 200 || (suffix.hasSuffix("sha256") && file.status == 404) { return file }
       try? FileManager.default.removeItem(at: file.url)
       switch file.status {
-      case 401, 403:
-        throw EngineFailure(message: String(localized: "MaxMind rejected the credentials."))
-      case 429:
-        throw EngineFailure(
-          message: String(localized: "MaxMind download limit reached. Try again in 24 hours."))
+      case 401, 403: throw ResponseError.credentials
+      case 429: throw ResponseError.quota
       default: throw URLError(.badServerResponse)
       }
+    }
+    if let previousModified {
+      let info = try await download("tar.gz", limit: 256 * 1024 * 1024, method: "HEAD")
+      defer { try? FileManager.default.removeItem(at: info.url) }
+      if info.modified == previousModified { return previousModified }
     }
     let archive = try await download("tar.gz", limit: 256 * 1024 * 1024)
     defer { try? FileManager.default.removeItem(at: archive.url) }
@@ -197,5 +213,86 @@ enum GeoDownloader {
     }
     let args = try JSONEncoder().encode(["path": archive.url.path, "edition": edition])
     _ = try await client.commandResult("geo.install_archive", data: args)
+    return archive.modified
+  }
+}
+
+@MainActor @Observable final class GeoMaintenance {
+  var busy = false
+  var message = ""
+  private let defaults = UserDefaults.standard
+  private let day: Double = 86_400
+  private let prefix = "geo.maxmind."
+
+  func install(edition: String, account: String, password: String, client: EngineClient) async {
+    guard !busy else { return }
+    busy = true
+    message = ""
+    defer { busy = false }
+    let account = account.trimmingCharacters(in: .whitespacesAndNewlines)
+    let secret = password.isEmpty ? (GeoDownloader.key(account) ?? "") : password
+    do {
+      let modified = try await GeoDownloader.install(
+        edition: edition, account: account, password: secret, client: client)
+      try GeoDownloader.save(secret, for: account)
+      defaults.set(account, forKey: "maxmind.account")
+      defaults.set(true, forKey: prefix + edition + ".managed")
+      schedule(edition, modified)
+      message = String(localized: "Database installed.")
+    } catch {
+      message = error.localizedDescription
+      if defaults.bool(forKey: prefix + edition + ".managed") { await reportFailure(edition, client) }
+    }
+  }
+
+  func refreshIfDue(client: EngineClient) async {
+    guard defaults.bool(forKey: "geo.autoUpdate"), !busy,
+      let account = defaults.string(forKey: "maxmind.account")
+    else { return }
+    let now = Date().timeIntervalSince1970
+    for edition in ["GeoLite2-City", "GeoLite2-ASN"] {
+      let key = prefix + edition
+      guard defaults.bool(forKey: key + ".managed"), defaults.double(forKey: key + ".next") <= now,
+        defaults.bool(forKey: "geo.autoUpdate"), !busy
+      else { continue }
+      busy = true
+      defer { busy = false }
+      do {
+        let slots = try await client.geoSlots()
+        let slot = slots[edition == "GeoLite2-City" ? "city" : "asn"]
+        guard slot?.source == "maxmind" else {
+          defaults.set(false, forKey: key + ".managed")
+          continue
+        }
+        guard let secret = GeoDownloader.key(account) else {
+          throw GeoDownloader.ResponseError.credentials
+        }
+        let modified = try await GeoDownloader.install(
+          edition: edition, account: account, password: secret,
+          client: client, previousModified: slot?.active == true ? defaults.string(forKey: key + ".modified") : nil)
+        schedule(edition, modified)
+        message = String(localized: "Geographic databases are up to date.")
+      } catch {
+        let before = defaults.double(forKey: key + ".backoff")
+        let wait = error is GeoDownloader.ResponseError ? day : min(day, max(3600, before * 2))
+        defaults.set(wait, forKey: key + ".backoff")
+        defaults.set(now + wait, forKey: key + ".next")
+        message = error.localizedDescription
+        await reportFailure(edition, client)
+      }
+    }
+  }
+
+  private func reportFailure(_ edition: String, _ client: EngineClient) async {
+    if let args = try? JSONEncoder().encode(["edition": edition]) {
+      _ = try? await client.commandResult("geo.update_failed", data: args)
+    }
+  }
+
+  private func schedule(_ edition: String, _ modified: String?) {
+    let key = prefix + edition
+    defaults.set(modified, forKey: key + ".modified")
+    defaults.set(0, forKey: key + ".backoff")
+    defaults.set(Date().timeIntervalSince1970 + day, forKey: key + ".next")
   }
 }

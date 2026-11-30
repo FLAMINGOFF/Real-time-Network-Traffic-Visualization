@@ -3,7 +3,7 @@ import SwiftUI
 import simd
 
 private struct Uniforms {
-  var rotation, lens, screen: SIMD4<Float>
+  var rotation, lens, screen, options: SIMD4<Float>
 }
 
 struct GlobeView: NSViewRepresentable {
@@ -11,6 +11,8 @@ struct GlobeView: NSViewRepresentable {
   let reducedMotion: Bool
   let autoRotate: Bool
   let alternate: Bool
+  let quality: String
+  let contrast: Bool
   let home: Coordinate?
   @Binding var hover: String
   @Binding var renderError: String?
@@ -30,7 +32,8 @@ struct GlobeView: NSViewRepresentable {
       frame: model.frame, selection: model.selection, hidden: model.hiddenApps,
       focused: model.filter.appId, search: model.filter.text, stars: model.tab == .stars,
       paused: model.animationPaused, reduced: reducedMotion, autoRotate: autoRotate,
-      alternate: alternate, reset: model.cameraReset, home: home)
+      alternate: alternate, reset: model.cameraReset, home: home, quality: quality,
+      contrast: contrast)
   }
 }
 
@@ -61,6 +64,8 @@ final class GlobeSurface: MTKView {
   private var paused = false
   private var reduced = false
   private var autoRotate = true
+  private var arcSegments = 48
+  private var highContrast = false
   private var scene: SceneGeometry?
   private var commandQueue: MTLCommandQueue?
   private var surfacePipeline: MTLRenderPipelineState?
@@ -132,13 +137,20 @@ final class GlobeSurface: MTKView {
   func update(
     frame: TrafficFrame, selection: Selection?, hidden: Set<UInt32>, focused: UInt32?,
     search: String, stars: Bool, paused: Bool, reduced: Bool, autoRotate: Bool,
-    alternate: Bool, reset: Int, home: Coordinate?
+    alternate: Bool, reset: Int, home: Coordinate?, quality: String = "high", contrast: Bool = false
   ) {
     self.stars = stars
     self.paused = paused
     self.reduced = reduced
     self.autoRotate = autoRotate
-    preferredFramesPerSecond = (paused || reduced) ? 20 : 60
+    highContrast = contrast
+    switch quality {
+    case "low": arcSegments = 16
+    case "medium": arcSegments = 32
+    case "auto": arcSegments = frame.routes.count > 3000 ? 32 : 48
+    default: arcSegments = 48
+    }
+    preferredFramesPerSecond = (paused || reduced) ? 20 : (arcSegments == 16 ? 30 : 60)
     if frame.sequence > 0 && resetKey != reset {
       resetKey = reset
       let origin = home ?? frame.home
@@ -169,9 +181,7 @@ final class GlobeSurface: MTKView {
 
   override func draw(_ dirtyRect: NSRect) {
     guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
-      let command = commandQueue?.makeCommandBuffer(), let sky = surfacePipeline,
-      let line = routePipeline, let point = pointPipeline, let texture,
-      let encoder = command.makeRenderCommandEncoder(descriptor: pass)
+      let command = commandQueue?.makeCommandBuffer()
     else { return }
     let now = ProcessInfo.processInfo.systemUptime
     let dt = Float(min(0.1, now - lastDraw))
@@ -197,13 +207,31 @@ final class GlobeSurface: MTKView {
         if autoRotate && !stars && now - lastInput > 30 { camera.longitude += dt * 0.035 }
       }
     }
-    let size = drawableSize
+    guard
+      encode(
+        command: command, pass: pass, size: drawableSize,
+        scale: Float(window?.backingScaleFactor ?? 1),
+        blend: blend, time: clock)
+    else { return }
+    command.present(drawable)
+    command.commit()
+  }
+
+  private func encode(
+    command: MTLCommandBuffer, pass: MTLRenderPassDescriptor, size: CGSize, scale: Float,
+    blend: Float, time: Float
+  ) -> Bool {
+    guard let sky = surfacePipeline, let line = routePipeline, let point = pointPipeline,
+      let texture,
+      let encoder = command.makeRenderCommandEncoder(descriptor: pass)
+    else { return false }
     var uniforms = Uniforms(
       rotation: camera.rotation,
       lens: SIMD4(
         Float(size.width / max(1, size.height)), camera.radius, OrbitCamera.tangent, blend),
       screen: SIMD4(
-        Float(size.width), Float(size.height), Float(window?.backingScaleFactor ?? 1), clock))
+        Float(size.width), Float(size.height), scale, time),
+      options: SIMD4(Float(arcSegments), highContrast ? 1 : 0, reduced ? 1 : 0, 0))
     encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setRenderPipelineState(sky)
@@ -215,7 +243,8 @@ final class GlobeSurface: MTKView {
       encoder.setRenderPipelineState(line)
       encoder.setVertexBuffer(routeBuffer, offset: 0, index: 1)
       encoder.drawPrimitives(
-        type: .triangleStrip, vertexStart: 0, vertexCount: 98, instanceCount: scene.routes.count)
+        type: .triangleStrip, vertexStart: 0, vertexCount: 2 * (arcSegments + 1),
+        instanceCount: scene.routes.count)
     }
     if let scene, let pointBuffer, !scene.nodes.isEmpty {
       encoder.setRenderPipelineState(point)
@@ -223,9 +252,60 @@ final class GlobeSurface: MTKView {
       encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.nodes.count)
     }
     encoder.endEncoding()
-    command.present(drawable)
-    command.commit()
+    return true
   }
+
+  #if DEBUG
+    func renderSnapshot(blend: Float, time: Float) throws -> CGImage {
+      let width = 640
+      let height = 480
+      let row = width * 4
+      let desc = MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
+      desc.storageMode = .private
+      desc.usage = [.renderTarget]
+      guard let device, let target = device.makeTexture(descriptor: desc),
+        let command = commandQueue?.makeCommandBuffer(),
+        let buffer = device.makeBuffer(length: row * height, options: .storageModeShared)
+      else { throw SnapshotError.allocation }
+      desc.pixelFormat = .depth32Float
+      guard let depth = device.makeTexture(descriptor: desc) else { throw SnapshotError.allocation }
+      let pass = MTLRenderPassDescriptor()
+      pass.colorAttachments[0].texture = target
+      pass.colorAttachments[0].loadAction = .clear
+      pass.colorAttachments[0].storeAction = .store
+      pass.depthAttachment.texture = depth
+      pass.depthAttachment.clearDepth = 1
+      pass.depthAttachment.loadAction = .clear
+      guard
+        encode(
+          command: command, pass: pass, size: CGSize(width: width, height: height), scale: 1,
+          blend: blend, time: time),
+        let blit = command.makeBlitCommandEncoder()
+      else { throw SnapshotError.encoding }
+      blit.copy(
+        from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+        sourceSize: MTLSize(width: width, height: height, depth: 1), to: buffer,
+        destinationOffset: 0,
+        destinationBytesPerRow: row, destinationBytesPerImage: row * height)
+      blit.endEncoding()
+      command.commit()
+      command.waitUntilCompleted()
+      if let error = command.error { throw error }
+      let data = Data(bytes: buffer.contents(), count: row * height)
+      let bitmap = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(
+        .byteOrder32Little)
+      guard let provider = CGDataProvider(data: data as CFData),
+        let space = CGColorSpace(name: CGColorSpace.sRGB),
+        let image = CGImage(
+          width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row,
+          space: space, bitmapInfo: bitmap, provider: provider, decode: nil,
+          shouldInterpolate: false, intent: .defaultIntent)
+      else { throw SnapshotError.encoding }
+      return image
+    }
+    private enum SnapshotError: Error { case allocation, encoding }
+  #endif
 
   override func updateTrackingAreas() {
     super.updateTrackingAreas()

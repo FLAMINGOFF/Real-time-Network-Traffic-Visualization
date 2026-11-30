@@ -1,8 +1,31 @@
-# M0 verification
+# Release acceptance
 
-Record the commit, machine architecture, macOS version and Xcode version alongside the results in the milestone pull request.
+Record the source commit, archive SHA-256, runner or Mac model, architecture, macOS version and Xcode version with every result. Tick a gate only against the candidate being released. The shipping version and the build number must identify both the app and helper.
 
-- [ ] On a clean checkout on a Mac with Xcode 26, run `make bootstrap && make test && make app`.
-- [ ] Open `build/DerivedData/Build/Products/Debug/NetGlobe.app` as the logged-in user. The window should display `NetGlobe 0.0.1+0 · ABI 1` for M0 with the default build number. Attach a screenshot or record the observed text. No helper installation or administrator prompt is expected.
-- [ ] Record passing lint, Rust and Swift jobs on the configured macOS runners. Check that the Swift tests read the Rust build version across the C ABI.
-- [ ] Run the commit metadata self-test. Verify that a stale C header and a prohibited HTTP-client dependency both fail their respective guards. Link the negative-check evidence in the pull request.
+## Source and CI
+
+- [ ] Build a clean checkout with `make bootstrap && make lint && make test && make app`. Run the helper harness, fuzz smoke and `make e2e-capture` on the configured runners. Retain failing logs and Xcode result bundles.
+- [ ] Replay the synthetic fixture and the anonymized reference captures. Check process ground truth, naming, bytes and latency. Verify the privacy review and source/license for every distributed fixture.
+- [ ] Capture native rendering references and review the globe, star map, transition, accessibility and stress scenes on the reference configuration. Verify subsequent pixel comparisons against the reviewed baseline.
+- [ ] Record three consecutive passing nightly runs including fuzzing, sanitizers, benchmark changes and advisories.
+
+## Signed candidate
+
+- [ ] Configure the signing environment with a Developer ID Application identity, its matching Team ID and the App Store Connect notary credentials. Keep signing secrets outside source control.
+- [ ] Set the three-part version in Cargo and Xcode with `scripts/bump-version.sh`. Review the changelog and merge the version change into main.
+- [ ] Run the release workflow manually on main with dry run enabled. Download the candidate and verify both supplied hashes. Confirm the local third-party notices and DB-IP attribution.
+- [ ] Run `scripts/sign.sh --verify /path/to/NetGlobe.app` with the expected `NG_TEAM_ID`. Require a Universal main executable and helper, hardened runtime and a valid launch daemon manifest.
+- [ ] Validate app and DMG with `xcrun stapler validate`. Confirm Gatekeeper assesses the DMG for opening and the extracted app for execution as a notarized Developer ID build.
+
+## System and hardware
+
+- [ ] On clean user accounts on macOS 14, 15, 26 and available newer supported systems, copy the app to Applications, launch offline and use demo before installing the helper.
+- [ ] Register the service, approve it in System Settings and run local capture. Test simultaneous clients, sleep/wake, interface changes, helper repair and a version upgrade. Record whether the OS prompts again.
+- [ ] Verify retention, hostname controls, list import, interrupted DB downloads, clear-data confirmation, JSON/CSV exports and the removal of saved credentials. Confirm that the production helper rejects an unsigned client.
+- [ ] Run the measurements in [the performance plan](perf.md) on the reference Mac. Attach model, power state, raw traces and counters for the same candidate.
+- [ ] Install the release candidate and CLI through the tap. Run Homebrew style, audit and installation tests on the tap. Remove the helper before uninstall and verify cleanup with a new login.
+
+## Publication
+
+- [ ] After candidate acceptance push an annotated version tag pointing at the approved main commit. The release environment owner reviews and approves publication.
+- [ ] Verify the GitHub Release contains the stapled DMG, source tarball and both checksums. Confirm that the published tap references the exact version and SHA-256 of each asset.

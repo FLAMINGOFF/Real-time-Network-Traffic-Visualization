@@ -1,9 +1,28 @@
 //! Resolve the visible application from local process metadata.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod signing;
+#[cfg(target_os = "macos")]
+pub use signing::SignatureCache;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Signing {
+    #[default]
+    Unknown,
+    Unsigned,
+    Invalid,
+    AdHoc,
+    Apple,
+    AppStore,
+    DeveloperId,
+}
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -17,6 +36,9 @@ pub struct Process {
     pub responsible_pid: Option<i32>,
     pub background: bool,
     pub apple_signed: bool,
+    pub signing: Signing,
+    pub team_id: Option<String>,
+    pub cs_flags: Option<u32>,
 }
 #[derive(Debug, Clone)]
 pub struct Identity {
@@ -25,6 +47,9 @@ pub struct Identity {
     pub launched_by: Option<String>,
     pub background: bool,
     pub apple_signed: bool,
+    pub signing: Signing,
+    pub team_id: Option<String>,
+    pub exec_path: Option<String>,
 }
 
 fn outer_bundle(path: &str) -> Option<PathBuf> {
@@ -44,6 +69,7 @@ fn outer_bundle(path: &str) -> Option<PathBuf> {
 /// Load a local application's bundle identifier once per process-info update.
 pub fn enrich_bundle(process: &mut Process) {
     let Some(bundle) = process.path.as_deref().and_then(outer_bundle) else {
+        process.background = process.path.is_some();
         return;
     };
     let path = bundle.join("Contents/Info.plist");
@@ -52,6 +78,9 @@ pub fn enrich_bundle(process: &mut Process) {
         return;
     }
     if let Ok(plist::Value::Dictionary(dict)) = plist::Value::from_file(path) {
+        process.background = ["LSUIElement", "LSBackgroundOnly"]
+            .iter()
+            .any(|key| dict.get(key).and_then(plist::Value::as_boolean) == Some(true));
         process.bundle_id = dict
             .get("CFBundleIdentifier")
             .and_then(plist::Value::as_string)
@@ -127,12 +156,21 @@ pub fn resolve(pid: i32, table: &HashMap<i32, Process>, comm: &str) -> Identity 
         }
         parent = ancestor.ppid;
     }
+    let signing = match p.cs_flags {
+        Some(flags) if flags & 0x2000_0000 != 0 && flags & 1 == 0 => Signing::Invalid,
+        Some(flags) if flags & 1 != 0 && flags & 0x0400_0000 != 0 => Signing::Apple,
+        Some(flags) if flags & 2 != 0 => Signing::AdHoc,
+        _ => p.signing,
+    };
     Identity {
         key,
         name,
         launched_by,
         background: p.background,
-        apple_signed: p.apple_signed,
+        apple_signed: p.apple_signed || signing == Signing::Apple,
+        signing,
+        team_id: p.team_id.clone(),
+        exec_path: p.path.clone(),
     }
 }
 

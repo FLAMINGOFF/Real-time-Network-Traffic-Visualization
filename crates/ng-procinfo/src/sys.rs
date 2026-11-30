@@ -165,9 +165,32 @@ fn authenticate(stream: &UnixStream, server_peer: bool, dev: bool) -> io::Result
 pub fn authenticate_client(stream: &UnixStream, dev: bool) -> io::Result<()> {
     authenticate(stream, false, dev)
 }
+const SOCKET: &str = "/var/run/io.github.flamingoff.netglobe.helper.sock";
 pub fn connect_helper(client_version: &str, config: &CaptureConfig) -> io::Result<UnixStream> {
-    const SOCKET: &str = "/var/run/io.github.flamingoff.netglobe.helper.sock";
     handshake(UnixStream::connect(SOCKET)?, false, client_version, config)
+}
+/// A signed app uses this before unregistering its launchd service.
+pub fn shutdown_helper(client_version: &str) -> io::Result<()> {
+    let mut stream = match UnixStream::connect(SOCKET) {
+        Ok(s) => s,
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            return Ok(());
+        }
+        Err(e) => return Err(e),
+    };
+    hello(&mut stream, false, client_version)?;
+    write_client(&mut stream, &ClientMsg::Shutdown(Shutdown { reason: 2 }))?;
+    match read_helper(&mut stream) {
+        Ok(HelperMsg::Error(e)) if e.code == 7 => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => Ok(()),
+        Ok(_) => Err(io::ErrorKind::InvalidData.into()),
+        Err(e) => Err(e),
+    }
 }
 pub fn connect_dev_helper(client_version: &str, config: &CaptureConfig) -> io::Result<UnixStream> {
     #[cfg(debug_assertions)]
@@ -191,30 +214,33 @@ fn handshake(
     client_version: &str,
     config: &CaptureConfig,
 ) -> io::Result<UnixStream> {
-    authenticate(&stream, true, dev)?;
+    let ack = hello(&mut stream, dev, client_version)?;
+    if ack.proto_version != PROTO_VERSION || ack.helper_version != client_version {
+        write_client(&mut stream, &ClientMsg::Shutdown(Shutdown { reason: 1 }))?;
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "helper build version mismatch",
+        ));
+    }
+    write_client(&mut stream, &ClientMsg::StartCapture(config.clone()))?;
+    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
+    Ok(stream)
+}
+
+fn hello(stream: &mut UnixStream, dev: bool, client_version: &str) -> io::Result<HelloAck> {
+    authenticate(stream, true, dev)?;
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     write_client(
-        &mut stream,
+        stream,
         &ClientMsg::Hello(Hello {
             proto_version: PROTO_VERSION,
             client_version: client_version.into(),
             client_pid: std::process::id() as i32,
         }),
     )?;
-    match read_helper(&mut stream)? {
-        HelperMsg::HelloAck(ack)
-            if ack.proto_version == PROTO_VERSION && ack.helper_version == client_version => {}
-        HelperMsg::HelloAck(_) => {
-            write_client(&mut stream, &ClientMsg::Shutdown(Shutdown { reason: 1 }))?;
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "helper build version mismatch",
-            ));
-        }
-        _ => return Err(io::ErrorKind::PermissionDenied.into()),
+    match read_helper(stream)? {
+        HelperMsg::HelloAck(ack) => Ok(ack),
+        _ => Err(io::ErrorKind::PermissionDenied.into()),
     }
-    write_client(&mut stream, &ClientMsg::StartCapture(config.clone()))?;
-    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
-    Ok(stream)
 }

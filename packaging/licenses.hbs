@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>NetGlobe third-party licenses</title>
+<style>
+body { font: 1rem system-ui; margin: 3rem auto; max-width: 64rem; padding: 0 1.5rem }
+pre { white-space: pre-wrap; font-size: .9rem } h2 { margin-top: 2.5rem }
+</style>
+<main><h1>NetGlobe third-party licenses</h1>
+{{#each licenses}}
+<section><h2>{{name}}</h2>
+<ul>{{#each used_by}}<li>{{crate.name}} {{crate.version}}</li>{{/each}}</ul>
+<pre>{{text}}</pre></section>
+{{/each}}
+</main></html>

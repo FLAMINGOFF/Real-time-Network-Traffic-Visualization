@@ -42,7 +42,8 @@ fn number(args: &Value, key: &str) -> Result<u64, (&'static str, String)> {
         .ok_or_else(|| bad(format!("missing {key}")))
 }
 pub(crate) fn watch_countries(p: &Value) -> BTreeSet<String> {
-    p["watchCountries"]
+    p.get("watchlistCountries")
+        .unwrap_or(&p["watchCountries"])
         .as_array()
         .into_iter()
         .flatten()
@@ -93,29 +94,108 @@ impl Engine {
     fn query_op(&self, op: &str, a: &Value) -> Route {
         Ok(match op {
             "status.get" | "diag.stats" => {
-                json!({"source":self.source,"sourceStatus":self.status,"nowUs":self.now,"flows":self.flows.len(),"packets":self.packets,"bytesUp":self.total_up,"bytesDown":self.total_down,"flowsEvicted":self.evicted,"storeError":self.history_error,"readOnly":self.store.as_ref().is_some_and(|s|s.read_only)})
+                json!({"source":self.source,"sourceStatus":self.status,"learningUntilUs":self.baseline.until,"helperStats":self.helper_stats,"capture":self.capture_info,"nowUs":self.now,"flows":self.flows.len(),"packets":self.packets,"bytesUp":self.total_up,"bytesDown":self.total_down,"flowsEvicted":self.evicted,"storeError":self.history_error,"readOnly":self.store.as_ref().is_some_and(|s|s.read_only)})
             }
             "geo.status" => {
                 let [city, asn, fallback] = self.geo.status();
-                json!({"city":city,"asn":asn,"fallback":fallback})
+                json!({"city":city,"asn":asn,"fallback":fallback,"slots":self.geo.details(self.geo_paths.as_ref().map(|(d,_)|d.as_path()))})
             }
             "settings.get" => self.settings.clone(),
+            "search.suggest" => {
+                let needle = a["text"].as_str().unwrap_or("").to_ascii_lowercase();
+                let cap = a["limit"].as_u64().unwrap_or(10).min(20) as usize;
+                let mut pairs = BTreeSet::new();
+                if cap > 0 && !needle.is_empty() {
+                    for row in self.frame_rows() {
+                        let ip = row.remote_ip.to_string();
+                        let asn = row.asn.map(|n| format!("AS{n}"));
+                        for (kind, label) in [
+                            ("app", Some(row.app.as_str())),
+                            ("host", row.host.as_deref()),
+                            ("country", row.country.as_deref()),
+                            ("ip", Some(ip.as_str())),
+                            ("asn", asn.as_deref()),
+                        ] {
+                            if let Some(label) = label
+                                && label.to_ascii_lowercase().contains(&needle)
+                            {
+                                pairs.insert((kind, label.to_owned()));
+                            }
+                        }
+                        if pairs.len() >= cap {
+                            break;
+                        }
+                    }
+                }
+                json!(
+                    pairs
+                        .into_iter()
+                        .take(cap)
+                        .map(|(kind, label)| json!({"kind":kind,"label":label,"value":label}))
+                        .collect::<Vec<_>>()
+                )
+            }
             "flows.list" => self.page(a)?,
             "export.flows" => {
-                if a["scope"].as_str().unwrap_or("live") != "live" {
-                    return Err(bad("expected live scope"));
-                }
-                let path = a["path"]
-                    .as_str()
-                    .ok_or_else(|| bad("missing output path"))?;
+                let path = Path::new(
+                    a["path"]
+                        .as_str()
+                        .ok_or_else(|| bad("missing output path"))?,
+                );
                 let format = a["format"].as_str().ok_or_else(|| bad("missing format"))?;
-                let rows = self
-                    .by_id
-                    .values()
-                    .filter_map(|key| self.flows.get(key))
-                    .map(|f| &f.row)
-                    .filter(|r| filtered(r, &a["filter"]));
-                json!({"rows":crate::export::export(Path::new(path),format,rows).map_err(bad)?})
+                let scope = a["scope"].as_str().unwrap_or("live");
+                if !matches!(scope, "live" | "history") {
+                    return Err(bad("unknown export scope"));
+                }
+                let count = crate::export::export(path, format, |write| {
+                    if scope == "history" {
+                        if let Some(store) = &self.store {
+                            store
+                                .visit_history(
+                                    a["fromUs"].as_u64().unwrap_or(0),
+                                    a["toUs"].as_u64().unwrap_or(i64::MAX as u64),
+                                    |row| {
+                                        if filtered(row, &a["filter"]) {
+                                            write(row).map_err(|e| e.to_string())?;
+                                        }
+                                        Ok(true)
+                                    },
+                                )
+                                .map_err(std::io::Error::other)?;
+                        }
+                    } else {
+                        for row in self.frame_rows().filter(|r| filtered(r, &a["filter"])) {
+                            write(row)?;
+                        }
+                    }
+                    Ok(())
+                })
+                .map_err(bad)?;
+                json!({"rows":count})
+            }
+            "history.flows" => {
+                let mut rows = Vec::new();
+                let mut count = 0;
+                let skip = a["offset"].as_u64().unwrap_or(0);
+                let limit = a["limit"].as_u64().unwrap_or(100).min(500);
+                if let Some(store) = &self.store {
+                    store
+                        .visit_history(
+                            a["fromUs"].as_u64().unwrap_or(0),
+                            a["toUs"].as_u64().unwrap_or(i64::MAX as u64),
+                            |row| {
+                                if filtered(row, &a["filter"]) {
+                                    if count >= skip && count < skip.saturating_add(limit) {
+                                        rows.push(row.clone());
+                                    }
+                                    count += 1;
+                                }
+                                Ok(true)
+                            },
+                        )
+                        .map_err(internal)?;
+                }
+                json!({"total":count,"rows":rows})
             }
             "flows.get" => {
                 let id = number(a, "flowId")?;
@@ -286,6 +366,63 @@ impl Engine {
                     self.hidden.remove(&id);
                 }
             }
+            "ui.user_idle" => {
+                self.idle_secs = number(a, "idleS")?;
+            }
+            "ui.running_apps" => {
+                let entries = a["apps"]
+                    .as_array()
+                    .filter(|v| v.len() <= 20_000)
+                    .ok_or_else(|| bad("invalid running app list"))?;
+                let mut next = std::collections::HashMap::new();
+                for app in entries {
+                    let pid = app["pid"]
+                        .as_i64()
+                        .and_then(|n| i32::try_from(n).ok())
+                        .filter(|n| *n > 0)
+                        .ok_or_else(|| bad("invalid process id"))?;
+                    let background = match app["activationPolicy"].as_str() {
+                        Some("regular" | "accessory") => false,
+                        Some("prohibited") => true,
+                        _ => return Err(bad("invalid activation policy")),
+                    };
+                    next.insert(pid, background);
+                }
+                self.running = next;
+                for (&pid, &b) in &self.running {
+                    if let Some(p) = self.procs.get_mut(&pid) {
+                        p.background = b;
+                    }
+                }
+                let keys = self
+                    .by_id
+                    .values()
+                    .filter_map(|k| {
+                        let f = self.flows.get(k)?;
+                        self.procs.contains_key(&f.row.pid).then_some((
+                            *k,
+                            f.row.pid,
+                            f.row.confidence,
+                        ))
+                    })
+                    .collect::<Vec<_>>();
+                for (k, pid, confidence) in keys {
+                    self.assign(k, pid, "", confidence);
+                }
+            }
+            "baseline.relearn" => {
+                let mut fresh = crate::baseline::Baseline::default();
+                fresh.ensure_started(self.now);
+                if let Some(store) = &self.store {
+                    store.pref("learning", &json!(fresh)).map_err(internal)?;
+                }
+                self.baseline = fresh;
+                self.rare_day = None;
+                for f in self.flows.values_mut() {
+                    f.baseline_at = None;
+                    f.baseline_bytes = 0;
+                }
+            }
             "view.set_focus" => {
                 self.focus = if a["appId"].is_null() {
                     None
@@ -299,29 +436,101 @@ impl Engine {
                     .ok_or_else(|| bad("missing search text"))?
                     .to_lowercase();
             }
+            "view.set_window" | "view.set" => {
+                let window = match a.get("window").and_then(Value::as_str) {
+                    Some("live") => 0,
+                    Some("5m") => 1,
+                    Some("1h") => 2,
+                    None if op == "view.set" => self.window,
+                    _ => return Err(bad("expected live, 5m or 1h")),
+                };
+                if let Some(value) = a.get("showLan") {
+                    let enabled = value.as_bool().ok_or_else(|| bad("invalid showLan flag"))?;
+                    self.settings["showLan"] = json!(enabled);
+                }
+                self.window = window;
+            }
             "settings.set" => {
                 let patch = a["patch"].as_object().ok_or_else(|| bad("missing patch"))?;
                 let mut updated = self.settings.clone();
                 for (k, v) in patch {
                     match k.as_str() {
                         "retentionDays" if v.as_u64().is_some_and(|d| d <= 90) => {}
-                        "recordHostnames" if v.is_boolean() => {}
+                        "homeCountry"
+                            if v.is_null()
+                                || v.as_str().is_some_and(|s| {
+                                    s.len() == 2 && s.bytes().all(|b| b.is_ascii_uppercase())
+                                }) => {}
+                        "recordHostnames"
+                        | "showLan"
+                        | "notificationsEnabled"
+                        | "mergeProxyTraffic"
+                        | "loopbackCapture"
+                            if v.is_boolean() => {}
+                        "homeCityId"
+                            if v.is_null()
+                                || v.as_u64().is_some()
+                                || v.as_str().is_some_and(|s| {
+                                    !s.is_empty()
+                                        && s.len() <= 128
+                                        && !s.chars().any(char::is_control)
+                                }) => {}
+                        "extraBrowsers"
+                            if v.as_array().is_some_and(|rows| {
+                                rows.len() <= 256
+                                    && rows.iter().all(|x| {
+                                        x.as_str().is_some_and(|s| {
+                                            !s.is_empty()
+                                                && s.len() <= 255
+                                                && s.bytes().all(|b| {
+                                                    b.is_ascii_alphanumeric()
+                                                        || matches!(b, b'.' | b'-')
+                                                })
+                                        })
+                                    })
+                            }) => {}
+                        "interfaces"
+                            if v == "all"
+                                || v.as_array().is_some_and(|rows| {
+                                    !rows.is_empty()
+                                        && rows.len() <= 256
+                                        && rows.iter().all(|x| {
+                                            x.as_str().is_some_and(|s| {
+                                                !s.is_empty()
+                                                    && s.len() < 64
+                                                    && !s.chars().any(char::is_control)
+                                            })
+                                        })
+                                }) => {}
                         "sensitivity"
                             if v.as_str()
                                 .is_some_and(|s| ["low", "standard", "high"].contains(&s)) => {}
-                        "watchCountries"
+                        "watchCountries" | "watchlistCountries"
                             if v.as_array().is_some_and(|a| {
                                 a.len() <= 256
                                     && a.iter().all(|e| {
-                                        e.as_str().is_some_and(|s| s.len() == 2 && s.is_ascii())
+                                        e.as_str().is_some_and(|s| {
+                                            s.len() == 2
+                                                && s.bytes().all(|c| c.is_ascii_alphabetic())
+                                        })
                                     })
                             }) => {}
                         _ => return Err(bad(format!("invalid setting {k}"))),
                     }
-                    updated[k] = v.clone();
+                    let setting = if k == "watchCountries" {
+                        "watchlistCountries"
+                    } else {
+                        k
+                    };
+                    updated[setting] = v.clone();
                 }
                 if let Some(store) = &self.store {
-                    store.pref("settings", &updated).map_err(internal)?;
+                    store
+                        .update_settings(&updated, self.now)
+                        .map_err(internal)?;
+                    if updated["retentionDays"] == 0 {
+                        self.minutes.clear();
+                    }
                 }
                 self.watch = watch_countries(&updated);
                 self.settings = updated;
@@ -334,6 +543,12 @@ impl Engine {
                     if !rule.valid() || rules.len() >= 10000 {
                         return Err(bad("invalid trust scope or capacity"));
                     }
+                    rule.team_id = rule.app_id.and_then(|id| {
+                        self.flows
+                            .values()
+                            .find(|f| f.row.app_id == id)
+                            .and_then(|f| f.row.team_id.clone())
+                    });
                     rule.rule_id = self.next_rule;
                     rules.push(rule);
                 } else {
@@ -364,6 +579,13 @@ impl Engine {
                     .values_mut()
                     .filter(|v| ids.contains(&v["alertId"]))
                 {
+                    if op == "alerts.mute" {
+                        alert["muteUntilUs"] = if a["permanent"] == true {
+                            Value::Null
+                        } else {
+                            json!(self.now.saturating_add(crate::DAY))
+                        };
+                    }
                     alert["status"] = json!(if op == "alerts.ack" {
                         "acknowledged"
                     } else {
@@ -408,6 +630,21 @@ impl Engine {
                 ng_geo::install_maxmind_archive(file, edition, &dir, now).map_err(bad)?;
                 self.load_geo(&dir, fallback.as_deref()).map_err(internal)?;
             }
+            "geo.update_failed" => {
+                let (dir, fallback) = self
+                    .geo_paths
+                    .clone()
+                    .ok_or_else(|| bad("no geographic database directory configured"))?;
+                let edition = a["edition"]
+                    .as_str()
+                    .ok_or_else(|| bad("missing edition"))?;
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|_| bad("system clock unavailable"))?
+                    .as_secs();
+                ng_geo::record_update_failure(&dir, edition, now).map_err(bad)?;
+                self.load_geo(&dir, fallback.as_deref()).map_err(internal)?;
+            }
             "geo.import_mmdb" => {
                 let (dir, fallback) = self
                     .geo_paths
@@ -426,11 +663,19 @@ impl Engine {
                 fresh.source = self.source.clone();
                 fresh.status = self.status.clone();
                 fresh.locals = std::mem::take(&mut self.locals);
+                fresh.geo = std::mem::take(&mut self.geo);
+                fresh.geo_paths = self.geo_paths.take();
+                fresh.home = self.home;
+                fresh.home_country = self.home_country.take();
+                fresh.interfaces = std::mem::take(&mut self.interfaces);
                 std::mem::swap(self, &mut fresh);
             }
             _ => return Err(("unknown_op", op.into())),
         }
         self.advance(self.now);
+        if op.starts_with("alerts.") || op.starts_with("trust.") {
+            self.flush_state();
+        }
         Ok(json!({}))
     }
 }

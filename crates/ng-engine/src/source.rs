@@ -152,6 +152,7 @@ impl Engine {
                 comm: e.comm,
                 path: e.path,
                 responsible_pid: e.responsible_pid,
+                cs_flags: e.cs_flags,
                 ..Default::default()
             };
             if let Some(old) = self.procs.get(&e.pid)
@@ -159,8 +160,27 @@ impl Engine {
                 && old.start_us == p.start_us
             {
                 p.bundle_id = old.bundle_id.clone();
+                p.background = old.background;
+                p.signing = old.signing;
+                p.team_id = old.team_id.clone();
             } else if self.source != "pcapFile" {
                 ng_identity::enrich_bundle(&mut p);
+            }
+            if let Some(flag) = self.running.get(&p.pid) {
+                p.background = *flag;
+            }
+            #[cfg(target_os = "macos")]
+            if self.source != "pcapFile"
+                && let Some(path) = &p.path
+            {
+                if self.signatures.is_none() {
+                    self.signatures = ng_identity::SignatureCache::new();
+                }
+                if let Some((signing, team)) = self.signatures.as_mut().and_then(|s| s.lookup(path))
+                {
+                    p.signing = signing;
+                    p.team_id = team;
+                }
             }
             self.procs.insert(p.pid, p);
         }
@@ -183,6 +203,7 @@ impl Engine {
     pub fn update_sockets(&mut self, entries: Vec<SocketEntry>) {
         self.sockets.clear();
         self.ports.clear();
+        self.proxy_listeners.clear();
         for entry in entries.into_iter().take(200_000) {
             if let Some(remote) = entry.remote {
                 let key = Key {
@@ -197,6 +218,13 @@ impl Engine {
                     ),
                 };
                 self.sockets.insert(key, entry.pid);
+            } else if entry.proto == 6
+                && entry.pid > 0
+                && (entry.local.ip().is_loopback() || entry.local.ip().is_unspecified())
+            {
+                self.proxy_listeners
+                    .entry(entry.local.port())
+                    .or_insert(entry.pid);
             } else if entry.proto == 17 {
                 self.ports
                     .entry((entry.proto, entry.local.port()))
@@ -248,11 +276,7 @@ impl Engine {
                 }
             }
             HelperMsg::ProcessInfo(p) => self.update_processes(p.infos),
-            HelperMsg::InterfacesChanged { interfaces } => self.set_local_addresses(
-                interfaces
-                    .into_iter()
-                    .flat_map(|i| i.addrs.into_iter().map(|a| a.addr())),
-            ),
+            HelperMsg::InterfacesChanged { interfaces } => self.set_interfaces(&interfaces),
             HelperMsg::SocketTable(t) if t.chunks <= 16 && t.chunks > 0 && t.chunk < t.chunks => {
                 if self
                     .chunks
@@ -275,7 +299,11 @@ impl Engine {
                     self.update_sockets(entries);
                 }
             }
-            HelperMsg::CaptureStarted(_) => self.status = "running".into(),
+            HelperMsg::CaptureStarted(c) => {
+                self.capture_info = serde_json::json!(c);
+                self.status = "running".into();
+            }
+            HelperMsg::Stats(s) => self.helper_stats = serde_json::json!(s),
             HelperMsg::CaptureStopped { .. } => self.status = "disconnected".into(),
             _ => {}
         }

@@ -10,3 +10,6 @@ publish = false
 [dependencies]
 serde.workspace = true
 plist.workspace = true
+
+[build-dependencies]
+cc.workspace = true

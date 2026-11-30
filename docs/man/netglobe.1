@@ -1,0 +1,50 @@
+.TH NETGLOBE 1 "November 2026" "NetGlobe" "User Commands"
+.SH NAME
+netglobe \- inspect local network traffic and replay packet captures
+.SH SYNOPSIS
+.B netglobe replay
+.I file.pcap
+.RB [ \-\-json ]
+.br
+.B netglobe watch \-\-json
+.RB [ \-\-demo ]
+.RB [ \-\-seconds
+.IR N ]
+.br
+.B netglobe top
+.RB [ \-\-demo ]
+.RB [ \-\-seconds
+.IR N ]
+.br
+.B netglobe dev capture \-\-seconds
+.I N
+.B \-\-json
+.br
+.B netglobe dev record \-\-seconds
+.I N
+.B \-\-out
+.I name
+.br
+.B netglobe diag sockets
+.RB [ \-\-json | \-\-lsof ]
+.br
+.B netglobe geo update
+.br
+.B netglobe completions
+.I bash|fish|zsh
+.SH DESCRIPTION
+Replay reads a classic pcap and an optional sibling .procs.json sidecar.
+JSON replay emits one record per connection. Watch streams newline-delimited
+status and flow events. Top displays current traffic ordered by rate.
+The demo uses generated data and runs without capture permissions.
+Live direct capture on macOS requires access to the selected packet devices.
+Record writes raw packets and an associated process sidecar to new files.
+These files can contain private network data.
+.SH GEOGRAPHIC DATABASES
+Geo update downloads the City and ASN editions into the current user's
+Library/Application Support/NetGlobe/geo directory on macOS.
+Set MAXMIND_ACCOUNT_ID and MAXMIND_LICENSE_KEY in the environment before
+running the command as the account that uses NetGlobe.
+.SH EXIT STATUS
+Zero indicates success. An invalid argument, capture failure, file error or
+unsuccessful update returns a nonzero status.

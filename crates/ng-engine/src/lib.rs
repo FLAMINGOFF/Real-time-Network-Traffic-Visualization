@@ -1,9 +1,15 @@
 //! Offline, packet-clock driven flow accounting shared by the GUI and CLI.
 #![forbid(unsafe_code)]
+mod baseline;
 mod demo;
 mod export;
 mod model;
+#[cfg(test)]
+mod network_tests;
+mod proxy;
 mod query;
+#[cfg(test)]
+mod rule_tests;
 mod rules;
 mod source;
 mod store;
@@ -22,7 +28,8 @@ use std::path::Path;
 
 pub use model::{FlowRow, Packet};
 pub use ng_decode::PcapWriter;
-pub use ng_geo::install_maxmind_archive;
+pub use ng_geo::{AddrClass, classify, install_maxmind_archive, record_update_failure};
+pub use ng_identity::Signing;
 pub use source::{ReplayEvent, ReplaySource};
 pub fn packet_process_ids(frame: &[u8]) -> Option<(i32, i32)> {
     ng_decode::parse_pktap(frame).ok().map(|h| (h.pid, h.epid))
@@ -34,6 +41,7 @@ pub use {ng_capture, ng_procinfo};
 const MAX_FLOWS: usize = 200_000;
 const MAX_WINDOWS: usize = 2048;
 const DAY: u64 = 86_400_000_000;
+type MinuteBatch = BTreeMap<(u64, u32, String), [u64; 3]>;
 type DnsKey = (u16, SocketAddr, SocketAddr);
 type SocketChunk = (u64, u16, BTreeMap<u16, Vec<SocketEntry>>);
 type Snapshots = VecDeque<(u64, u64, Vec<u64>)>;
@@ -44,16 +52,26 @@ pub struct Engine {
     next_id: u64,
     apps: BTreeMap<String, u32>,
     locals: HashSet<IpAddr>,
+    interfaces: HashMap<u16, ng_proto::IfaceKind>,
+    home: Option<(f64, f64, f64)>,
+    home_country: Option<String>,
     procs: HashMap<i32, Process>,
+    #[cfg(target_os = "macos")]
+    signatures: Option<ng_identity::SignatureCache>,
+    running: HashMap<i32, bool>,
     sockets: HashMap<Key, i32>,
+    proxy_pending: BTreeMap<u64, (Key, String, u16, u64)>,
+    proxy_listeners: HashMap<u16, i32>,
     ports: HashMap<(u8, u16), Vec<SocketEntry>>,
     chunks: Option<SocketChunk>,
     pending_dns: HashMap<DnsKey, (String, u64)>,
+    dns_streams: HashMap<(SocketAddr, SocketAddr), (Reassembly, usize, u64)>,
     names: HashMap<IpAddr, (String, u64)>,
     windows: usize,
     now: u64,
     start: u64,
     last_tick: u64,
+    eval_cursor: u64,
     total_up: u64,
     total_down: u64,
     evicted: u64,
@@ -65,12 +83,21 @@ pub struct Engine {
     lists: trackers::Trackers,
     settings: Value,
     watch: BTreeSet<String>,
+    baseline: baseline::Baseline,
+    idle_secs: u64,
+    upload: HashMap<u32, VecDeque<(u64, u64)>>,
+    last_flush: u64,
+    minutes: MinuteBatch,
+    rare: BTreeSet<String>,
+    rare_day: Option<u64>,
     trust: Vec<rules::TrustRule>,
     next_rule: u64,
     alerts: BTreeMap<String, Value>,
     next_alert: u64,
     store: Option<store::Store>,
     history_error: bool,
+    helper_stats: Value,
+    capture_info: Value,
     activity: VecDeque<Value>,
     last_second: u64,
     snapshots: RefCell<Snapshots>,
@@ -80,6 +107,7 @@ pub struct Engine {
     focus: Option<u32>,
     hidden: HashSet<u32>,
     search: String,
+    window: u8,
 }
 impl Default for Engine {
     fn default() -> Self {
@@ -94,16 +122,26 @@ impl Engine {
             next_id: 1,
             apps: BTreeMap::new(),
             locals: HashSet::new(),
+            interfaces: HashMap::new(),
+            home: None,
+            home_country: None,
             procs: HashMap::new(),
+            #[cfg(target_os = "macos")]
+            signatures: None,
+            running: HashMap::new(),
             sockets: HashMap::new(),
             ports: HashMap::new(),
+            proxy_pending: BTreeMap::new(),
+            proxy_listeners: HashMap::new(),
             chunks: None,
             pending_dns: HashMap::new(),
+            dns_streams: HashMap::new(),
             names: HashMap::new(),
             windows: 0,
             now: 0,
             start: 0,
             last_tick: 0,
+            eval_cursor: 0,
             total_up: 0,
             total_down: 0,
             evicted: 0,
@@ -113,14 +151,23 @@ impl Engine {
             source: "synthetic".into(),
             status: "running".into(),
             lists: trackers::Trackers::default(),
-            settings: json!({"retentionDays":7,"recordHostnames":true,"sensitivity":"standard","watchCountries":[]}),
+            settings: json!({"retentionDays":7,"recordHostnames":true,"sensitivity":"standard","watchlistCountries":[],"extraBrowsers":[],"showLan":false,"notificationsEnabled":false,"mergeProxyTraffic":true,"loopbackCapture":true,"interfaces":"all","homeCityId":null}),
             watch: BTreeSet::new(),
+            baseline: baseline::Baseline::default(),
+            idle_secs: 0,
+            upload: HashMap::new(),
+            last_flush: 0,
+            minutes: MinuteBatch::new(),
+            rare: BTreeSet::new(),
+            rare_day: None,
             trust: vec![],
             next_rule: 1,
             alerts: BTreeMap::new(),
             next_alert: 1,
             store: None,
             history_error: false,
+            helper_stats: Value::Null,
+            capture_info: Value::Null,
             activity: VecDeque::new(),
             last_second: 0,
             snapshots: RefCell::default(),
@@ -130,11 +177,35 @@ impl Engine {
             focus: None,
             hidden: HashSet::new(),
             search: String::new(),
+            window: 0,
         }
     }
     pub fn set_source(&mut self, kind: &str, status: &str) {
         self.source = kind.to_owned();
         self.status = status.to_owned();
+    }
+    pub fn clear_home(&mut self) {
+        self.home = None;
+        self.home_country = None;
+    }
+    pub fn set_home(&mut self, lat: f64, lon: f64, radius_km: f64, country: Option<&str>) {
+        if (-90.0..=90.0).contains(&lat)
+            && (-180.0..=180.0).contains(&lon)
+            && (0.0..=20_100.).contains(&radius_km)
+        {
+            self.home = Some((lat, lon, radius_km));
+        }
+        self.home_country = country
+            .filter(|s| s.len() == 2 && s.bytes().all(|b| b.is_ascii_alphabetic()))
+            .map(str::to_ascii_uppercase);
+    }
+    pub fn set_interfaces(&mut self, interfaces: &[ng_proto::InterfaceInfo]) {
+        self.interfaces = interfaces.iter().map(|i| (i.idx, i.kind)).collect();
+        self.set_local_addresses(
+            interfaces
+                .iter()
+                .flat_map(|i| i.addrs.iter().map(|a| a.addr())),
+        );
     }
     pub fn set_local_addresses(&mut self, addrs: impl IntoIterator<Item = IpAddr>) {
         self.locals = addrs.into_iter().map(ng_geo::normalized).collect();
@@ -149,6 +220,10 @@ impl Engine {
             f.row.lat = g.lat;
             f.row.lon = g.lon;
             f.row.asn = g.asn;
+            f.row.location_uncertain = g.is_anycast;
+            f.row.organization = g.organization;
+            f.row.location_accuracy_km = g.accuracy_km;
+            f.check_rtt(self.home);
         }
         Ok(())
     }
@@ -157,10 +232,26 @@ impl Engine {
         let (id, apps) = store.identities()?;
         self.next_id = self.next_id.max(id);
         self.apps.extend(apps);
-        if let Some(value) = store.read_pref("settings")? {
-            self.settings = value;
+        if let Some(value) = store.read_pref("settings")?
+            && let (Some(defaults), Some(saved)) =
+                (self.settings.as_object_mut(), value.as_object())
+        {
+            defaults.extend(saved.clone());
         }
         self.watch = query::watch_countries(&self.settings);
+        if let Some(baseline) = store.read_pref("learning")? {
+            self.baseline = serde_json::from_value(baseline).map_err(|e| e.to_string())?;
+        }
+        if let Some(alerts) = store.read_pref("recent_alerts")? {
+            self.alerts = serde_json::from_value(alerts).map_err(|e| e.to_string())?;
+            self.next_alert = self
+                .alerts
+                .values()
+                .filter_map(|a| a["alertId"].as_u64())
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1);
+        }
         if let Some(value) = store.read_pref("trust")? {
             self.trust = serde_json::from_value(value).map_err(|e| e.to_string())?;
         }
@@ -181,23 +272,45 @@ impl Engine {
     pub fn now_us(&self) -> u64 {
         self.now
     }
-    pub fn render_rows(&self) -> impl Iterator<Item = &FlowRow> {
+    pub fn new_alert_count(&self) -> u32 {
+        self.alerts
+            .values()
+            .filter(|a| a["status"] == "new")
+            .count()
+            .min(u32::MAX as usize) as u32
+    }
+    pub fn merge_proxy_traffic(&self) -> bool {
+        self.settings["mergeProxyTraffic"].as_bool().unwrap_or(true)
+    }
+    pub fn frame_filter(&self) -> (&HashSet<u32>, Option<u32>, &str, bool, u8) {
+        (
+            &self.hidden,
+            self.focus,
+            &self.search,
+            self.settings["showLan"].as_bool().unwrap_or(false),
+            self.window,
+        )
+    }
+    pub fn frame_rows(&self) -> impl Iterator<Item = &FlowRow> {
         self.by_id
             .values()
             .filter_map(|k| self.flows.get(k))
             .map(|f| &f.row)
-            .filter(|r| {
-                !r.ended
-                    && !self.hidden.contains(&r.app_id)
-                    && self.focus.is_none_or(|id| id == r.app_id)
-                    && (self.search.is_empty()
-                        || r.app.to_lowercase().contains(&self.search)
-                        || r.host.as_deref().unwrap_or("").contains(&self.search)
-                        || r.remote_ip.to_string().contains(&self.search))
-            })
+    }
+    pub fn render_rows(&self) -> impl Iterator<Item = &FlowRow> {
+        self.frame_rows().filter(|r| {
+            !r.ended
+                && !self.hidden.contains(&r.app_id)
+                && self.focus.is_none_or(|id| id == r.app_id)
+                && (self.search.is_empty()
+                    || r.app.to_lowercase().contains(&self.search)
+                    || r.host.as_deref().unwrap_or("").contains(&self.search)
+                    || r.remote_ip.to_string().contains(&self.search))
+        })
     }
     fn retire(&mut self, key: &Key) {
-        if let Some(f) = self.flows.remove(key) {
+        if let Some(mut f) = self.flows.remove(key) {
+            self.baseline.observe(&mut f, self.now);
             self.by_id.remove(&f.row.flow_id);
             self.windows -= usize::from(f.handshake.is_some());
             self.windows -= usize::from(f.quic.is_some());
@@ -223,6 +336,13 @@ impl Engine {
         id
     }
     fn assign(&mut self, key: Key, pid: i32, comm: &str, confidence: u8) {
+        if self
+            .flows
+            .get(&key)
+            .is_some_and(|f| f.row.linked_flow_id.is_some() && !f.row.proxy_leg)
+        {
+            return;
+        }
         let identity = ng_identity::resolve(pid, &self.procs, comm);
         let app_id = self.app_id(&identity.key);
         let f = self.flows.get_mut(&key).expect("existing flow");
@@ -234,6 +354,18 @@ impl Engine {
         f.row.launched_by = identity.launched_by;
         f.background = identity.background;
         f.apple = identity.apple_signed;
+        f.signing = identity.signing;
+        f.row.signing = identity.signing;
+        f.row.team_id = identity.team_id;
+        f.row.category = if f.row.group_key.starts_with("bundle:") {
+            "app"
+        } else if f.background && f.row.launched_by.is_none() {
+            "background"
+        } else {
+            "commandLine"
+        }
+        .into();
+        f.exec_path = identity.exec_path;
     }
     fn socket_for(&self, key: Key) -> Option<(i32, u8)> {
         if let Some(pid) = self.sockets.get(&key) {
@@ -265,11 +397,48 @@ impl Engine {
         let Some(payload) = p.payload.as_deref() else {
             return;
         };
-        let Some(msg) = ng_parse::dns_message(payload) else {
-            return;
-        };
         let src = SocketAddr::new(p.src, p.sport);
         let dst = SocketAddr::new(p.dst, p.dport);
+        if let Some(tcp) = p.tcp {
+            if self.dns_streams.len() >= 1024 && !self.dns_streams.contains_key(&(src, dst)) {
+                return;
+            }
+            let state = self.dns_streams.entry((src, dst)).or_default();
+            let mut messages = Vec::new();
+            state.2 = packet.ts_us;
+            let Some(prefix) = state.0.push(tcp.seq, payload) else {
+                self.dns_streams.remove(&(src, dst));
+                return;
+            };
+            while let Some(header) = prefix.get(state.1..state.1 + 2) {
+                let n = u16::from_be_bytes([header[0], header[1]]) as usize;
+                if n < 12 {
+                    self.dns_streams.remove(&(src, dst));
+                    return;
+                }
+                let next = state.1 + 2 + n;
+                let Some(bytes) = prefix.get(state.1 + 2..next) else {
+                    break;
+                };
+                if let Some(msg) = ng_parse::dns_message(bytes) {
+                    messages.push(msg);
+                }
+                state.1 = next;
+            }
+            for msg in messages {
+                self.cache_dns(packet, src, dst, msg);
+            }
+        } else if let Some(msg) = ng_parse::dns_message(payload) {
+            self.cache_dns(packet, src, dst, msg);
+        }
+    }
+    fn cache_dns(
+        &mut self,
+        packet: &Packet,
+        src: SocketAddr,
+        dst: SocketAddr,
+        msg: ng_parse::DnsMessage,
+    ) {
         if !msg.response {
             if self.pending_dns.len() < 10_000 {
                 self.pending_dns
@@ -305,13 +474,14 @@ impl Engine {
         let now = packet.ts_us;
         if self.packets == 0 {
             self.start = now;
+            self.baseline.ensure_started(now);
             self.last_tick = now;
             self.last_second = now / 1_000_000;
         }
         self.now = self.now.max(now);
         self.packets += 1;
         let p = &packet.record;
-        if p.proto == 17 && (p.sport == 53 || p.dport == 53) {
+        if matches!(p.proto, 6 | 17) && (p.sport == 53 || p.dport == 53) {
             self.observe_dns(&packet);
         }
         let (key, out) = key_for(p, &self.locals);
@@ -320,7 +490,8 @@ impl Engine {
         {
             self.retire(&key);
         }
-        if !self.flows.contains_key(&key) {
+        let new_flow = !self.flows.contains_key(&key);
+        if new_flow {
             if self.flows.len() >= MAX_FLOWS
                 && let Some(oldest) = self.by_id.first_key_value().map(|(_, key)| *key)
             {
@@ -355,7 +526,55 @@ impl Engine {
             self.assign(key, 0, "", 0);
         }
         let f = self.flows.get_mut(&key).expect("inserted flow");
+        if !matches!(f.row.path.as_str(), "proxy" | "privateRelay" | "tunFakeIp")
+            && let Some(kind) = self.interfaces.get(&p.iface)
+        {
+            f.row.path = match kind {
+                ng_proto::IfaceKind::Tunnel if classify(f.row.remote_ip) == AddrClass::FakeIp => {
+                    "tunFakeIp"
+                }
+                ng_proto::IfaceKind::Tunnel => "vpn",
+                ng_proto::IfaceKind::Loopback => "loopback",
+                ng_proto::IfaceKind::Wifi
+                | ng_proto::IfaceKind::Ethernet
+                | ng_proto::IfaceKind::Cellular
+                | ng_proto::IfaceKind::Bridge => "direct",
+                ng_proto::IfaceKind::Other => "unknown",
+            }
+            .into();
+        }
         f.account(p, now, out);
+        if self.store.as_ref().is_some_and(|s| !s.read_only) && self.settings["retentionDays"] != 0
+        {
+            let k = (
+                now / 60_000_000,
+                f.row.app_id,
+                f.row.country.clone().unwrap_or_default(),
+            );
+            if self.minutes.len() < 100_000 || self.minutes.contains_key(&k) {
+                let m = self.minutes.entry(k).or_default();
+                let i = usize::from(!out);
+                m[i] = m[i].saturating_add(p.ip_len.into());
+                m[2] += u64::from(new_flow);
+            }
+        }
+        if out && (self.upload.len() < 20_000 || self.upload.contains_key(&f.row.app_id)) {
+            let bucket = now / 1_000_000;
+            let samples = self.upload.entry(f.row.app_id).or_default();
+            while samples
+                .front()
+                .is_some_and(|(s, _)| s.saturating_add(60) <= bucket)
+            {
+                samples.pop_front();
+            }
+            if let Some((s, total)) = samples.back_mut()
+                && *s == bucket
+            {
+                *total = total.saturating_add(p.ip_len.into());
+            } else if samples.len() < 60 {
+                samples.push_back((bucket, u64::from(p.ip_len)));
+            }
+        }
         if p.proto == 17
             && out
             && !f.parse_done
@@ -406,8 +625,23 @@ impl Engine {
                 .as_mut()
                 .and_then(|w| w.push(tcp.seq.wrapping_add(u32::from(tcp.flags & 2 != 0)), bytes));
             let mut name = None;
+            let mut target_port = None;
             match window {
                 Some([]) => {}
+                Some(prefix)
+                    if matches!(prefix[0], 4 | 5)
+                        && (f.row.remote_ip.is_loopback() || f.row.remote_port == 1080) =>
+                {
+                    match ng_parse::proxy_target(prefix) {
+                        Parsed::Done((host, port)) => {
+                            target_port = Some(port);
+                            name = Some((host, "proxyRequest"));
+                            f.parse_done = true;
+                        }
+                        Parsed::Invalid => f.parse_done = true,
+                        Parsed::NeedMore => {}
+                    }
+                }
                 Some(prefix) if prefix[0] == 22 => match ng_parse::client_hello(prefix) {
                     Parsed::Done(tls) => {
                         f.tls_seen = true;
@@ -427,6 +661,9 @@ impl Engine {
                 Some(prefix) if prefix[0].is_ascii_uppercase() => match ng_parse::http_host(prefix)
                 {
                     Parsed::Done(h) => {
+                        if h.proxy {
+                            target_port = h.port;
+                        }
                         name = Some((h.host, if h.proxy { "proxyRequest" } else { "httpHost" }));
                         f.parse_done = true;
                     }
@@ -436,6 +673,16 @@ impl Engine {
                 _ => f.parse_done = true,
             }
             if let Some((host, source)) = name {
+                if key.remote.ip().is_loopback()
+                    && source == "proxyRequest"
+                    && let Some(port) = target_port
+                    && self.proxy_pending.len() < 4096
+                {
+                    self.proxy_pending.insert(
+                        f.row.flow_id,
+                        (key, host.clone(), port, f.row.first_seen_us),
+                    );
+                }
                 f.name(host, source);
             }
             f.parse_done |= p.flags & (PKT_PAYLOAD_TRUNCATED | PKT_PAYLOAD_SHED) != 0;
@@ -456,16 +703,63 @@ impl Engine {
         let second = now / 1_000_000;
         let sample = second > self.last_second;
         self.last_tick = now;
+        if !self.proxy_pending.is_empty() {
+            self.correlate_proxies(now);
+        }
         let mut retired = vec![];
         let mut total = [0.; 2];
+        if self.rare_day != Some(now / DAY) {
+            self.rare_day = Some(now / DAY);
+            self.rare = self.baseline.rare_countries(now);
+        }
+        let uploads = self
+            .upload
+            .iter()
+            .map(|(id, v)| {
+                (
+                    *id,
+                    v.iter()
+                        .filter(|(s, _)| s.saturating_add(60) > second)
+                        .fold(0_u64, |a, (_, b)| a.saturating_add(*b)),
+                )
+            })
+            .collect();
+        let evaluation = if self.by_id.len() > 2_000 {
+            let mut batch = HashSet::with_capacity(2_000);
+            let tail = self
+                .by_id
+                .range(self.eval_cursor.saturating_add(1)..)
+                .map(|(id, _)| *id);
+            let head = self.by_id.range(..=self.eval_cursor).map(|(id, _)| *id);
+            for id in tail.chain(head).take(2_000) {
+                self.eval_cursor = id;
+                batch.insert(id);
+            }
+            Some(batch)
+        } else {
+            None
+        };
         let policy = rules::Policy {
             lists: &self.lists,
             trust: &self.trust,
             sensitivity: self.settings["sensitivity"].as_str().unwrap_or("standard"),
             watch: &self.watch,
-            learning: now.saturating_sub(self.start) < 7 * DAY,
+            baseline: &self.baseline,
+            rare: &self.rare,
+            browsers: self.settings["extraBrowsers"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
+            home: self
+                .home_country
+                .as_deref()
+                .or_else(|| self.settings["homeCountry"].as_str()),
+            now,
+            idle_secs: self.idle_secs,
+            uploads: &uploads,
         };
-        for (key, f) in &mut self.flows {
+        for key in self.by_id.values() {
+            let f = self.flows.get_mut(key).expect("indexed flow");
             f.rates(now);
             total[0] += f.row.up_bps;
             total[1] += f.row.down_bps;
@@ -484,29 +778,83 @@ impl Engine {
             {
                 f.name(name.clone(), "dns");
             }
-            rules::evaluate(f, &policy);
-            for (category, score) in [("security", f.row.score), ("privacy", f.row.privacy_score)] {
-                let risk = rules::level(score, policy.sensitivity);
-                if risk == "none" {
-                    continue;
-                }
-                let k = format!(
-                    "{category}|{}|{}|{}",
-                    f.row.group_key,
-                    f.row.registrable.as_deref().unwrap_or(""),
-                    if f.row.registrable.is_none() {
-                        f.row.remote_ip.to_string()
-                    } else {
-                        String::new()
+            if evaluation
+                .as_ref()
+                .is_none_or(|ids| ids.contains(&f.row.flow_id))
+            {
+                f.check_rtt(self.home);
+                rules::evaluate(f, &policy);
+                for (category, score) in
+                    [("security", f.row.score), ("privacy", f.row.privacy_score)]
+                {
+                    let risk = rules::level(score, policy.sensitivity);
+                    if risk == "none" {
+                        continue;
                     }
-                );
-                if let Some(a) = self.alerts.get_mut(&k) {
-                    a["lastSeenUs"] = json!(f.row.last_seen_us);
-                    continue;
-                }
-                if self.alerts.len() < 10_000 {
-                    self.alerts.insert(k,json!({"alertId":self.next_alert,"appId":f.row.app_id,"app":f.row.app,"host":f.row.host,"remoteIp":f.row.remote_ip,"country":f.row.country,"category":category,"risk":risk,"score":score,"reasons":f.row.reasons,"status":"new","firstSeenUs":f.row.first_seen_us,"lastSeenUs":f.row.last_seen_us,"flowId":f.row.flow_id}));
-                    self.next_alert += 1;
+                    let Some(signal) =
+                        f.row.reasons.iter().find(|id| {
+                            (id.as_str() == "TRACKER_DOMAIN") == (category == "privacy")
+                        })
+                    else {
+                        continue;
+                    };
+                    let dimension = match signal.as_str() {
+                        "UNUSUAL_COUNTRY" => f.row.country.clone().unwrap_or_default(),
+                        "NO_SNI" | "SNI_IP_LITERAL" | "DIRECT_IP" | "NONSTANDARD_PORT"
+                        | "HIGH_UPLOAD_RATIO" | "TRACKER_DOMAIN" => f
+                            .row
+                            .registrable
+                            .clone()
+                            .unwrap_or_else(|| match f.row.remote_ip {
+                                IpAddr::V4(ip) => format!(
+                                    "{}/24",
+                                    std::net::Ipv4Addr::from(u32::from(ip) & 0xffff_ff00)
+                                ),
+                                IpAddr::V6(ip) => format!(
+                                    "{}/48",
+                                    std::net::Ipv6Addr::from(u128::from(ip) & (u128::MAX << 80))
+                                ),
+                            }),
+                        _ => f
+                            .exec_path
+                            .clone()
+                            .unwrap_or_else(|| f.row.group_key.clone()),
+                    };
+                    let base = format!("{category}|{}|{signal}|{dimension}", f.row.group_key);
+                    let k = base.clone();
+                    if let Some(a) = self.alerts.get_mut(&k) {
+                        let last = a["lastSeenUs"].as_u64().unwrap_or(0);
+                        let muted = a["status"] == "muted"
+                            && a["muteUntilUs"].as_u64().is_none_or(|t| t > now);
+                        if a["status"] == "trusted"
+                            || muted
+                            || f.row.last_seen_us.saturating_sub(last) <= DAY
+                        {
+                            if a["status"] == "muted" && !muted {
+                                a["status"] = json!("new");
+                            }
+                            if f.row.flow_id > a["lastFlowId"].as_u64().unwrap_or(0) {
+                                a["hitCount"] = json!(a["hitCount"].as_u64().unwrap_or(1) + 1);
+                                a["lastFlowId"] = json!(f.row.flow_id);
+                            }
+                            if f.row.last_seen_us > last {
+                                a["lastSeenUs"] = json!(f.row.last_seen_us);
+                            }
+                            if score as u64 > a["score"].as_u64().unwrap_or(0) {
+                                a["score"] = json!(score);
+                                a["risk"] = json!(risk);
+                            }
+                            continue;
+                        }
+                        let old_id = a["alertId"].as_u64().unwrap_or(0);
+                        if let Some(old) = self.alerts.remove(&k) {
+                            self.alerts.insert(format!("{base}#{old_id}"), old);
+                        }
+                    }
+                    if self.alerts.len() < 10_000 {
+                        self.alerts.insert(k,json!({"alertId":self.next_alert,"hitCount":1,"lastFlowId":f.row.flow_id,"primarySignal":signal,"appId":f.row.app_id,"app":f.row.app,"host":f.row.host,"remoteIp":f.row.remote_ip,"country":f.row.country,"category":category,"risk":risk,"score":score,"reasons":f.row.reasons,"status":"new","firstSeenUs":f.row.first_seen_us,"lastSeenUs":f.row.last_seen_us,"flowId":f.row.flow_id}));
+                        self.next_alert += 1;
+                    }
                 }
             }
             let timeout = if key.proto == 6 {
@@ -527,6 +875,19 @@ impl Engine {
             self.retire(&key);
         }
         if sample {
+            self.flush_minutes();
+            if self.last_flush == 0 || now.saturating_sub(self.last_flush) >= 60_000_000 {
+                self.last_flush = now;
+                for f in self.flows.values_mut() {
+                    if f.baseline_at.is_none()
+                        && now.saturating_sub(f.row.first_seen_us) < 3_000_000
+                    {
+                        continue;
+                    }
+                    self.baseline.observe(f, now);
+                }
+                self.flush_state();
+            }
             self.last_second = second;
             self.activity
                 .push_back(json!({"tsUs":now,"up":total[0],"down":total[1]}));
@@ -536,6 +897,44 @@ impl Engine {
             self.pending_dns
                 .retain(|_, (_, t)| now.saturating_sub(*t) <= 10_000_000);
             self.names.retain(|_, (_, t)| *t >= now);
+            self.dns_streams
+                .retain(|_, (_, _, t)| now.saturating_sub(*t) <= 2_000_000);
+        }
+    }
+
+    fn flush_minutes(&mut self) {
+        if let Some(store) = &mut self.store {
+            match store.write_minutes(&self.minutes) {
+                Ok(()) => self.minutes.clear(),
+                Err(_) => self.history_error = true,
+            }
+        }
+    }
+    fn flush_state(&mut self) {
+        self.flush_minutes();
+        if let Some(store) = &self.store
+            && !store.read_only
+        {
+            if self.baseline.dirty {
+                match store.pref("learning", &json!(self.baseline)) {
+                    Ok(()) => self.baseline.dirty = false,
+                    Err(_) => self.history_error = true,
+                }
+            }
+            if store.pref("recent_alerts", &json!(self.alerts)).is_err() {
+                self.history_error = true;
+            }
+        }
+    }
+}
+impl Drop for Engine {
+    fn drop(&mut self) {
+        if self.store.as_ref().is_some_and(|s| !s.read_only) {
+            let keys: Vec<_> = self.by_id.values().copied().collect();
+            for key in keys {
+                self.retire(&key);
+            }
+            self.flush_state();
         }
     }
 }

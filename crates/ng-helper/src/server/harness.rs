@@ -97,6 +97,8 @@ impl Harness {
     fn connect(&self, proto: u16) -> (UnixStream, HelloAck) {
         let mut s = UnixStream::connect(self.dir.join("peer")).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        // The server may accept before the first byte is available.
+        thread::sleep(Duration::from_millis(25));
         write_client(
             &mut s,
             &ClientMsg::Hello(Hello {

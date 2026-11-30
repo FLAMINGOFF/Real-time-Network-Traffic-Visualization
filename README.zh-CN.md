@@ -12,7 +12,7 @@ make app
 open build/DerivedData/Build/Products/Debug/NetGlobe.app
 ```
 
-首次打开会显示演示流量，无需管理员权限。用工具栏切换地球、星图、连接和告警。通过“文件”菜单打开本机的经典 pcap 抓包文件，可以回放已有流量。
+首次打开时，在向导中选择演示模式即可看到模拟流量，无需管理员权限。用工具栏切换地球、星图、连接和告警。通过“文件”菜单打开本机的经典 pcap 抓包文件，可以回放已有流量。
 
 在终端回放项目自带的样例：
 
@@ -28,5 +28,7 @@ sudo ./target/debug/netglobe watch --json --seconds 10
 ```
 
 正式版图形界面的实时模式通过 macOS 注册抓包服务，并核验应用和服务的签名。演示与回放可直接在本地源码构建中使用。
+
+用 Debug 图形界面查看本机实时流量时，在一个终端运行 `make dev-helper`。然后在另一个终端运行 `open build/DerivedData/Build/Products/Debug/NetGlobe.app --args -NGSource devHelper`。如果应用已经打开，在数据源菜单选择开发抓包服务。结束时在第一个终端按 Control-C。
 
 `make test` 运行 Rust 和 Xcode 测试，`make e2e-capture` 验证真实抓包。发布签名、公证、硬件性能及系统兼容性各有独立验收项。[发布验收清单](docs/release-checklist.md) · [抓包实现](docs/capture.md) · [隐私说明](PRIVACY.md)

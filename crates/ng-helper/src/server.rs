@@ -96,6 +96,9 @@ fn accept<S: Source>(
     dev: bool,
     events: SyncSender<Event>,
 ) -> io::Result<Client> {
+    // BSD accept can inherit the listener's O_NONBLOCK. Framed I/O runs on
+    // dedicated workers and must wait for a complete header and payload.
+    stream.set_nonblocking(false)?;
     if let Err(err) = S::authorize(&stream, dev) {
         let _ = write_helper(&mut stream, &error(1, true));
         return Err(err);
@@ -121,7 +124,7 @@ fn accept<S: Source>(
                 return;
             }
             if is_hello {
-                let _ = input.set_read_timeout(Some(Duration::from_secs(30)));
+                let _ = input.set_read_timeout(None);
             }
         }
         let _ = events.send(Event::Closed(id));

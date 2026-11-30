@@ -9,4 +9,6 @@ Makefile text eol=lf
 *.pcap binary
 *.pcapng binary
 /NetGlobe-M0.zip export-ignore
+/NetGlobe-development.zip export-ignore
+/NetGlobe-development.zip.sha256 export-ignore
 fuzz/corpus/** binary

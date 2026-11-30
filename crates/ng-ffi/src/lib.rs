@@ -3,7 +3,9 @@
 //! NetGlobe's versioned C ABI. Foreign pointers must remain valid for the
 //! duration of each call; destroy the engine after other callers have stopped.
 
+mod events;
 mod layout;
+mod location;
 mod model;
 mod runtime;
 #[allow(unsafe_code)]

@@ -83,9 +83,7 @@ impl TrackerList {
     }
     pub fn decision(&self, host: &str) -> Option<bool> {
         let host = host.trim_end_matches('.').to_ascii_lowercase();
-        let Some(domain) = registrable(&host) else {
-            return None;
-        };
+        let domain = registrable(&host)?;
         let mut suffix = host.as_str();
         let mut hit = false;
         loop {

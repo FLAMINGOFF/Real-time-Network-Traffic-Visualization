@@ -1,6 +1,6 @@
 # Contributing to NetGlobe
 
-Start in the repository root on a Mac with Xcode 26, Homebrew and rustup. Use a normal user account for M0.
+Start in the repository root on a Mac with Xcode 26, Homebrew and rustup. Run builds, tests, demo and replay from a normal user account. Direct capture and the live end-to-end test use macOS capture privileges.
 
 ```sh
 make bootstrap

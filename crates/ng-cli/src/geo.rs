@@ -151,7 +151,14 @@ pub fn update() -> Result<(), String> {
         .build()
         .into();
     for edition in ["GeoLite2-City", "GeoLite2-ASN"] {
-        update_one(&agent, edition, &dir, &auth)?;
+        if let Err(e) = update_one(&agent, edition, &dir, &auth) {
+            let epoch = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            ng_engine::record_update_failure(&dir, edition, epoch)?;
+            return Err(e);
+        }
         println!("Installed {edition}");
     }
     Ok(())

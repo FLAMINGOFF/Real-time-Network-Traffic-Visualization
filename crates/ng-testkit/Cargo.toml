@@ -10,3 +10,8 @@ publish = false
 [dependencies]
 ng-decode.workspace = true
 ng-proto.workspace = true
+
+[dev-dependencies]
+ng-parse.workspace = true
+ng-intel.workspace = true
+proptest.workspace = true

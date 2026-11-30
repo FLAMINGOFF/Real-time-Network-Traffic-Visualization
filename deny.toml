@@ -8,6 +8,10 @@ version = 2
 version = 2
 allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 # MPL-2.0 data exceptions must be scoped to the reviewed dataset's crate.
+exceptions = [
+    { crate = "xxhash-rust", allow = ["BSL-1.0"] },
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
 
 [bans]
 multiple-versions = "warn"

@@ -4,12 +4,28 @@ enum TrafficSource: Equatable, Sendable {
   case demo(String)
   case replay(URL)
   case helper
+  #if DEBUG
+    case devHelper
+  #endif
+
+  var localCapture: Bool {
+    switch self {
+    case .helper: true
+    #if DEBUG
+      case .devHelper: true
+    #endif
+    default: false
+    }
+  }
 
   var title: String {
     switch self {
     case .demo: String(localized: "Synthetic demo")
     case .replay: String(localized: "PCAP replay")
     case .helper: String(localized: "Local capture")
+    #if DEBUG
+      case .devHelper: String(localized: "Development capture helper")
+    #endif
     }
   }
 }
@@ -161,6 +177,15 @@ struct AlertRow: Decodable, Identifiable, Sendable {
 }
 
 struct AlertPage: Decodable, Sendable { let rows: [AlertRow] }
+
+struct DiagnosticStats: Codable, Sendable {
+  struct Capture: Codable, Sendable { let mode: String; let dlt: UInt32 }
+  let source, sourceStatus: String
+  let packets, flows, bytesUp, bytesDown, flowsEvicted, nowUs, learningUntilUs: UInt64
+  let readOnly: Bool
+  let capture: Capture?
+  let helperStats: [String: UInt64]?
+}
 
 struct CountryRow: Decodable, Identifiable, Sendable {
   let iso: String

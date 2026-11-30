@@ -5,6 +5,7 @@ struct Uniforms {
     float4 rotation; // cos/sin longitude, cos/sin latitude
     float4 lens;     // aspect ratio, camera radius, tan(vertical FOV / 2), star blend
     float4 screen;   // drawable width, height, backing scale, animation clock
+    float4 options;  // arc segments, increased contrast, reduced motion, reserved
 };
 struct RouteGPU { float4 start, end, color, rates; };
 struct NodeGPU { float4 position, color, style; };
@@ -66,7 +67,7 @@ fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[b
     float3 surface = mix(float3(.009, .034, .065), float3(.039, .115, .152), continent);
     surface = mix(surface, float3(.09, .22, .25), border * .72);
     surface = (surface + float3(.011, .021, .027)*graticule) * sun;
-    surface += pow(1.0 - max(0.0, dot(hit, -ray)), 3.8) * float3(.023,.16,.22);
+    if (u.options.y < .5 && u.options.x > 16) surface += pow(1.0 - max(0.0, dot(hit, -ray)), 3.8) * float3(.023,.16,.22);
     float4 cp = clip(hit,u);
     return {float4(mix(surface, space, u.lens.w), 1), (u.lens.w > .51 ? 1.0 : cp.z/cp.w)};
 }
@@ -90,11 +91,11 @@ float4 pathClip(RouteGPU r, float t, constant Uniforms &u) {
 vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
     constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]]) {
     RouteGPU r = routes[instance];
-    float t = float(vertexID/2)/48.0;
+    float t = float(vertexID/2)/u.options.x;
     float4 p = pathClip(r,t,u), a = pathClip(r,max(0.0,t-.01),u), b = pathClip(r,min(1.0,t+.01),u);
     float2 tangent = (b.xy/b.w - a.xy/a.w)*u.screen.xy;
     float2 normal = float2(-tangent.y,tangent.x)/max(length(tangent),.001);
-    p.xy += normal * (vertexID%2 == 0 ? -1.0 : 1.0) * r.start.w * u.screen.z/u.screen.xy * p.w;
+    p.xy += normal * (vertexID%2 == 0 ? -1.0 : 1.0) * max(r.start.w,2.0*u.options.y) * u.screen.z/u.screen.xy * p.w;
     float opacity = (r.rates.w > .5 ? u.lens.w : 1.0-u.lens.w)*r.color.a;
     return {p,float4(r.color.rgb,opacity),float4(r.rates.xy,u.screen.w,r.end.w),t};
 }
@@ -112,7 +113,7 @@ vertex PointVertex nodeVertex(uint id [[vertex_id]], constant Uniforms &u [[buff
     float opacity = n.color.a * (star ? u.lens.w : 1.0-u.lens.w);
     float4 p = clip(star ? n.position.xyz : rotate(n.position.xyz,u.rotation),u);
     p.z -= .0001*p.w;
-    float pulse = n.style.z >= 2.0 ? (1+.15*sin(4*u.screen.w + float(id))) : 1.0;
+    float pulse = n.style.z >= 2.0 && u.options.z < .5 ? (1+.15*sin(4*u.screen.w + float(id))) : 1.0;
     return {p, n.position.w*u.screen.z*pulse, float4(n.color.rgb,opacity), n.style.x};
 }
 fragment float4 nodeFragment(PointVertex in [[stage_in]], float2 coord [[point_coord]]) {

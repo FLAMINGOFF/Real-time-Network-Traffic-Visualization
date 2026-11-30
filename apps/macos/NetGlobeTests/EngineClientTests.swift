@@ -23,6 +23,19 @@ final class EngineClientTests: XCTestCase {
   }
 
   @MainActor
+  func testPrivacySettingsAreConfirmedByTheEngine() async throws {
+    let engine = EngineClient()
+    try await engine.open(.demo("demo"))
+    var requested = try await engine.settings()
+    requested.recordHostnames = false
+    requested.retentionDays = 0
+    requested.sensitivity = "high"
+    let persisted = try await engine.saveSettings(requested)
+    XCTAssertEqual(requested, persisted)
+    await engine.close()
+  }
+
+  @MainActor
   func testRepeatedEngineLifetime() async throws {
     let engine = EngineClient()
     for _ in 0..<100 {
@@ -40,5 +53,19 @@ final class EngineClientTests: XCTestCase {
     XCTAssertEqual(center.x, 300, accuracy: 0.01)
     XCTAssertEqual(center.y, 200, accuracy: 0.01)
     XCTAssertNil(camera.project(-zero.sphere, rect: box))
+  }
+
+  func testAppAndAccessibleColorsMatchTheSharedPalette() throws {
+    let source = URL(fileURLWithPath: #filePath)
+    let root = (0..<4).reduce(source) { path, _ in path.deletingLastPathComponent() }
+    struct Colors: Decodable { let `default`: [String]; let colorblind: [String] }
+    let colors = try JSONDecoder().decode(Colors.self, from: Data(contentsOf: root.appendingPathComponent("assets/palette.json")))
+    func values(_ strings: [String]) -> [UInt32] {
+      strings.compactMap { UInt32($0.dropFirst(), radix: 16) }
+    }
+    XCTAssertEqual(Palette.regular, values(colors.default))
+    XCTAssertEqual(Palette.accessible, values(colors.colorblind))
+    XCTAssertEqual(Set(Palette.regular).count, 24)
+    XCTAssertEqual(Set(Palette.accessible).count, 6)
   }
 }

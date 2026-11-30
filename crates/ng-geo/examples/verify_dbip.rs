@@ -22,12 +22,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("invalid DB-IP country database edition or age".into());
     }
     for sample in ["1.1.1.1", "8.8.8.8", "2001:4860:4860::8888"] {
-        let record: maxminddb::geoip2::Country<'_> = reader.lookup(sample.parse::<IpAddr>()?)?;
-        if record
-            .country
-            .and_then(|country| country.iso_code)
-            .is_none()
-        {
+        let result = reader.lookup(sample.parse::<IpAddr>()?)?;
+        let record = result
+            .decode::<maxminddb::geoip2::Country<'_>>()?
+            .ok_or("sample is missing")?;
+        if record.country.iso_code.is_none() {
             return Err("sample has no country".into());
         }
     }

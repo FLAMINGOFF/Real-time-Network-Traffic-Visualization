@@ -14,11 +14,11 @@ thread_local! {static IN_EVENT:Cell<bool>=const{Cell::new(false)};}
 
 fn guarded(action: impl FnOnce() -> i32) -> i32 {
     catch_unwind(AssertUnwindSafe(action)).unwrap_or_else(|_| {
-        if let Some(&(ctx, callback, level)) = LOGGER.get() {
-            if level >= 1 {
-                let message = b"engine call failed";
-                callback(ctx as *mut c_void, 1, message.as_ptr(), message.len());
-            }
+        if let Some(&(ctx, callback, level)) = LOGGER.get()
+            && level >= 1
+        {
+            let message = b"engine call failed";
+            callback(ctx as *mut c_void, 1, message.as_ptr(), message.len());
         }
         NG_E_PANIC
     })

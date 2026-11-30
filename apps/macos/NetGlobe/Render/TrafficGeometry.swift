@@ -3,15 +3,29 @@ import simd
 
 enum Palette {
   static let regular: [UInt32] = [
-    0x40d9dc, 0x679cff, 0xf4b45d, 0xb09aff, 0x65d9a5, 0xef82b7, 0x9cd1ff, 0xd7ce76,
+    0xC3BC5A, 0x96A136, 0xA6C56D, 0x74AA54, 0x85CC87, 0x4AB074,
+    0x62D0A4, 0x02B194, 0x44D0C1, 0x00AEAE, 0x3BCDDC, 0x01AAC6,
+    0x51C7F1, 0x2EA4DC, 0x71BFFF, 0x5E9AE7, 0x95B6FE, 0x8190E8,
+    0xB0ADFF, 0x9E87E0, 0xC9A3F5, 0xB67ECF, 0xDE9CE2, 0xC978B8,
   ]
   static let accessible: [UInt32] = [
-    0x56b4e9, 0xe69f00, 0x009e73, 0xcc79a7, 0xf0e442, 0x0072b2, 0xd55e00, 0xffffff,
+    0x56B4E9, 0x1DB386, 0xF0E442, 0x3C8DDB, 0xCC79A7, 0xE8E8E8,
   ]
   static func rgb(_ index: Int, accessible alternate: Bool) -> SIMD3<Float> {
     let values = alternate ? accessible : regular
-    let value = values[index % values.count]
+    return components(values[index % values.count])
+  }
+  static func components(_ value: UInt32) -> SIMD3<Float> {
     return SIMD3(Float((value >> 16) & 255), Float((value >> 8) & 255), Float(value & 255)) / 255
+  }
+  static func linear(_ c: SIMD3<Float>) -> SIMD3<Float> {
+    func channel(_ x: Float) -> Float { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+    return SIMD3(channel(c.x), channel(c.y), channel(c.z))
+  }
+  static func risk(_ level: Int, alternate: Bool) -> SIMD3<Float>? {
+    if level >= 3 { return components(alternate ? 0xD55E00 : 0xFF4D4F) }
+    if level == 2 { return components(alternate ? 0xE69F00 : 0xF5A524) }
+    return nil
   }
   static func color(_ index: Int, accessible: Bool) -> Color {
     let c = rgb(index, accessible: accessible)
@@ -56,13 +70,12 @@ struct SceneGeometry {
     var visiblePlaces: Set<UInt64> = []
     var visibleStars: Set<UInt64> = []
     func color(_ app: AppRow, _ risk: Int, _ title: String) -> SIMD4<Float> {
-      let rgb =
-        risk >= 3 ? SIMD3<Float>(0.98, 0.22, 0.26) : Palette.rgb(app.color, accessible: alternate)
+      let rgb = Palette.risk(risk, alternate: alternate) ?? Palette.rgb(app.color, accessible: alternate)
       let matches =
         search.isEmpty || title.localizedCaseInsensitiveContains(search)
         || app.name.localizedCaseInsensitiveContains(search)
       let alpha: Float = (focused == nil || focused == app.id) && matches ? 1 : 0.15
-      return SIMD4(rgb, alpha)
+      return SIMD4(Palette.linear(rgb), alpha)
     }
     func appendRoute(
       _ start: SIMD3<Float>, _ end: SIMD3<Float>, app: AppRow, risk: Int,
@@ -87,7 +100,7 @@ struct SceneGeometry {
     }
     nodes.append(
       RenderNode(
-        position: SIMD4(home, 12), color: SIMD4(0.94, 0.98, 1, 1),
+        position: SIMD4(home, 12), color: SIMD4(Palette.linear(Palette.components(0x5CE1E6)), 1),
         style: SIMD4(1, 0, 0, 0)))
     for p in frame.places where visiblePlaces.contains(p.id) {
       let pos = p.coordinate.sphere * (p.kind == 5 ? 1.25 : (p.kind == 3 ? 1.05 : 1.006))
@@ -95,7 +108,7 @@ struct SceneGeometry {
       nodes.append(
         RenderNode(
           position: SIMD4(pos, size),
-          color: p.risk >= 2 ? SIMD4(1, 0.3, 0.32, 1) : SIMD4(0.41, 0.90, 0.91, 1),
+          color: SIMD4(Palette.linear(Palette.risk(p.risk, alternate: alternate) ?? Palette.components(0xF2F5FA)), 1),
           style: SIMD4(Float(p.kind), 0, Float(p.risk), 0)))
       targets.append(
         PickTarget(

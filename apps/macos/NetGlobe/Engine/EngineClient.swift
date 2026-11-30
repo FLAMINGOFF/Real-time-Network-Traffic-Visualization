@@ -84,6 +84,9 @@ actor EngineClient {
     case .demo(let name): (kind, argument) = (2, name)
     case .replay(let url): (kind, argument) = (3, url.path)
     case .helper: (kind, argument) = (0, "")
+    #if DEBUG
+      case .devHelper: (kind, argument) = (1, "")
+    #endif
     }
     let values = [
       directory.path, Bundle.main.resourcePath ?? "", String(cString: ng_build_version()),
@@ -102,7 +105,7 @@ actor EngineClient {
     config.app_version = UnsafePointer(values[2])
     config.locale = UnsafePointer(values[3])
     config.timezone = UnsafePointer(values[4])
-    config.source_arg = kind == 0 ? nil : UnsafePointer(values[5])
+    config.source_arg = kind < 2 ? nil : UnsafePointer(values[5])
     let messages = EngineMessages()
     config.event_ctx = Unmanaged.passUnretained(messages).toOpaque()
     config.on_event = { context, bytes, count in
@@ -126,17 +129,18 @@ actor EngineClient {
       throw EngineFailure(message: String(localized: "Engine unavailable."))
     }
     let request = try JSONSerialization.data(withJSONObject: ["op": name, "args": args])
-    var output = NgBuf()
-    try request.withUnsafeBytes { raw in
+    let response = try request.withUnsafeBytes { raw in
+      var output = NgBuf()
       try check(
         ng_engine_query(
           session.handle, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, &output))
+      defer { ng_buf_free(output) }
+      guard let ptr = output.ptr, output.len <= 16 * 1024 * 1024 else {
+        throw EngineFailure(message: String(localized: "Invalid engine response."))
+      }
+      return Data(bytes: ptr, count: output.len)
     }
-    defer { ng_buf_free(output) }
-    guard let ptr = output.ptr, output.len <= 16 * 1024 * 1024 else {
-      throw EngineFailure(message: String(localized: "Invalid engine response."))
-    }
-    let reply = try JSONDecoder().decode(Reply<T>.self, from: Data(bytes: ptr, count: output.len))
+    let reply = try JSONDecoder().decode(Reply<T>.self, from: response)
     guard reply.ok, let result = reply.result else {
       throw EngineFailure(
         message: reply.error?.message ?? String(localized: "Invalid engine response."))
@@ -210,6 +214,17 @@ actor EngineClient {
     try query("countries.top", ["limit": 10], as: [CountryRow].self)
   }
 
+  struct GeoSlot: Decodable, Sendable {
+    let active: Bool
+    let type: String?
+    let buildEpoch: Int64?
+    let source: String
+    let expired: Bool
+  }
+  private struct GeoStatus: Decodable { let slots: [String: GeoSlot] }
+  func geoSlots() throws -> [String: GeoSlot] { try query("geo.status", [:], as: GeoStatus.self).slots }
+  func diagnostics() throws -> DiagnosticStats { try query("diag.stats", [:], as: DiagnosticStats.self) }
+
   private struct ExportResult: Decodable { let rows: Int }
   func export(to path: String, format: String, filter: FlowFilter) throws -> Int {
     var fields: [String: Any] = ["text": filter.text, "state": "all"]
@@ -222,8 +237,52 @@ actor EngineClient {
     ).rows
   }
 
-  private struct Settings: Decodable { let retentionDays: Int }
-  func retention() throws -> Int { try query("settings.get", [:], as: Settings.self).retentionDays }
+  enum Interfaces: Codable, Sendable, Hashable {
+    case all
+    case only([String])
+    init(from decoder: Decoder) throws {
+      let field = try decoder.singleValueContainer()
+      if let list = try? field.decode([String].self) { self = .only(list) }
+      else {
+        let value = try field.decode(String.self)
+        guard value == "all" else { throw EngineFailure(message: String(localized: "Invalid engine response.")) }
+        self = .all
+      }
+    }
+    func encode(to encoder: Encoder) throws {
+      var field = encoder.singleValueContainer()
+      switch self {
+      case .all: try field.encode("all")
+      case .only(let list): try field.encode(list)
+      }
+    }
+  }
+  struct Settings: Codable, Sendable, Equatable {
+    var retentionDays: Int = 7
+    var recordHostnames = true
+    var showLan = false
+    var sensitivity = "standard"
+    var interfaces = Interfaces.all
+    var loopbackCapture = true
+    var mergeProxyTraffic = true
+    init() {}
+    init(from decoder: Decoder) throws {
+      let fields = try decoder.container(keyedBy: CodingKeys.self)
+      retentionDays = try fields.decodeIfPresent(Int.self, forKey: .retentionDays) ?? 7
+      recordHostnames = try fields.decodeIfPresent(Bool.self, forKey: .recordHostnames) ?? true
+      showLan = try fields.decodeIfPresent(Bool.self, forKey: .showLan) ?? false
+      sensitivity = try fields.decodeIfPresent(String.self, forKey: .sensitivity) ?? "standard"
+      interfaces = try fields.decodeIfPresent(Interfaces.self, forKey: .interfaces) ?? .all
+      loopbackCapture = try fields.decodeIfPresent(Bool.self, forKey: .loopbackCapture) ?? true
+      mergeProxyTraffic = try fields.decodeIfPresent(Bool.self, forKey: .mergeProxyTraffic) ?? true
+    }
+  }
+  func settings() throws -> Settings { try query("settings.get", [:], as: Settings.self) }
+  func retention() throws -> Int { try settings().retentionDays }
+  func saveSettings(_ value: Settings) async throws -> Settings {
+    _ = try await commandResult("settings.set", data: JSONEncoder().encode(["patch": value]))
+    return try settings()
+  }
 
   func frame(after sequence: UInt64) -> TrafficFrame? {
     guard let session, let handle = ng_frame_acquire(session.handle, sequence) else { return nil }

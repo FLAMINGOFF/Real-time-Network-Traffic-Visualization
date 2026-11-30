@@ -1,18 +1,31 @@
 # Connection signals
 
-NetGlobe evaluates signals from observed connection metadata. A missing observation leaves its signal unset. The flow record carries signal IDs in `reasons`, a security `score`, and a separate `privacyScore`.
+Each flow exposes its security score, privacy score, risk level and contributing signal IDs. The engine uses the packet clock in replay and demo. A live session stores the seven-day learning deadline and per-application observations in the local SQLite database. Relearning resets those observations.
 
-| Signal | Evidence | Weight |
+| Signal | Observed condition | Weight |
 | --- | --- | --- |
-| `NO_SNI` | A parsed ClientHello has no server name and no ECH extension on a public destination | 25 |
-| `SNI_IP_LITERAL` | A parsed TLS or QUIC server name is an IP literal | 15 |
-| `BACKGROUND_PROCESS` | A locally initiated connection belongs to an identified background process, without an identified launching app or Apple signing status | 20 |
-| `UNUSUAL_COUNTRY` | The offline database places the destination in a user-selected watchlist country after the learning period | 60 |
+| `UNUSUAL_COUNTRY` | A newly observed destination country outside the application baseline and configured home country, after learning | 30, 40 for a rare country, 60 for a watched country |
+| `NO_SNI` | A parsed public-destination TLS or QUIC ClientHello has no server name and no ECH extension | 25 |
+| `BACKGROUND_PROCESS` | A locally initiated connection belongs to a background process without a launching app or Apple signature | 20 |
+| `TRACKER_DOMAIN` | The hostname or a parent domain appears on an enabled local tracker list | 35 privacy |
+| `SNI_IP_LITERAL` | The parsed TLS or QUIC server name is an IP literal | 15 |
+| `DIRECT_IP` | An unnamed flow has transferred at least 1 KiB over at least three seconds after learning and direct connections are uncommon for the app | 15 |
+| `BACKGROUND_UPLOAD` | Five minutes of reported user inactivity coincide with at least 5 MB of uploads by a non-Apple app in the last minute | 30 |
 | `HIGH_UPLOAD_RATIO` | At least 10 MB uploaded and at least ten times as many uploaded bytes as downloaded bytes | 15 |
-| `TRACKER_DOMAIN` | The observed host or a parent domain matches an enabled local list. Host-label boundaries and explicit exceptions apply | 35 privacy |
+| `NONSTANDARD_PORT` | A TCP or UDP destination port falls outside the common port set and application baseline after learning | 10 |
+| `UNSIGNED` | Local signature evaluation reports unsigned code | 15 |
+| `ADHOC_SIGNED` | The executable uses an ad hoc signature | 10 |
+| `INVALID_SIGNATURE` | Signature verification reports invalid content or a signed process loses its runtime valid flag | 50 |
+| `SIGNER_CHANGED` | A trusted application's current, observed Team ID differs from the Team ID recorded when the user trusted it | 50 |
+| `EXEC_FROM_TEMP` | The executable runs under a temporary directory, mounted volume, user Downloads or Library/Caches | 20 |
+| `NEW_APP` | A new application first appears after learning and its first day has not elapsed | 10 |
 
-Security weights combine using `100 × (1 − product(1 − weight / 100))`. Standard low, medium and high thresholds are 25, 45 and 70; the low-sensitivity thresholds are 35, 55 and 80, and high-sensitivity thresholds are 15, 35 and 60. Privacy matches produce their own alert category.
+The ordinary security probability is `1 − product(1 − weight/100)`. Apple, App Store and Developer ID identity factors scale that probability. Invalid signatures and changed signers contribute independently. Privacy scoring stays separate. Standard low, medium and high thresholds are 25, 45 and 70. Low sensitivity uses 35, 55 and 80. High sensitivity uses 15, 35 and 60.
 
-The built-in list is a small starter set. Local imports accept one domain per line, hosts entries, domain-only Adblock rules and domain exceptions. Lookup uses the public suffix list to stop at the registrable domain. Application, application/domain, domain, ASN, country, signal and tracker allow-list trust scopes affect their corresponding signals. Acknowledging or muting an alert leaves the observed flow available for inspection.
+Country modifiers cover browser bundle IDs, major CDN ASNs and uncertain locations. A watchlist match overrides the browser and CDN discounts. The baseline records country, ASN, domain, port, and direct-IP observations. Global rarity estimates use the counted bytes for countries seen in the last seven days. The current estimate can include older traffic from a continuously active destination.
 
-The generated replay and demo tests exercise HTTP attribution, the tracker signal, trust, and the display filter. The full design's baseline learning, code-signing enrichment and notification thresholds also require platform measurements and independent labeled traffic.
+Live macOS process enrichment performs local code-signing verification on a bounded worker. Its cache keys include device, inode, modification time and size. A full process update receives the result on a later snapshot. Restricted metadata, unavailable user-idle reports and incomplete handshakes can leave individual signals unset. Replay takes identity metadata from the selected fixture's sidecar.
+
+The built-in tracker list is a small starter set. Local imports accept one domain per line, hosts entries, domain-only Adblock rules and domain exceptions. Explicit exceptions take precedence across enabled lists. The public suffix list bounds suffix matching. Trust scopes cover app, app/domain, domain, ASN, app/country, app/signal and tracker exemptions. An observed signer change suspends affected app trust. The engine deduplicates matching alerts by category, application, primary signal and destination or executable.
+
+Deterministic tests exercise the six-signal unsigned background connection (76/100), a signer change with an independent privacy alert, ECH suppression, baseline learning, and newly observed ports. The fixtures describe generated traffic. Accuracy and false-positive rates still require a separately labeled dataset.

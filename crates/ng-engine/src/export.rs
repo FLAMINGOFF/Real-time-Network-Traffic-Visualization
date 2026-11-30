@@ -12,10 +12,10 @@ fn csv(text: &str) -> String {
     };
     format!("\"{guard}{}\"", text.replace('"', "\"\""))
 }
-pub(crate) fn export<'a>(
+pub(crate) fn export(
     path: &Path,
     format: &str,
-    rows: impl Iterator<Item = &'a FlowRow>,
+    visit: impl FnOnce(&mut dyn FnMut(&FlowRow) -> std::io::Result<()>) -> std::io::Result<()>,
 ) -> Result<usize, String> {
     let parent = path
         .parent()
@@ -51,7 +51,7 @@ pub(crate) fn export<'a>(
         } else {
             writer.write_all(b"flowId,application,protocol,localIP,localPort,remoteIP,remotePort,host,country,bytesUp,bytesDown,risk\r\n")?;
         }
-        for f in rows {
+        visit(&mut |f| {
             if format == "json" {
                 if count > 0 {
                     writer.write_all(b",\n")?;
@@ -76,7 +76,8 @@ pub(crate) fn export<'a>(
                 )?;
             }
             count += 1;
-        }
+            Ok(())
+        })?;
         if format == "json" {
             writer.write_all(b"]\n")?;
         }

@@ -101,6 +101,49 @@ pub fn dns_message(b: &[u8]) -> Option<DnsMessage> {
                     }
                     aliases.insert(owner, target);
                 }
+                (64 | 65, n) if n >= 3 => {
+                    let mut pos = at + 2;
+                    let target = name(b, &mut pos)?;
+                    if pos > end {
+                        return None;
+                    }
+                    if word(b, at)? == 0 && !target.is_empty() {
+                        aliases.insert(owner.clone(), target);
+                    }
+                    while pos < end {
+                        let param = word(b, pos)?;
+                        let n = word(b, pos + 2)? as usize;
+                        pos += 4;
+                        if pos + n > end {
+                            return None;
+                        }
+                        match param {
+                            4 if n.is_multiple_of(4) => {
+                                for v in b[pos..pos + n].chunks_exact(4) {
+                                    hosts.push((
+                                        owner.clone(),
+                                        IpAddr::V4(Ipv4Addr::from(<[u8; 4]>::try_from(v).ok()?)),
+                                        ttl,
+                                    ));
+                                }
+                            }
+                            6 if n.is_multiple_of(16) => {
+                                for v in b[pos..pos + n].chunks_exact(16) {
+                                    hosts.push((
+                                        owner.clone(),
+                                        IpAddr::V6(Ipv6Addr::from(<[u8; 16]>::try_from(v).ok()?)),
+                                        ttl,
+                                    ));
+                                }
+                            }
+                            _ => {}
+                        }
+                        if hosts.len() > 4096 {
+                            return None;
+                        }
+                        pos += n;
+                    }
+                }
                 _ => {}
             }
         }

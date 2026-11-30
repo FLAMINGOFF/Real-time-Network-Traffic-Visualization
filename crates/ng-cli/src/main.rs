@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-const USAGE: &str = "netglobe replay <file.pcap> [--json]\nnetglobe watch --json [--demo] [--seconds N]\nnetglobe top [--demo] [--seconds N]\nnetglobe dev capture --seconds N --json (macOS)\nnetglobe dev record --seconds N --out <name> (macOS)\nnetglobe diag sockets [--json|--lsof] (macOS)";
+const USAGE: &str = "netglobe replay <file.pcap> [--json]\nnetglobe watch --json [--demo] [--seconds N]\nnetglobe top [--demo] [--seconds N]\nnetglobe dev capture --seconds N --json (macOS)\nnetglobe dev record --seconds N --out <name> (macOS)\nnetglobe diag sockets [--json|--lsof] (macOS)\nnetglobe geo update (macOS)\nnetglobe completions <bash|fish|zsh>";
 
 fn flow_line(row: &ng_engine::FlowRow) -> String {
     format!(
@@ -133,12 +133,7 @@ fn capture(opt: Options, top: bool, raw: bool) -> Result<(), String> {
             break;
         }
         if sec >= next_snapshot {
-            e.set_local_addresses(
-                capture
-                    .interfaces()
-                    .iter()
-                    .flat_map(|i| i.addrs.iter().map(|a| a.addr())),
-            );
+            e.set_interfaces(capture.interfaces());
             if let Ok((sockets, processes)) = ng_procinfo::snapshot() {
                 e.update_processes(processes);
                 e.update_sockets(sockets);
@@ -149,10 +144,17 @@ fn capture(opt: Options, top: bool, raw: bool) -> Result<(), String> {
             if raw {
                 writeln!(out,"{}",json!({"tsUs":ts_us,"iface":record.iface,"dir":record.dir,"proto":record.proto,"src":record.src,"dst":record.dst,"sport":record.sport,"dport":record.dport,"ipLen":record.ip_len,"pid":record.pid,"epid":record.epid,"hasPayload":record.payload.is_some()})).map_err(|e|e.to_string())?;
             }
+            let comm = capture.last_process().map_or_else(String::new, |p| {
+                if record.flags & ng_engine::ng_proto::PKT_PROC_DELEGATED != 0 && p.epid > 0 {
+                    p.ecomm.clone()
+                } else {
+                    p.comm.clone()
+                }
+            });
             e.ingest(Packet {
                 ts_us,
                 record,
-                comm: String::new(),
+                comm,
             });
         }
         if sec >= next_render && !raw {

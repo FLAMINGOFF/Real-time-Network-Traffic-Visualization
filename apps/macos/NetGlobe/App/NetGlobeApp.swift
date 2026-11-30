@@ -1,11 +1,32 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 @main
+enum NetGlobeEntry {
+  @MainActor static func main() async {
+    if CommandLine.arguments.dropFirst().contains("--unregister-helper") {
+      let helper = HelperController()
+      let client = EngineClient()
+      do {
+        try await helper.removeService(client: client, openSession: true)
+        await client.close()
+        exit(0)
+      } catch {
+        FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+        await client.close()
+        exit(1)
+      }
+    }
+    NetGlobeApp.main()
+  }
+}
+
 struct NetGlobeApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @State private var model = Workspace()
   @Environment(\.openWindow) private var openWindow
+  @AppStorage("ui.menuBar") private var menuBar = true
 
   var body: some Scene {
     Window("NetGlobe", id: "main") {
@@ -14,6 +35,10 @@ struct NetGlobeApp: App {
         .onAppear {
           delegate.model = model
           delegate.reopen = { openWindow(id: "main") }
+          model.notifications.openMain = {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: "main")
+          }
           model.begin()
         }
     }
@@ -30,11 +55,35 @@ struct NetGlobeApp: App {
         }
         Divider()
         Button("Reset camera") { model.cameraReset += 1 }.keyboardShortcut("r", modifiers: [])
+        Button("Diagnostics") { openWindow(id: "diagnostics") }
         Button("Pause or resume animation") { model.animationPaused.toggle() }.keyboardShortcut(
           .space, modifiers: [])
       }
     }
     Settings { Preferences(model: model) }
+    Window("Diagnostics", id: "diagnostics") { DiagnosticsView(model: model) }
+      .defaultSize(width: 520, height: 540)
+    MenuBarExtra(isInserted: $menuBar) {
+      Text(verbatim: model.source.title + " · " + model.status)
+      Text(
+        verbatim: "↑ " + Rate.string(Double(model.frame.up)) + "   ↓ "
+          + Rate.string(Double(model.frame.down)))
+      Divider()
+      Button("Open NetGlobe") {
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: "main")
+      }
+      Button("View alerts (\(model.frame.alerts))") {
+        model.tab = .alerts
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: "main")
+      }
+      SettingsLink { Text("Settings…") }
+      Divider()
+      Button("Quit NetGlobe") { NSApp.terminate(nil) }
+    } label: {
+      Label("NetGlobe", systemImage: "globe")
+    }
   }
 }
 

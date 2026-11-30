@@ -1,7 +1,7 @@
 //! Offline lookup. Geographic results are absent when a database has no matching record.
 #![forbid(unsafe_code)]
 pub mod install;
-pub use install::{install_maxmind_archive, validate_archive};
+pub use install::{install_maxmind_archive, record_update_failure, validate_archive};
 
 use maxminddb::Reader;
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,8 @@ pub fn classify(ip: IpAddr) -> AddrClass {
 #[derive(Clone, Default, Serialize, Deserialize, Debug)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GeoInfo {
+    pub is_anycast: bool,
+    pub accuracy_km: Option<f64>,
     pub country: Option<String>,
     pub city: Option<String>,
     pub lat: Option<f64>,
@@ -99,17 +101,43 @@ struct City {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Location {
+    accuracy_radius: Option<f64>,
     latitude: Option<f64>,
     longitude: Option<f64>,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Entry {
+    traits: Traits,
     country: Country,
     city: City,
     location: Location,
     autonomous_system_number: Option<u32>,
     autonomous_system_organization: Option<String>,
+}
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Traits {
+    is_anycast: bool,
+}
+
+fn known_anycast(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => matches!(
+            &ip.octets()[..3],
+            [1, 1, 1]
+                | [1, 0, 0]
+                | [8, 8, 8]
+                | [8, 8, 4]
+                | [9, 9, 9]
+                | [149, 112, 112]
+                | [208, 67, 222]
+        ),
+        IpAddr::V6(ip) => matches!(
+            &ip.segments()[..3],
+            [0x2606, 0x4700, 0x4700] | [0x2001, 0x4860, 0x4860] | [0x2620, 0xfe, 0]
+        ),
+    }
 }
 
 fn open_if_exists(path: &Path, edition: &str) -> Result<Option<Reader<Vec<u8>>>, String> {
@@ -154,6 +182,19 @@ impl GeoDb {
             self.fallback.is_some(),
         ]
     }
+    pub fn details(&self, directory: Option<&Path>) -> serde_json::Value {
+        let state = directory.map(install::read_state).unwrap_or_default();
+        let slots = [
+            ("city", "GeoLite2-City", &self.city),
+            ("asn", "GeoLite2-ASN", &self.asn),
+            ("fallback", "DB-IP", &self.fallback),
+        ];
+        let mut v = serde_json::json!({});
+        for (label, edition, reader) in slots {
+            v[label] = serde_json::json!({"active":reader.is_some(),"type":reader.as_ref().map(|r|&r.metadata.database_type),"buildEpoch":reader.as_ref().map(|r|r.metadata.build_epoch),"source":state[edition]["source"].as_str().unwrap_or(if label=="fallback"{"dbip"}else{"local"}),"expired":state[edition]["expired"].as_bool().unwrap_or(false),"attribution":if label=="fallback"{"IP Geolocation by DB-IP"}else{"MaxMind"}});
+        }
+        v
+    }
     pub fn lookup(&self, ip: IpAddr, lang: &str) -> GeoInfo {
         let ip = normalized(ip);
         if classify(ip) != AddrClass::Public {
@@ -162,22 +203,26 @@ impl GeoDb {
         let primary = self
             .city
             .as_ref()
-            .and_then(|r| r.lookup::<Entry>(ip).ok())
+            .and_then(|r| r.lookup(ip).ok()?.decode::<Entry>().ok().flatten())
             .unwrap_or_default();
         let country = primary.country.iso_code.or_else(|| {
             self.fallback
                 .as_ref()?
-                .lookup::<Entry>(ip)
+                .lookup(ip)
                 .ok()?
+                .decode::<Entry>()
+                .ok()??
                 .country
                 .iso_code
         });
         let org = self
             .asn
             .as_ref()
-            .and_then(|r| r.lookup::<Entry>(ip).ok())
+            .and_then(|r| r.lookup(ip).ok()?.decode::<Entry>().ok().flatten())
             .unwrap_or_default();
         GeoInfo {
+            is_anycast: primary.traits.is_anycast || known_anycast(ip),
+            accuracy_km: primary.location.accuracy_radius,
             country,
             city: primary
                 .city
@@ -195,7 +240,7 @@ impl GeoDb {
 
 /// Validate a local MaxMind file before atomically replacing its edition's slot.
 pub fn import_mmdb(source: &Path, directory: &Path) -> Result<(), String> {
-    use std::io::{Read, Write};
+    use std::io::Read;
     let original = std::fs::File::open(source).map_err(|e| e.to_string())?;
     let meta = original.metadata().map_err(|e| e.to_string())?;
     const LIMIT: u64 = 512 * 1024 * 1024;
@@ -217,18 +262,12 @@ pub fn import_mmdb(source: &Path, directory: &Path) -> Result<(), String> {
         _ => return Err("expected a City or ASN database".into()),
     };
     std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
-    let temp = directory.join(format!(".{name}.{}.tmp", std::process::id()));
-    let mut file = std::fs::File::create_new(&temp).map_err(|e| e.to_string())?;
-    let result = (|| {
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&temp, directory.join(name))
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    result.map_err(|e| e.to_string())
+    install::write_file(directory, name, &bytes)?;
+    let mut state = install::read_state(directory);
+    let edition = name.trim_end_matches(".mmdb");
+    state[edition] =
+        serde_json::json!({"buildEpoch":reader.metadata.build_epoch,"source":"import"});
+    install::write_state(directory, &state)
 }
 
 #[cfg(test)]

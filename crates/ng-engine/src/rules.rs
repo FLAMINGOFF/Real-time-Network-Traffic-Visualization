@@ -14,6 +14,7 @@ pub(crate) struct TrustRule {
     pub registrable: Option<String>,
     pub asn: Option<u32>,
     pub signal: Option<String>,
+    pub team_id: Option<String>,
 }
 impl TrustRule {
     pub fn valid(&self) -> bool {
@@ -29,6 +30,16 @@ impl TrustRule {
     }
     fn matches(&self, f: &Flow, id: &str) -> bool {
         let r = &f.row;
+        if id == "SIGNER_CHANGED"
+            || self.app_id.is_some()
+                && self
+                    .team_id
+                    .as_ref()
+                    .zip(r.team_id.as_ref())
+                    .is_some_and(|(a, b)| a != b)
+        {
+            return false;
+        }
         match self.scope.as_str() {
             "trackerAllow" => {
                 id == "TRACKER_DOMAIN"
@@ -81,14 +92,138 @@ pub(crate) struct Policy<'a> {
     pub trust: &'a [TrustRule],
     pub sensitivity: &'a str,
     pub watch: &'a BTreeSet<String>,
-    pub learning: bool,
+    pub baseline: &'a crate::baseline::Baseline,
+    pub rare: &'a BTreeSet<String>,
+    pub browsers: &'a [serde_json::Value],
+    pub home: Option<&'a str>,
+    pub now: u64,
+    pub idle_secs: u64,
+    pub uploads: &'a std::collections::HashMap<u32, u64>,
 }
 
 pub(crate) fn evaluate(f: &mut Flow, policy: &Policy<'_>) {
     let r = &f.row;
     let mut signals = Vec::new();
-    if !policy.learning && r.country.as_ref().is_some_and(|c| policy.watch.contains(c)) {
-        signals.push(("UNUSUAL_COUNTRY", 60));
+    let age = policy.now.saturating_sub(r.first_seen_us);
+    if (r.confidence < 40 || !f.parse_done) && age < 3_000_000
+        || r.initiated_locally == Some(false) && r.tcp_state == "synReceived"
+    {
+        return;
+    }
+    let learned = policy.baseline.until != 0 && policy.now >= policy.baseline.until;
+    if learned {
+        if let Some(c) = r.country.as_deref()
+            && Some(c) != policy.home
+            && !policy
+                .baseline
+                .common(r.app_id, &format!("country:{c}"), policy.now)
+        {
+            let mut weight: f64 = if policy.watch.contains(c) {
+                60.
+            } else if policy.rare.contains(c) {
+                40.
+            } else {
+                30.
+            };
+            if !policy.watch.contains(c) {
+                if matches!(
+                    r.asn,
+                    Some(
+                        13335
+                            | 16509
+                            | 14618
+                            | 15169
+                            | 396982
+                            | 8075
+                            | 20940
+                            | 16625
+                            | 54113
+                            | 714
+                            | 6185
+                            | 32934
+                            | 2906
+                    )
+                ) {
+                    weight *= 0.5;
+                }
+                if policy.browsers.iter().any(|v| {
+                    v.as_str()
+                        .is_some_and(|id| r.group_key.strip_prefix("bundle:") == Some(id))
+                }) || matches!(
+                    r.group_key.as_str(),
+                    "bundle:com.apple.Safari"
+                        | "bundle:com.apple.SafariTechnologyPreview"
+                        | "bundle:com.google.Chrome"
+                        | "bundle:com.google.Chrome.canary"
+                        | "bundle:org.mozilla.firefox"
+                        | "bundle:com.microsoft.edgemac"
+                        | "bundle:company.thebrowser.Browser"
+                        | "bundle:com.brave.Browser"
+                        | "bundle:com.operasoftware.Opera"
+                        | "bundle:com.vivaldi.Vivaldi"
+                ) {
+                    weight *= 0.2;
+                }
+            }
+            if r.location_uncertain {
+                weight *= 0.3;
+            }
+            signals.push(("UNUSUAL_COUNTRY", weight.round() as u8));
+        }
+        if r.host.is_none()
+            && age >= 3_000_000
+            && r.bytes_up.saturating_add(r.bytes_down) >= 1024
+            && !policy.baseline.common(r.app_id, "direct", policy.now)
+        {
+            signals.push(("DIRECT_IP", 15));
+        }
+        if matches!(r.proto.as_str(), "TCP" | "UDP")
+            && !matches!(r.remote_port,22|53|80|123|143|443|465|500|587|853|993|995|1194|3478..=3481|4500|5223|5228|8080|8443|19302..=19309|51820)
+            && !policy
+                .baseline
+                .common(r.app_id, &format!("port:{}", r.remote_port), policy.now)
+        {
+            signals.push(("NONSTANDARD_PORT", 10));
+        }
+        let first = policy.baseline.first(r.app_id).unwrap_or(r.first_seen_us);
+        if first >= policy.baseline.until && policy.now.saturating_sub(first) < crate::DAY {
+            signals.push(("NEW_APP", 10));
+        }
+    }
+    if let Some(path) = &f.exec_path
+        && (["/tmp/", "/private/tmp/", "/Volumes/"]
+            .iter()
+            .any(|p| path.starts_with(p))
+            || path.starts_with("/private/var/folders/") && path.split('/').nth(6) == Some("T")
+            || path
+                .strip_prefix("/Users/")
+                .and_then(|p| p.split_once('/'))
+                .is_some_and(|(_, s)| {
+                    s.starts_with("Downloads/") || s.starts_with("Library/Caches/")
+                }))
+    {
+        signals.push(("EXEC_FROM_TEMP", 20));
+    }
+    if !f.apple
+        && policy.idle_secs >= 300
+        && policy.uploads.get(&r.app_id).copied().unwrap_or(0) >= 5_000_000
+    {
+        signals.push(("BACKGROUND_UPLOAD", 30));
+    }
+    match f.signing {
+        ng_identity::Signing::Invalid => signals.push(("INVALID_SIGNATURE", 50)),
+        ng_identity::Signing::Unsigned => signals.push(("UNSIGNED", 15)),
+        ng_identity::Signing::AdHoc => signals.push(("ADHOC_SIGNED", 10)),
+        _ => {}
+    }
+    if policy.trust.iter().any(|t| {
+        t.app_id == Some(r.app_id)
+            && t.team_id
+                .as_ref()
+                .zip(r.team_id.as_ref())
+                .is_some_and(|(a, b)| a != b)
+    }) {
+        signals.push(("SIGNER_CHANGED", 50));
     }
     if f.tls_seen
         && !f.ech
@@ -110,12 +245,27 @@ pub(crate) fn evaluate(f: &mut Flow, policy: &Policy<'_>) {
         signals.push(("TRACKER_DOMAIN", 35));
     }
     signals.retain(|(id, _)| !policy.trust.iter().any(|rule| rule.matches(f, id)));
-    let prob = signals
-        .iter()
-        .filter(|(id, _)| *id != "TRACKER_DOMAIN")
-        .fold(1.0_f64, |acc, (_, w)| acc * (1. - *w as f64 / 100.));
+    let factor = match f.signing {
+        ng_identity::Signing::Apple if r.category == "app" => 0.3,
+        ng_identity::Signing::Apple if r.category == "commandLine" => 0.6,
+        ng_identity::Signing::Apple => 0.2,
+        ng_identity::Signing::AppStore => 0.7,
+        ng_identity::Signing::DeveloperId => 0.85,
+        _ => 1.0,
+    };
+    signals.sort_by_key(|(_, w)| std::cmp::Reverse(*w));
+    let mut prob = 1.0;
+    let mut bypass = 1.0;
+    for &(id, weight) in &signals {
+        let p = 1. - f64::from(weight) / 100.;
+        match id {
+            "SIGNER_CHANGED" | "INVALID_SIGNATURE" => bypass *= p,
+            "TRACKER_DOMAIN" => {}
+            _ => prob *= p,
+        }
+    }
     let r = &mut f.row;
-    r.score = ((1. - prob) * 100.).round() as u8;
+    r.score = ((1. - (1. - factor * (1. - prob)) * bypass) * 100.).round() as u8;
     r.privacy_score = if signals.iter().any(|(id, _)| *id == "TRACKER_DOMAIN") {
         35
     } else {

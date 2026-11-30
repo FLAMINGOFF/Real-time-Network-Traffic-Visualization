@@ -4,23 +4,25 @@ use crate::{Parsed, hostname};
 pub struct HttpHost {
     pub host: String,
     pub proxy: bool,
+    pub port: Option<u16>,
 }
 
-fn authority(text: &str) -> Option<String> {
+fn authority(text: &str) -> Option<(String, Option<u16>)> {
+    let mut port_number = None;
     let host = if let Some(ip) = text.strip_prefix('[') {
         let end = ip.find(']')?;
         let suffix = &ip[end + 1..];
         if !suffix.is_empty() {
-            suffix.strip_prefix(':')?.parse::<u16>().ok()?;
+            port_number = Some(suffix.strip_prefix(':')?.parse::<u16>().ok()?);
         }
         &ip[..end]
     } else if let Some((name, port)) = text.rsplit_once(':') {
-        port.parse::<u16>().ok()?;
+        port_number = Some(port.parse::<u16>().ok()?);
         name
     } else {
         text
     };
-    hostname(host.as_bytes())
+    Some((hostname(host.as_bytes())?, port_number))
 }
 
 pub fn http_host(data: &[u8]) -> Parsed<HttpHost> {
@@ -58,10 +60,21 @@ pub fn http_host(data: &[u8]) -> Parsed<HttpHost> {
             .find(|(key, _)| key.eq_ignore_ascii_case("host"))
             .and_then(|(_, value)| authority(value.trim()))
     };
-    host.map_or(Parsed::Invalid, |host| {
+    host.map_or(Parsed::Invalid, |(host, port)| {
         Parsed::Done(HttpHost {
             host,
-            proxy: method == "CONNECT",
+            proxy: method == "CONNECT"
+                || target.starts_with("http://")
+                || target.starts_with("https://"),
+            port: port.or_else(|| {
+                if target.starts_with("http://") {
+                    Some(80)
+                } else if method == "CONNECT" || target.starts_with("https://") {
+                    Some(443)
+                } else {
+                    None
+                }
+            }),
         })
     })
 }
@@ -76,6 +89,7 @@ mod tests {
             http_host(bytes),
             Parsed::Done(HttpHost {
                 host: "example.test".into(),
+                port: Some(80),
                 proxy: false
             })
         );
@@ -84,6 +98,7 @@ mod tests {
             http_host(b"CONNECT [2001:db8::1]:443 HTTP/1.1\r\n\r\n"),
             Parsed::Done(HttpHost {
                 host: "2001:db8::1".into(),
+                port: Some(443),
                 proxy: true
             })
         );
