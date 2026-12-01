@@ -27,6 +27,8 @@ Two additional foreground runs of the same signed app presented every submitted 
 
 The public renderer passed 231 image comparisons against the original native 4× forward renderer using the Rust stress scene. The comparisons covered animation time, traffic direction, globe and star zoom, rotation, and both transition directions. At most 0.034625% of pixels differed by more than two channel levels, within the 0.5% limit. [Per-image differences](measurements/m3-macos27-20261201/foreground-3f8a67f/image-errors.json)
 
+The reproducible comparison builds the forward renderer and its earth texture from `bcec25d` alongside the candidate. On the M3, all 231 comparisons at `1d62921` passed. The largest mean absolute channel difference was 0.050637 on the 0–255 scale. Each case records both error metrics, and the report includes the source hashes and camera settings. The native snapshots workflow runs the same comparison and uploads `cases.json`. [M3 comparison report](measurements/m3-macos27-20261201/foreground-3f8a67f/forward-comparison.json)
+
 All three scenes met the 2 ms main-thread and 16.7 ms presentation budgets. The globe and transition exceeded the 8 ms GPU budget. The previous 724-frame run on `27d85cb` measured GPU p95 at 11.28 ms for the globe, 3.68 ms for the star map and 11.38 ms for transitions. [Previous frames](measurements/m3-macos27-20261201/foreground-27d85cb/samples.json) · [Previous percentiles](measurements/m3-macos27-20261201/foreground-27d85cb/summary.json) · [Previous build](measurements/m3-macos27-20261201/foreground-27d85cb/build.json)
 
 A Release-optimized AppKit window ran the production Metal surface and Rust engine for 12 seconds. High quality used 4× MSAA, both bloom layers and labels on a 1600×1000 drawable at 60 Hz. All 114 workload updates reported 100,000 flows, 5,000 routes and an active, visible, key window belonging to the frontmost process. All 723 submitted frames produced a GPU completion and a drawable presentation timestamp. This experiment used the scalar glyph-outline filter. [Raw timestamps](measurements/m3-macos27-20261201/foreground-stencil/samples.json) · [Distributions and foreground checks](measurements/m3-macos27-20261201/foreground-stencil/summary.json) · [Source and binary hashes](measurements/m3-macos27-20261201/foreground-stencil/inputs.json)
@@ -81,6 +83,13 @@ python3 scripts/measure-cpu.py compare build/perf/baseline build/perf/candidate 
 ```
 
 The comparison runs baseline, candidate, candidate, baseline. Each fresh process maintains 100,000 UDP flows for 720 individually timed calls to `advance`. Each call follows 1,000 rotating packet updates. The frame benchmarks use the actual publisher and update 5,000 of 100,000 resident flows between timed publications. For each Criterion workload the JSON records the iteration count and elapsed nanoseconds for each sample. Divide elapsed time by iterations for a sample mean. The report also records source and binary hashes and system-wide swap-in counters.
+
+To reproduce the 231 image comparisons, use a Metal-capable Mac and a checkout containing commit `bcec25d`. The script uses one synthetic stress frame for both renderers and writes a new JSON report. Its exit status checks the case count and both image thresholds.
+
+```sh
+make xcframework
+python3 scripts/compare-render-images.py build/perf/image-errors.json
+```
 
 For a physical display measurement, build the Release app with the measurement entry point enabled. The command below uses the project’s native toolchain and an ad-hoc signature. Use an unlocked desktop and keep the measurement window in front for twelve seconds.
 
