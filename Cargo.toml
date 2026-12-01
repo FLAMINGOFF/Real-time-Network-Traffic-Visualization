@@ -30,7 +30,7 @@ cc = "1"
 maxminddb = "0.33"
 psl = "2"
 plist = "1"
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 arc-swap = "1"
 aes = "0.8"
 aes-gcm = "0.10"
