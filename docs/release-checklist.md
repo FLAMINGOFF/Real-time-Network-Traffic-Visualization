@@ -21,6 +21,9 @@ The [bootstrap run](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visu
 - [ ] Capture native rendering references and review the globe, star map, transition, accessibility and stress scenes on the reference configuration. Verify subsequent pixel comparisons against the reviewed baseline.
 - [ ] Record three consecutive passing nightly runs including fuzzing, sanitizers, benchmark changes and advisories.
 
+  As of 2026-12-01 UTC, main was `bcec25da9c7d16166ed68c25a0e82eacb44aac26`; the rendering and PKTAP fixes were open in separate PRs. The sole observed main schedule concluded **failure**, so the qualifying streak is **0/3**. For each future UTC schedule date, verify that the main SHA includes both fixes, then record the event, conclusion and run URL. A missing night or failed run breaks the streak. The repair branch's manual dispatch provides separate validation evidence. [Failed schedule](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46605538312) · [Workflow repair and dispatch](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/19) · [Rendering](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/18) · [PKTAP](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/21)
+
+
 ## GitHub release candidate
 
 The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/tag/0.0.1) ships Universal app and CLI archives and a shared checksum file. Use the checklist below for each new candidate.
@@ -61,3 +64,5 @@ The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Tr
 - [x] The clear-data engine command used by Preferences emptied all eight seeded recording tables and all four non-schema metadata entries. Counts remained zero after reopening.
 - [x] The production diagnostics exporter wrote four expected ZIP members. Five synthetic source-log canaries covering IPv4, IPv6, hostname, interface and credential had zero matches in the archive. The allowed event and packet counter survived. [Method, raw counts and synthetic ZIP](measurements/m3-macos27-20261202/privacy/README.md)
 - [ ] Verify Cancel and Confirm through Preferences on a clean account and check the removal of a deliberately saved test credential from Keychain.
+
+The replacement dependency PR uses the same manifest and lockfile patch as the closed #16. The workspace and helper test output, all-target lint result and stable patch IDs identify the tested revision. [M3 test output](measurements/m3-macos27-20261202/dependency-upgrade.txt) · [Dependency PR](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/22)

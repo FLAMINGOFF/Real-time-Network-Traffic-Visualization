@@ -1,0 +1,174 @@
+Apple M3, macOS 27.2, arm64
+Source: fcabfcd089b1989793152d25943aee2073d365c2
+Manifest and lockfile stable patch ID: 7c0467d8a06834d57ad1b64659eb184394b465f2
+Original #16 stable patch ID: 7c0467d8a06834d57ad1b64659eb184394b465f2
+CI: https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46758615237
+
+$ cargo test --locked --workspace --all-targets --offline -j 2
+exit 0
+Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test loopback_keeps_each_outgoing_copy_and_unmatched_incoming_observations ... ok
+test limits_both_payload_bytes_and_datagram_counts ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test replay_accepts_json_before_and_after_the_capture ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test lengths_and_fragment_ranges_are_bounded ... ok
+test reader_streams_records_and_rejects_partial_headers ... ok
+test pktap_v1_v2_and_vlan_preserve_process_metadata ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test network_tests::rtt_consistency_requires_direct_path_and_accounts_for_origin_radius ... ok
+test baseline::tests::rarity_uses_previous_seven_complete_days_and_three_distinct_apps ... ok
+test network_tests::resumed_rates_use_the_last_engine_tick_after_an_idle_period ... ok
+test network_tests::local_proxy_links_only_an_observed_listener_and_matching_destination_port ... ok
+test network_tests::dns_requires_matching_transaction_after_warmup_and_reassembles_tcp ... ok
+test network_tests::flow_pages_keep_sort_ties_filter_rows_and_return_complete_retired_records ... ok
+test rule_tests::frequent_port_and_known_country_become_common_during_learning ... ok
+test network_tests::capture_latency_uses_each_batchs_earliest_record_on_its_first_publication ... ok
+test network_tests::sampled_rates_follow_flow_ids_across_swapped_and_sparse_slots ... ok
+test rule_tests::app_trust_suspends_on_changed_team_and_privacy_stays_separate ... ok
+test rule_tests::reference_scores_and_signal_exclusions ... ok
+test rule_tests::learned_country_unsigned_background_direct_tls_combines_design_weights ... ok
+test rule_tests::monitor_exemption_only_affects_its_two_expected_signature_signals ... ok
+test network_tests::rule_evaluation_wraps_in_id_order_after_a_slot_moves ... ok
+test network_tests::quiet_blocks_match_a_full_scan_through_resume_swap_and_expiry ... ok
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test acknowledges_a_single_alert_and_coalesces_repeated_changes ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test physical_nat_record_may_precede_the_bridge_observation ... ok
+test demo_queries_trust_and_view_filters ... ok
+test newer_database_opens_read_only_even_with_an_unknown_schema ... ok
+test deterministic_replay_attributes_curl_and_reassembles_http ... ok
+test appearance_survives_reopening_and_can_restore_default_color ... ok
+test historical_rows_retain_path_and_expire_while_idle ... ok
+test timeouts_release_flow_and_retention_zero_suppresses_history ... ok
+test pktap_scenarios_match_documented_attribution_and_paths ... ok
+test history_query_covers_seven_full_days_and_rejects_invalid_ranges ... ok
+test stress_profile_has_five_thousand_distinct_routes ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+Testing flows_list_fresh_500_of_100k
+Success
+Testing geo_lookup
+Success
+Testing tracker_match
+Success
+Testing ingest_pps
+Success
+Testing tick_100k
+Success
+test events::tests::a_full_queue_reports_loss_after_space_is_available ... ok
+test model::tests::history_age_search_and_strings ... ok
+test model::tests::custom_app_color_reaches_the_abi_and_clears_to_palette ... ok
+test model::tests::immutable_pool_reuses_storage_and_counts_slow_readers ... ok
+test model::tests::record_flags_distinguish_anycast_new_apps_and_nat_copies ... ok
+test model::tests::minute_windows_count_deltas_across_retirement_and_expiry ... ok
+test model::tests::local_unknown_and_hidden_apps_remain_distinct ... ok
+test model::tests::historical_views_keep_exact_live_sparklines_with_filters_and_expiry ... ok
+test model::windows::tests::expired_history_slots_do_not_count_old_connections_on_new_routes ... ok
+test model::tests::shared_service_center_and_history_smoothing ... ok
+test runtime::terminal::tests::only_accepts_private_fifos_and_observes_writer_closure ... ok
+test runtime::terminal::tests::system_tcpdump_stream_matches_the_controlled_socket_before_eof ... ignored, opt-in; captures only one generated UDP tuple on lo0
+test runtime::terminal::tests::cancellable_even_if_no_writer_or_partial_header ... ok
+test sys::tests::abi_status_and_build_version ... ok
+test sys::tests::null_engine_and_empty_frame ... ok
+test model::replay_golden::replay_matches_golden_frames_and_independent_tcp_attribution ... ok
+test sys::tests::demo_frame_outlives_engine ... ok
+test runtime::terminal::tests::denied_producer_is_reported_and_source_can_stop_while_idle ... ok
+test model::tests::changing_table_order_and_sparse_churn_match_ordered_frames_byte_for_byte ... ok
+test runtime::replay_clock_tests::accelerated_driver_publishes_each_virtual_tick_and_the_last_partial_second ... ok
+test model::tests::caps_preserve_risky_arcs_stable_order_and_valid_references ... ok
+test runtime::terminal::tests::foreground_snapshot_preserves_the_rfc9001_client_initial ... ok
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.35s
+Testing frame_publish_changing_5k_of_100k
+Success
+Testing frame_publish_history_5k_of_100k
+Success
+Testing frame_build_caps
+Success
+Testing frame_scan_id_index
+Success
+Testing frame_scan_hash_table
+Success
+Testing frame_scan_borrowed
+Success
+Testing frame_scan_dense
+Success
+Testing frame_build_borrowed
+Success
+Testing frame_build_dense
+Success
+Testing starmap_600
+Success
+test tests::special_ranges ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test valid_archive_installs_database_and_attribution_with_expiry_guard ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test official_public_databases_resolve_city_asn_and_offline_country ... ok
+test an_unsupported_import_or_failed_download_preserves_the_local_city_database ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test signing::tests::running_monitor_requires_its_actual_pid_and_executable ... ok
+test tests::responsible_process_does_not_delegate_its_monitor_exemption ... ok
+test tests::responsible_webkit_and_terminal_child_group_differently ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test signed_application_recognizes_only_its_embedded_helper ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+test tests::matches_per_label_with_exceptions ... ok
+test tests::bundled_rules_are_registrable_and_keep_shared_hosts_unlisted ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test tests::reordered_and_overlapping_bytes_are_stable_across_wrap ... ok
+test proxy::tests::skips_complete_auth_subnegotiation_before_socks5_domain_and_port ... ok
+test tls::tests::parses_across_record_boundary ... ok
+test http::tests::reads_only_first_request ... ok
+test quic::tests::ietf_client_initials_reveal_handshake ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test socks_connect_with_numeric_destinations ... ok
+test tcp_reassembly_preserves_client_hello_observations ... ok
+test https_service_binding_exposes_only_address_hints ... ok
+test dns_follows_compressed_aliases_and_ignores_unrelated_addresses ... ok
+test absolute_http_request_uses_destination_authority ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Testing clienthello
+Success
+Testing quic_initial
+Success
+Testing dns
+Success
+test sys::tests::production_authentication_rejects_an_unsigned_same_user_peer ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test short_timeouts_preserve_two_fragmented_frames ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test directional_framing_rejects_corruption ... ok
+test frozen_cross_version_frames ... ok
+test round_trip_non_frozen_messages_and_limits ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test tracker_suffix_stops_at_private_psl_boundary ... ok
+test tcp_reassembly_reorders_and_handles_wrapped_sequences ... ok
+test public_suffix_and_tracker_rules_are_stable ... ok
+test concatenated_directional_frames_round_trip ... ok
+test arbitrary_handshake_data_stays_bounded ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ cargo test --locked --offline -p ng-helper --features test-harness -j 2
+exit 0
+Finished `test` profile [unoptimized + debuginfo] target(s) in 2.82s
+test server::harness::production_service_refuses_unsigned_local_peer_before_hello ... ok
+test server::harness::slow_sender_gaps_are_visible_without_stalling_other_clients ... ok
+test server::harness::real_service_negotiates_versions_and_replays_to_two_clients ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+$ cargo clippy --workspace --all-targets --locked --offline -j 2 -- -D warnings
+exit 0
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.91s
+
+$ cargo metadata --manifest-path fuzz/Cargo.toml --locked --offline --format-version 1
+Resolved with the existing fuzz lockfile.
