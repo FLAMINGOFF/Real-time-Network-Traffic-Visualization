@@ -44,6 +44,8 @@ pub use {ng_capture, ng_procinfo};
 
 const MAX_FLOWS: usize = 200_000;
 const MAX_WINDOWS: usize = 2048;
+// Adjacent quiet flows can sleep together until their earliest maintenance deadline.
+const TICK_BLOCK: usize = 64;
 const DAY: u64 = 86_400_000_000;
 type MinuteBatch = BTreeMap<(u64, u32, String), [u64; 3]>;
 type DnsKey = (u16, SocketAddr, SocketAddr);
@@ -58,6 +60,7 @@ struct AppAppearance {
 pub struct Engine {
     flows: IndexMap<Key, Flow>,
     rows_in_id_order: bool,
+    block_wake_us: Vec<u64>,
     by_id: BTreeMap<u64, Key>,
     next_id: u64,
     apps: BTreeMap<String, u32>,
@@ -145,6 +148,7 @@ impl Engine {
         Self {
             flows: IndexMap::new(),
             rows_in_id_order: true,
+            block_wake_us: Vec::new(),
             by_id: BTreeMap::new(),
             next_id: 1,
             apps: BTreeMap::new(),
@@ -432,7 +436,7 @@ impl Engine {
         self.by_id
             .values()
             .filter_map(|k| self.flows.get(k))
-            .map(|f| &f.row)
+            .map(|f| &*f.row)
     }
     pub fn render_rows(&self) -> impl Iterator<Item = &FlowRow> {
         self.frame_rows().filter(|r| {
@@ -449,6 +453,9 @@ impl Engine {
     fn retire(&mut self, key: &Key) {
         self.resolve_pending(*key, false);
         if let Some((index, _, mut f)) = self.flows.swap_remove_full(key) {
+            if let Some(wake) = self.block_wake_us.get_mut(index / TICK_BLOCK) {
+                *wake = 0;
+            }
             if self.flows.len() <= 1 {
                 self.rows_in_id_order = true;
             } else if index < self.flows.len().saturating_sub(1) {
@@ -466,7 +473,7 @@ impl Engine {
                     self.flush_state();
                 }
                 if self.retired_rows.len() < 4096 {
-                    self.retired_rows.push(f.row);
+                    self.retired_rows.push(f.row.into_inner());
                 }
             }
         }
@@ -478,17 +485,22 @@ impl Engine {
     pub fn frame_rows_in_id_order(&self) -> bool {
         self.rows_in_id_order
     }
+    /// Routing metadata revisions are unique to a flow's lifetime. Counter
+    /// updates can still produce different frames with the same revision.
+    pub fn frame_rows_with_revision(&self) -> impl Iterator<Item = (&FlowRow, (u64, u64))> {
+        self.flows.values().map(|f| (&*f.row, f.row.stamp()))
+    }
     pub fn unordered_frame_rows(&self) -> impl Iterator<Item = &FlowRow> {
         let settled = self.pending_nat.is_empty();
         self.flows
             .iter()
             .filter(move |(key, _)| settled || !self.pending_nat.contains_key(*key))
-            .map(|(_, f)| &f.row)
+            .map(|(_, f)| &*f.row)
     }
 
     /// Account for contributing capture batches once, when publishing their first frame.
     pub fn record_frame_publication(&mut self, tick_unix_us: u64) {
-        if matches!(self.source.as_str(), "helper" | "devHelper") {
+        if matches!(self.source.as_str(), "helper" | "devHelper" | "terminal") {
             self.latency.publish(tick_unix_us);
         }
     }
@@ -540,6 +552,7 @@ impl Engine {
         f.row.launched_by = identity.launched_by;
         f.background = identity.background;
         f.apple = identity.apple_signed;
+        f.monitor_process = identity.monitor_process;
         f.signing = identity.signing;
         f.row.signing = identity.signing;
         f.row.team_id = identity.team_id;
@@ -743,7 +756,10 @@ impl Engine {
         } else if f.row.app_id == 0 {
             self.assign(key, 0, "", 0);
         }
-        let f = self.flows.get_mut(&key).expect("inserted flow");
+        let (index, _, f) = self.flows.get_full_mut(&key).expect("inserted flow");
+        if let Some(wake) = self.block_wake_us.get_mut(index / TICK_BLOCK) {
+            *wake = 0;
+        }
         if f.row.iface.is_none() {
             f.row.iface = self.iface_names.get(&p.iface).cloned();
         }
@@ -991,38 +1007,52 @@ impl Engine {
         // Maintain all flows in storage order to avoid a second socket hash
         // and a random write per entry in a 100,000-flow table.
         let refresh_names = std::mem::take(&mut self.dns_answers_changed);
-        for (key, f) in &mut self.flows {
-            f.rates(now, previous, rate_step);
-            if sample && !f.row.nat_copy {
-                let rates = [f.row.up_bps, f.row.down_bps];
-                if ordered {
-                    ordered_total[0] += rates[0];
-                    ordered_total[1] += rates[1];
-                } else if let Some((first, slots)) = &mut dense {
-                    slots[(f.row.flow_id - *first) as usize] = rates;
-                } else {
-                    sparse.push((f.row.flow_id, rates));
+        let flow_count = self.flows.len();
+        self.block_wake_us
+            .resize(flow_count.div_ceil(TICK_BLOCK), 0);
+        for (block, wake) in self.block_wake_us.iter_mut().enumerate() {
+            if !refresh_names && now < *wake {
+                continue;
+            }
+            *wake = u64::MAX;
+            let start = block * TICK_BLOCK;
+            let end = (start + TICK_BLOCK).min(flow_count);
+            for (key, f) in &mut self.flows[start..end] {
+                f.rates(now, previous, rate_step);
+                if sample && !f.row.nat_copy {
+                    let rates = [f.row.up_bps, f.row.down_bps];
+                    if ordered {
+                        ordered_total[0] += rates[0];
+                        ordered_total[1] += rates[1];
+                    } else if let Some((first, slots)) = &mut dense {
+                        slots[(f.row.flow_id - *first) as usize] = rates;
+                    } else {
+                        sparse.push((f.row.flow_id, rates));
+                    }
                 }
-            }
-            let idle = now.saturating_sub(f.row.last_seen_us);
-            if self.windows != 0 && now.saturating_sub(f.row.first_seen_us) > 2_000_000 {
-                let released = usize::from(f.handshake.take().is_some())
-                    + usize::from(f.quic.take().is_some());
-                self.windows -= released;
-                f.parse_done |= released != 0;
-            }
-            if refresh_names
-                && f.row.name_source == "none"
-                && let Some((name, expiry)) = self.names.get(&key.remote.ip())
-                && *expiry >= now
-            {
-                f.name(name.clone(), "dns");
-            }
-            if idle >= f.idle_timeout_us
-                || f.closed_at
-                    .is_some_and(|t| now.saturating_sub(t) >= 5_000_000)
-            {
-                retired.push((f.row.flow_id, *key));
+                let idle = now.saturating_sub(f.row.last_seen_us);
+                if self.windows != 0 && now.saturating_sub(f.row.first_seen_us) > 2_000_000 {
+                    let released = usize::from(f.handshake.take().is_some())
+                        + usize::from(f.quic.take().is_some());
+                    self.windows -= released;
+                    f.parse_done |= released != 0;
+                }
+                if refresh_names
+                    && f.row.name_source == "none"
+                    && let Some((name, expiry)) = self.names.get(&key.remote.ip())
+                    && *expiry >= now
+                {
+                    f.name(name.clone(), "dns");
+                }
+                if idle >= f.idle_timeout_us
+                    || f.closed_at
+                        .is_some_and(|t| now.saturating_sub(t) >= 5_000_000)
+                {
+                    retired.push((f.row.flow_id, *key));
+                }
+                if *wake != 0 {
+                    *wake = (*wake).min(f.next_maintenance_us());
+                }
             }
         }
         for i in evaluation {

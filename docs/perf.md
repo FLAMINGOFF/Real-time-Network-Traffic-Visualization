@@ -6,12 +6,65 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 | --- | --- | --- |
 | GPU and frame presentation | Run `stress-5k` at High quality in globe, star map and transition modes. Capture Metal System Trace and sample command-buffer execution and displayed-frame intervals. | GPU p95 ≤ 8 ms, main-thread draw p95 ≤ 2 ms, presentation interval p99 ≤ 16.7 ms |
 | Capture | Run the local throughput harness and record the start and end helper counters and CPU times. | 60 seconds at 1 Gbit/s, zero kernel drops, helper CPU ≤ 50% of one core |
-| Capture to display | Correlate timestamped capture input with the first presented frame showing it. | p95 ≤ 300 ms |
+| Authorized live capture to display | On the installed public build, authorize terminal capture and correlate a controlled packet timestamp with the first presented frame containing that packet. | p95 ≤ 300 ms |
 | Engine | Run `make bench` on a quiet system and retain the Criterion estimates for ingestion, tick, frame construction and star layout. | ≥ 200,000 records/s, 100,000-flow tick p99 ≤ 10 ms |
 | Memory and idle | Measure process footprint with normal and stress data. Hide the window and observe CPU and GPU work. | App ≤ 200 MB typical and ≤ 600 MB worst case, helper < 64 MB, hidden app CPU ≤ 3% |
-| Cold launch | Launch the signed release candidate from Applications with the approved helper and trace through the first visible globe frame. | ≤ 1.5 seconds |
+| Public ad-hoc app cold launch | Launch the installed Release app from Applications with no capture authorization and trace through the first visible globe frame. Record the cold-cache procedure and the app hash. | ≤ 1.5 seconds |
 
-Store the Instruments trace and raw measurement files with the milestone verification. Reference-machine measurements are pending.
+Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
+
+## Resident engine and CPU frame publication on Apple M3, 1 December 2026
+
+The engine groups 64 adjacent flows for maintenance. A group whose rates have decayed to zero sleeps until its earliest timeout or parser deadline. A packet or swap removal wakes the affected group. A DNS update rescans the flow table. Rule evaluation and ordered one-second totals keep their existing schedule. The frame publisher reads the current counters and adds traffic in the original order. A bounded per-flow hint can reuse routing and display metadata while the row revision and search are unchanged. Historical windows cache a compact active-count index and validate it after route removal.
+
+Rust 1.94.0 compared baseline `b559113b24109a2b1a6ebf90f99c0ae400f1e4ed` with candidate `da259d9399ecbd93fa509eba12d05d2e00f308a5` on a Mac15,12 with 8 GiB of memory, running macOS 27.2 (26B123) on battery. The table lists the four fresh processes in execution order. Tick times describe 720 individual advances per process. Live and 5-minute frame figures are nearest-rank medians of ten Criterion sample means. [Source fingerprints, binaries, swap counters and raw timings](measurements/m3-macos27-20261201/cpu-comparison.json)
+
+| Build | Tick p50 | Tick p95 | Tick p99 | Live frame p50 | 5-minute frame p50 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 2.21 ms | 2.63 ms | 2.93 ms | 8.15 ms | 7.93 ms |
+| Candidate | 0.75 ms | 3.52 ms | 5.29 ms | 5.74 ms | 7.76 ms |
+| Candidate | 0.41 ms | 2.14 ms | 2.39 ms | 5.73 ms | 7.90 ms |
+| Baseline | 2.28 ms | 2.83 ms | 3.36 ms | 8.16 ms | 7.96 ms |
+
+The candidate reduced median resident tick time in both runs and live frame publication time by about 30%. Changes to the 5-minute frame median were small. All four tick p99 measurements were under 10 ms. The first candidate run had a higher p99 than either baseline and saw about 50 MiB of system-wide swap-in during the tick workload. In a separate candidate run the engine ingested 1,024 synthetic UDP records in 0.565 ms at p50, about 1.81 million records/s against the 200,000 records/s ingestion target. [Ingestion sample data](measurements/m3-macos27-20261201/ingest.json)
+
+### Physical display on the development Mac
+
+A Release-optimized XCTest built with Xcode 16.2 drove `stress-5k` at High quality with labels and bloom on an Apple M3. The 1600×1000 drawable was on a 2940×1912 display reporting 60 Hz. Thermal state was nominal and Low Power Mode was off. All 691 submitted draws produced both a GPU execution time and a presentation timestamp. The table uses nearest-rank percentiles. [Raw draws and display timestamps](measurements/m3-macos27-20261201/display-samples.json) · [Percentiles and configuration](measurements/m3-macos27-20261201/display-summary.json)
+
+| Mode | Presented draws | Main draw p95 | GPU p95 | Display interval p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Globe | 220 | 9.45 ms | 16.33 ms | 33.33 ms |
+| Stars | 337 | 9.13 ms | 12.59 ms | 33.33 ms |
+| Transitions | 134 | 9.06 ms | 20.93 ms | 33.33 ms |
+
+Each mode exceeded the 2 ms draw, 8 ms GPU and 16.7 ms display-interval targets. Across 104 distinct synthetic engine sequences observed on screen, the p95 from engine frame production to the first corresponding drawable presentation was 177.77 ms. Measuring a live packet through first display still requires a timestamp correlated with that specific packet on the capture path. These figures cover one development Mac and one run.
+
+### Launch of the public 0.0.2 app
+
+The exact ad-hoc Universal ZIP (SHA-256 `ddaf306ccc56aea297f55a180db9b8bc666e8f695f451bdb2cffcfda38032b6b`) was extracted into the project build directory. Each native arm64 process opened the normal demo with onboarding marked complete for that process and no capture authorization. Process spawn to the first presented scene took **2,937 ms, 800 ms and 689 ms** in order. The first exceeded 1.5 s. The filesystem cache was uncontrolled, and the reference-machine cold launch from Applications remains open. [Launch samples and archive identity](measurements/m3-macos27-20261201/launch.json)
+
+## Reproduce the synthetic measurements
+
+Use two checkouts and the same Rust toolchain. Run the builds before timing, then compare the binaries on an otherwise quiet Mac.
+
+```sh
+python3 scripts/measure-cpu.py build /path/to/baseline build/perf/baseline
+python3 scripts/measure-cpu.py build /path/to/candidate build/perf/candidate
+python3 scripts/measure-cpu.py compare build/perf/baseline build/perf/candidate build/perf/comparison.json
+```
+
+The comparison runs baseline, candidate, candidate, baseline. Each fresh process maintains 100,000 UDP flows for 720 individually timed calls to `advance`. Each call follows 1,000 rotating packet updates. The frame benchmarks use the actual publisher and update 5,000 of 100,000 resident flows between timed publications. For each Criterion workload the JSON records the iteration count and elapsed nanoseconds for each sample. Divide elapsed time by iterations for a sample mean. The report also records source and binary hashes and system-wide swap-in counters.
+
+On a Mac with an active display and the project build tools installed, run the following from the checkout. The display test opens a 1600×1000-pixel stress window for twelve seconds, polls new synthetic engine frames, switches to stars at 2.5 seconds, and returns to the globe at 9.5 seconds. The default test build uses optimized Swift and Rust in the Release configuration and enables test introspection and the existing snapshot test helpers. The isolated ad-hoc XCTest host disables hardened runtime so it can load the test bundle. The renderer requests High quality with labels and bloom. The output includes actual drawable timestamps, GPU command-buffer execution times, main-thread draw times and first-presentation age for each observed engine sequence. The draw timer includes drawable acquisition. Interval percentiles include missed refreshes. The synthetic timing starts at engine production. A capture-to-screen acceptance test also needs a timestamp from the capture source.
+
+```sh
+python3 scripts/measure-presentation.py display
+python3 scripts/measure-presentation.py summarize build/presented-stress.json
+python3 scripts/measure-presentation.py launch /path/to/NetGlobe.app --samples 3
+```
+
+The launch command starts a fresh app process in normal demo mode and measures from immediately before spawn through the first presented scene. It leaves the filesystem cache uncontrolled. The public cold-launch target applies to the installed ad-hoc Release app before any capture authorization. An authorized live capture-to-display run measures the separate packet timestamp to presentation interval.
 
 ## Hosted macOS candidate, 30 November 2026
 

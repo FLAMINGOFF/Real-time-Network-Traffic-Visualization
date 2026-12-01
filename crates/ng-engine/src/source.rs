@@ -208,8 +208,13 @@ impl Engine {
                 p.background = old.background;
                 p.signing = old.signing;
                 p.team_id = old.team_id.clone();
+                p.monitor_process = old.monitor_process;
             } else if self.source != "pcapFile" {
                 ng_identity::enrich_bundle(&mut p);
+                #[cfg(target_os = "macos")]
+                if let Some(path) = &p.path {
+                    p.monitor_process = ng_identity::is_monitor_process(p.pid, path);
+                }
             }
             if let Some(flag) = self.running.get(&p.pid) {
                 p.background = *flag;
@@ -245,6 +250,12 @@ impl Engine {
             self.assign(k, pid, "", conf);
         }
     }
+    /// The terminal stream has no helper batches; sample the packet clock directly.
+    pub fn ingest_terminal(&mut self, packet: Packet) {
+        self.latency.push(packet.ts_us);
+        self.ingest(packet);
+    }
+
     pub fn update_sockets(&mut self, entries: Vec<SocketEntry>) {
         self.sockets.clear();
         self.ports.clear();

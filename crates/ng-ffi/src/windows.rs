@@ -18,6 +18,8 @@ struct Counter {
     down: u64,
     seen: u64,
     route: Option<Route>,
+    slot: usize,
+    route_epoch: u64,
 }
 #[derive(Default)]
 struct Slot {
@@ -94,8 +96,7 @@ struct Totals {
     row: FlowRow,
     bytes: VecDeque<Bucket>,
     updated: u64,
-    count_tick: u64,
-    active: u32,
+    slot: usize,
 }
 fn route_metadata(row: &FlowRow) -> FlowRow {
     let mut route = row.clone();
@@ -122,6 +123,8 @@ fn route_metadata(row: &FlowRow) -> FlowRow {
 pub(super) struct Windows {
     counters: Counters,
     routes: HashMap<Route, Totals>,
+    active: Vec<u32>,
+    route_epoch: u64,
     ordered: BTreeSet<(u64, Route)>,
     tick: u64,
     minute: u64,
@@ -130,15 +133,26 @@ impl Windows {
     pub(super) fn reserve(&mut self, count: usize) {
         self.counters.reserve(count);
     }
-    pub(super) fn begin(&mut self, now: u64) {
+    pub(super) fn begin(&mut self, now: u64, count_active: bool) {
         self.tick = self.tick.wrapping_add(1);
         let minute = now / MINUTE;
         if self.minute != minute {
             self.counters.retain_since(self.tick.saturating_sub(1));
+            let previous = self.routes.len();
             self.routes
                 .retain(|_, r| minute.saturating_sub(r.updated / MINUTE) < 60);
+            if self.routes.len() != previous {
+                self.route_epoch = self.route_epoch.wrapping_add(1);
+                self.active.truncate(self.routes.len());
+                for (slot, route) in self.routes.values_mut().enumerate() {
+                    route.slot = slot;
+                }
+            }
             self.ordered.clear();
             self.minute = minute;
+        }
+        if count_active {
+            self.active.fill(0);
         }
     }
     pub(super) fn observe(&mut self, r: &FlowRow, count_active: bool) {
@@ -172,8 +186,10 @@ impl Windows {
             c.route = Some(key);
             let minute = r.last_seen_us / MINUTE;
             if self.minute.saturating_sub(minute) >= 60 {
+                c.route_epoch = self.route_epoch.wrapping_sub(1);
                 return;
             }
+            let mut recycled = None;
             if self.routes.len() >= MAX_ROUTES && !self.routes.contains_key(&key) {
                 // Maintain the eviction index only under capacity pressure.
                 if self.ordered.is_empty() {
@@ -181,16 +197,24 @@ impl Windows {
                         .extend(self.routes.iter().map(|(&k, r)| (r.updated, k)));
                 }
                 if let Some((_, old)) = self.ordered.pop_first() {
-                    self.routes.remove(&old);
+                    recycled = self.routes.remove(&old).map(|r| r.slot);
+                    self.route_epoch = self.route_epoch.wrapping_add(1);
                 }
             }
             let route = self.routes.entry(key).or_insert_with(|| Totals {
                 row: route_metadata(r),
                 bytes: VecDeque::new(),
                 updated: 0,
-                count_tick: 0,
-                active: 0,
+                slot: if let Some(slot) = recycled {
+                    self.active[slot] = 0;
+                    slot
+                } else {
+                    self.active.push(0);
+                    self.active.len() - 1
+                },
             });
+            c.slot = route.slot;
+            c.route_epoch = self.route_epoch;
             let indexed = !self.ordered.is_empty();
             if indexed {
                 self.ordered.remove(&(route.updated, key));
@@ -228,12 +252,20 @@ impl Windows {
             bucket.up = bucket.up.saturating_add(up);
             bucket.down = bucket.down.saturating_add(down);
         }
-        if count_active && let Some(route) = c.route.and_then(|id| self.routes.get_mut(&id)) {
-            if route.count_tick != self.tick {
-                route.count_tick = self.tick;
-                route.active = 0;
+        if count_active
+            && !r.ended
+            && let Some(key) = c.route
+        {
+            // Most frames keep the same route set. A compact slot avoids hashing
+            // an endpoint for every idle connection in a historical window.
+            if c.route_epoch != self.route_epoch {
+                let Some(route) = self.routes.get(&key) else {
+                    return;
+                };
+                c.slot = route.slot;
+                c.route_epoch = self.route_epoch;
             }
-            route.active += u32::from(!r.ended);
+            self.active[c.slot] += 1;
         }
     }
     pub(super) fn end(&mut self) {
@@ -260,12 +292,48 @@ impl Windows {
                 &route.row,
                 up as f32 / (span * 60) as f32,
                 down as f32 / (span * 60) as f32,
-                if route.count_tick == self.tick {
-                    route.active
-                } else {
-                    0
-                },
+                self.active[route.slot],
             ))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn expired_history_slots_do_not_count_old_connections_on_new_routes() {
+        use super::{MINUTE, Windows};
+        let mut rows = ng_engine::Engine::demo().flow_rows();
+        let mut old = rows.pop().unwrap();
+        old.app_id = 1;
+        old.flow_id = 1;
+        old.first_seen_us = 1;
+        old.last_seen_us = 1;
+        old.ended = false;
+        old.bytes_up = 100;
+        let mut retained = old.clone();
+        retained.app_id = 2;
+        retained.flow_id = 2;
+        let mut window = Windows::default();
+        window.reserve(3);
+        window.begin(1, true);
+        window.observe(&old, true);
+        window.observe(&retained, true);
+        window.begin(50 * MINUTE, true);
+        retained.bytes_up += 10;
+        retained.last_seen_us = 50 * MINUTE;
+        window.observe(&retained, true);
+        window.observe(&old, true);
+        window.begin(61 * MINUTE, true);
+        let mut added = old.clone();
+        added.app_id = 3;
+        added.flow_id = 3;
+        added.first_seen_us = 61 * MINUTE;
+        added.last_seen_us = 61 * MINUTE;
+        window.observe(&added, true);
+        window.observe(&old, true);
+        window.observe(&retained, true);
+        let counts: Vec<_> = window.rows(2).map(|(r, _, _, n)| (r.app_id, n)).collect();
+        assert_eq!(counts, [(2, 1), (3, 1)]);
     }
 }

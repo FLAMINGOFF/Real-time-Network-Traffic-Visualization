@@ -100,15 +100,63 @@ pub struct FlowRow {
     pub organization: Option<String>,
     pub team_id: Option<String>,
 }
+// Mutable access conservatively invalidates published routing hints. The rate
+// calculation below touches only counters and can retain the routing revision.
+#[repr(C)]
+pub(crate) struct TrackedRow {
+    identity: u64,
+    revision: u64,
+    value: FlowRow,
+}
+impl TrackedRow {
+    fn new(value: FlowRow) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self {
+            value,
+            identity: NEXT.fetch_add(1, Ordering::Relaxed),
+            revision: 0,
+        }
+    }
+    pub fn stamp(&self) -> (u64, u64) {
+        (self.identity, self.revision)
+    }
+    pub fn into_inner(self) -> FlowRow {
+        self.value
+    }
+    pub fn update_demo_counters(&mut self, up: u64, now: u64) {
+        let row = &mut self.value;
+        row.bytes_up += up;
+        row.bytes_down += 3 * up;
+        row.pkts_up += 1;
+        row.pkts_down += 1;
+        row.last_seen_us = now;
+        row.up_bps = up as f64;
+        row.down_bps = 3. * up as f64;
+    }
+}
+impl std::ops::Deref for TrackedRow {
+    type Target = FlowRow;
+    fn deref(&self) -> &FlowRow {
+        &self.value
+    }
+}
+impl std::ops::DerefMut for TrackedRow {
+    fn deref_mut(&mut self) -> &mut FlowRow {
+        self.revision = self.revision.wrapping_add(1);
+        &mut self.value
+    }
+}
 #[repr(C)]
 pub(crate) struct Flow {
+    pub monitor_process: bool,
     pub idle_timeout_us: u64,
     rate_idle: bool,
     pub closed_at: Option<u64>,
     pub last_tick: u64,
     pub last_up: u64,
     pub last_down: u64,
-    pub row: FlowRow,
+    pub row: TrackedRow,
     pub syn: Option<(u32, u64, bool)>,
     pub fin: u8,
     pub handshake: Option<Box<Reassembly>>,
@@ -142,9 +190,10 @@ impl Flow {
             _ => 60_000_000,
         };
         Self {
+            monitor_process: false,
             idle_timeout_us,
             rate_idle: false,
-            row: FlowRow {
+            row: TrackedRow::new(FlowRow {
                 flow_id: id,
                 app_id: 0,
                 app: "Unknown process".into(),
@@ -205,7 +254,7 @@ impl Flow {
                 linked_flow_id: None,
                 proxy_leg: false,
                 team_id: None,
-            },
+            }),
             syn: None,
             fin: 0,
             closed_at: None,
@@ -229,7 +278,7 @@ impl Flow {
         }
     }
     pub fn account(&mut self, p: &PacketRecord, now: u64, out: bool) {
-        let r = &mut self.row;
+        let r = &mut *self.row;
         r.last_seen_us = r.last_seen_us.max(now);
         if out {
             r.bytes_up = r.bytes_up.saturating_add(p.ip_len.into());
@@ -278,7 +327,7 @@ impl Flow {
         }
     }
     pub fn check_rtt(&mut self, home: Option<(f64, f64, f64)>) {
-        let row = &mut self.row;
+        let row = &mut *self.row;
         row.rtt_consistency.clear();
         row.rtt_consistency.push_str("unchecked");
         row.location_uncertain = self.anycast;
@@ -329,10 +378,23 @@ impl Flow {
             self.row.name_source = source.into();
         }
     }
+    pub fn next_maintenance_us(&self) -> u64 {
+        if !self.rate_idle {
+            return 0;
+        }
+        let mut wake = self.row.last_seen_us.saturating_add(self.idle_timeout_us);
+        if let Some(closed) = self.closed_at {
+            wake = wake.min(closed.saturating_add(5_000_000));
+        }
+        if self.handshake.is_some() || self.quic.is_some() {
+            wake = wake.min(self.row.first_seen_us.saturating_add(2_000_001));
+        }
+        wake
+    }
     pub fn rates(&mut self, now: u64, previous: u64, common: (f64, f64)) {
         // An idle flow already has zero rates. Leave its row untouched until
         // traffic returns, then resume from the most recent engine tick.
-        let r = &mut self.row;
+        let r = &mut self.row.value;
         let unchanged = r.bytes_up == self.last_up && r.bytes_down == self.last_down;
         if self.rate_idle && unchanged && r.up_bps == 0. && r.down_bps == 0. {
             return;

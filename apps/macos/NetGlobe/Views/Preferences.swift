@@ -37,9 +37,24 @@ struct Preferences: View {
   @State private var listURL = ""
   @State private var networkInterfaces: [String] = []
 
+  private var terminalActive: Bool {
+    if case .terminal = model.source { return true }
+    return false
+  }
+
   var body: some View {
     TabView(selection: $selection) {
       Form {
+        Section("Terminal capture") {
+          if case .terminal(let session) = model.source {
+            TerminalCaptureControls(model: model, session: session)
+          } else {
+            Text(
+              "Terminal capture uses the same per-packet limit as the capture component. Application names depend on sockets visible to your account."
+            )
+            Button("Capture with Terminal…") { model.startTerminalCapture() }
+          }
+        }
         Section("Capture component") {
           LabeledContent("Status", value: model.helper.label)
           if !model.helper.packaged {
@@ -48,7 +63,8 @@ struct Preferences: View {
           if let problem = model.helper.issue { Text(verbatim: problem).foregroundStyle(.orange) }
           HStack {
             Button("Install") { model.requestCapture() }.disabled(
-              !model.helper.packaged || model.helper.status == .enabled)
+              !model.helper.canAuthenticate || !model.helper.packaged
+                || model.helper.status == .enabled)
             if model.helper.status == .requiresApproval {
               Button("Open System Settings") {
                 model.requestCapture()
@@ -66,7 +82,7 @@ struct Preferences: View {
             }
           }
           Button("Start local capture") { model.activate(.helper) }
-            .disabled(model.helper.status != .enabled)
+            .disabled(!model.helper.canAuthenticate || model.helper.status != .enabled)
         }
         Section("Other sources") {
           Button("Synthetic demo") { model.activate(.demo("demo")) }
@@ -103,6 +119,7 @@ struct Preferences: View {
           Toggle("Record hostnames in connection history", isOn: $values.recordHostnames)
           Toggle("Show local network connections", isOn: $values.showLan)
           Toggle("Include loopback control traffic", isOn: $values.loopbackCapture)
+            .disabled(terminalActive)
           Toggle("Merge correlated proxy traffic", isOn: $values.mergeProxyTraffic)
           Picker("Interfaces", selection: $values.interfaces) {
             Text("All interfaces").tag(EngineClient.Interfaces.all)
@@ -114,6 +131,13 @@ struct Preferences: View {
             {
               Text(verbatim: names.joined(separator: ", ")).tag(values.interfaces)
             }
+          }
+          .disabled(terminalActive)
+          if terminalActive {
+            Text(
+              "Terminal capture uses the macOS default interfaces, which exclude loopback and tunnels."
+            )
+            .font(.caption).foregroundStyle(.secondary)
           }
           Picker("Detection sensitivity", selection: $values.sensitivity) {
             Text("Low").tag("low")

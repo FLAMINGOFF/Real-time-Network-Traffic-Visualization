@@ -1,96 +1,105 @@
 name: Release
 on:
   push:
-    tags: ['v*']
+    tags: ['[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: Sign and notarize a candidate from main
-        type: boolean
-        default: true
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/*release*'
+      - 'scripts/sign.sh'
+      - 'scripts/ci/*publish*'
+      - 'scripts/ci/release-*'
+      - 'scripts/ci/verify-release.sh'
+      - 'packaging/**'
 
 permissions:
   contents: read
 concurrency:
-  group: netglobe-release
-  cancel-in-progress: false
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
-    if: github.event_name == 'push' || (inputs.dry_run && github.ref == 'refs/heads/main')
     runs-on: macos-26
     timeout-minutes: 90
-    environment: signing
     outputs:
-      version: ${{ steps.validate.outputs.version }}
+      version: ${{ steps.source.outputs.version }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate source and tag
-        id: validate
+      - name: Validate version and source
+        id: source
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
-          git merge-base --is-ancestor HEAD origin/main
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            [[ "$GITHUB_REF_NAME" == "v$version" ]]
-            [[ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" == tag ]]
-            [[ "$(git for-each-ref --format='%(taggername)' "refs/tags/$GITHUB_REF_NAME")" == FLAMINGOFF ]]
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git merge-base --is-ancestor HEAD origin/main
+            [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == "$version" ]]
+            [[ "$(git rev-parse "refs/tags/$version^{commit}")" == "$(git rev-parse HEAD)" ]]
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          sudo xcode-select -s /Applications/Xcode_26.3.app
-          make bootstrap
-      - name: Import signing identity
+      - name: Test publication and retry behavior without network access
+        run: bash scripts/ci/test-publish.sh
+      - name: Build and test both Universal packages
         env:
-          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
-          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
-          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
-        run: bash scripts/ci/import-cert.sh
-      - name: Build, sign and notarize
-        env:
-          VERSION: ${{ steps.validate.outputs.version }}
-          NG_TEAM_ID: ${{ secrets.NG_TEAM_ID }}
+          VERSION: ${{ steps.source.outputs.version }}
           NG_BUILD_NUMBER: ${{ github.run_number }}
-          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
-        run: make release
-      - if: always()
-        name: Remove temporary signing materials
         run: |
-          rm -f "$RUNNER_TEMP/netglobe-notary.p8" "$RUNNER_TEMP/netglobe-signing.p12"
-          if test -f "$RUNNER_TEMP/netglobe-signing.keychain-db"; then
-            security delete-keychain "$RUNNER_TEMP/netglobe-signing.keychain-db"
-          fi
-      - if: failure()
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          command -v cargo-about >/dev/null || brew install cargo-about
+          make release
+      - id: upload
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: notarization-diagnostic
-          path: build/notarization-log.json
-          if-no-files-found: ignore
-          retention-days: 14
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: distribution
+          name: netglobe-distribution-${{ github.run_attempt }}
           path: build/dist/
           if-no-files-found: error
           retention-days: 14
 
-  publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+  smoke:
     needs: build
-    runs-on: ubuntu-latest
-    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
-          name: distribution
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
           path: build/dist
-      - name: Publish verified assets and update the Homebrew tap
+      - name: Open the packaged app and replay with the packaged CLI
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: bash scripts/ci/verify-release.sh "$VERSION" build/dist
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: build/dist
+      - name: Publish the verified archives and checksums to this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: bash scripts/ci/publish.sh

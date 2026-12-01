@@ -45,6 +45,15 @@ struct GlobeView: NSViewRepresentable {
 
 @MainActor
 final class GlobeSurface: MTKView {
+  enum TimingEvent: Sendable {
+    case draw(UInt64, UInt64, Float, Double)
+    case gpu(UInt64, Double)
+    case presented(UInt64, Double)
+  }
+  // The performance XCTest attaches this observer only for its own visible window.
+  var timingObserver: (@MainActor @Sendable (TimingEvent) -> Void)?
+  private var measuredDraw: UInt64 = 0
+
   private struct SceneKey: Equatable {
     let seq: UInt64
     let selection: Selection?
@@ -272,6 +281,8 @@ final class GlobeSurface: MTKView {
   }
 
   override func draw(_ dirtyRect: NSRect) {
+    let observer = timingObserver
+    let started = observer == nil ? 0 : CACurrentMediaTime()
     guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
       let command = commandQueue?.makeCommandBuffer()
     else { return }
@@ -316,12 +327,24 @@ final class GlobeSurface: MTKView {
         let timestamp = presented.presentedTime
         guard timestamp > 0 else { return }
         Task { @MainActor in
-          AppSignposts.didPresent()
+          AppSignposts.didPresent(at: timestamp)
           if let frameForProbe {
             currentProbe?.record(
               frameForProbe, presented: timestamp, wallMinusMedia: AppSignposts.wallMinusMedia)
           }
         }
+      }
+    }
+    if let observer {
+      measuredDraw &+= 1
+      let id = measuredDraw
+      drawable.addPresentedHandler { @Sendable drawable in
+        let time = drawable.presentedTime
+        Task { @MainActor in observer(.presented(id, time)) }
+      }
+      command.addCompletedHandler { @Sendable command in
+        let time = command.gpuEndTime - command.gpuStartTime
+        Task { @MainActor in observer(.gpu(id, time)) }
       }
     }
     command.present(drawable)
@@ -335,6 +358,9 @@ final class GlobeSurface: MTKView {
       }
     }
     command.commit()
+    if let observer {
+      observer(.draw(measuredDraw, key?.seq ?? 0, blend, CACurrentMediaTime() - started))
+    }
   }
 
   private func recordGPU(_ duration: Double) {

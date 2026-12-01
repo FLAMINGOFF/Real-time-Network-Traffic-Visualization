@@ -1,4 +1,5 @@
 import Foundation
+import NetGlobeCore
 import ServiceManagement
 
 @MainActor @Observable
@@ -8,6 +9,8 @@ final class HelperController {
   var status = SMAppService.Status.notRegistered
   var issue: String?
   var busy = false
+  var canAuthenticate: Bool { ng_helper_team_configured() }
+
   var packaged: Bool {
     FileManager.default.isExecutableFile(
       atPath: Bundle.main.bundleURL
@@ -18,7 +21,8 @@ final class HelperController {
   }
 
   var label: String {
-    switch status {
+    if !canAuthenticate { return String(localized: "Use Terminal capture with this build") }
+    return switch status {
     case .enabled: String(localized: "Enabled")
     case .requiresApproval: String(localized: "Approval required")
     case .notFound: String(localized: "Component not found")
@@ -30,6 +34,10 @@ final class HelperController {
   func refresh() { status = service.status }
 
   func register() {
+    guard canAuthenticate else {
+      issue = String(localized: "Use Terminal capture with this build")
+      return
+    }
     guard packaged else {
       issue = String(localized: "This build does not contain the capture component.")
       return

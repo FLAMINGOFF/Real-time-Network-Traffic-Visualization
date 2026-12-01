@@ -1,0 +1,21 @@
+{
+  "workload": "normal synthetic demo, process spawn to first presented scene",
+  "filesystemCache": "uncontrolled",
+  "samplesMs": [
+    2937.4618530273438,
+    800.2395629882812,
+    689.0795230865479
+  ],
+  "n": 3,
+  "p50Ms": 800.2395629882812,
+  "p95Ms": 2937.4618530273438,
+  "p99Ms": 2937.4618530273438,
+  "archive": "NetGlobe-0.0.2-macOS-universal.zip",
+  "archiveSha256": "ddaf306ccc56aea297f55a180db9b8bc666e8f695f451bdb2cffcfda38032b6b",
+  "archiveBytes": 11343031,
+  "architecture": "arm64",
+  "appLocation": "freshly extracted under the project build directory",
+  "captureSource": "synthetic demo",
+  "captureAuthorizationRequested": false,
+  "firstRunOnboarding": "completed via process-only launch argument"
+}

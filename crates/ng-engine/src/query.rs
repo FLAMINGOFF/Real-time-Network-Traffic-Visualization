@@ -233,7 +233,7 @@ impl Engine {
                     self.by_id
                         .get(&id)
                         .and_then(|key| self.flows.get(key))
-                        .map(|f| &f.row)
+                        .map(|f| &*f.row)
                         .ok_or_else(|| missing("flow"))?
                 )
             }

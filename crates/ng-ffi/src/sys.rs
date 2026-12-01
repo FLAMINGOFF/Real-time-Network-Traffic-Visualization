@@ -82,7 +82,32 @@ fn request(bytes: *const u8, len: usize) -> Result<String, i32> {
         .map_err(|_| NG_E_INVALID_ARG)
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn effective_uid() -> u32 {
+    // SAFETY: geteuid takes no pointers or arguments.
+    unsafe { libc::geteuid() }
+}
+
 // SAFETY: Each no_mangle export below has a single definition in the static library.
+/// Default per-packet capture length used by the helper and foreground tcpdump.
+#[unsafe(no_mangle)]
+pub extern "C" fn ng_capture_default_snaplen() -> u32 {
+    ng_proto::CaptureConfig::default().snaplen
+}
+
+/// Whether this build was configured with a signing team for authenticated helper IPC.
+#[unsafe(no_mangle)]
+pub extern "C" fn ng_helper_team_configured() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        ng_procinfo::signing_team().is_some()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ng_abi_version() -> u32 {
     NG_ABI_VERSION
@@ -136,7 +161,7 @@ pub extern "C" fn ng_engine_create(cfg: *const NgConfig, out: *mut *mut NgEngine
         let cfg = unsafe { &*cfg };
         install_panic_hook();
         if cfg._reserved != 0
-            || cfg.source_kind > NG_SOURCE_PCAP_FILE
+            || cfg.source_kind > NG_SOURCE_TERMINAL
             || cfg.flags & !(NG_CFG_IN_MEMORY_STORE | NG_CFG_REPLAY_REALTIME) != 0
         {
             return NG_E_INVALID_ARG;
@@ -147,13 +172,15 @@ pub extern "C" fn ng_engine_create(cfg: *const NgConfig, out: *mut *mut NgEngine
         let result = (|| {
             let data = string(cfg.data_dir)?;
             let arg = string(cfg.source_arg)?;
-            if cfg.source_kind < NG_SOURCE_SYNTHETIC
+            if live_source(cfg.source_kind)
                 && cfg.flags & NG_CFG_IN_MEMORY_STORE == 0
                 && data.is_empty()
             {
                 return Err(NG_E_INVALID_ARG);
             }
-            if cfg.source_kind == NG_SOURCE_PCAP_FILE && !std::path::Path::new(&arg).is_absolute() {
+            if matches!(cfg.source_kind, NG_SOURCE_PCAP_FILE | NG_SOURCE_TERMINAL)
+                && !std::path::Path::new(&arg).is_absolute()
+            {
                 return Err(NG_E_INVALID_ARG);
             }
             if cfg.source_kind == NG_SOURCE_SYNTHETIC

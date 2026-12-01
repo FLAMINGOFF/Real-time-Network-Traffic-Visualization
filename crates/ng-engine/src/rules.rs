@@ -212,8 +212,8 @@ pub(crate) fn evaluate(f: &mut Flow, policy: &Policy<'_>) {
     }
     match f.signing {
         ng_identity::Signing::Invalid => signals.push(("INVALID_SIGNATURE", 50)),
-        ng_identity::Signing::Unsigned => signals.push(("UNSIGNED", 15)),
-        ng_identity::Signing::AdHoc => signals.push(("ADHOC_SIGNED", 10)),
+        ng_identity::Signing::Unsigned if !f.monitor_process => signals.push(("UNSIGNED", 15)),
+        ng_identity::Signing::AdHoc if !f.monitor_process => signals.push(("ADHOC_SIGNED", 10)),
         _ => {}
     }
     if policy.trust.iter().any(|t| {

@@ -13,10 +13,14 @@ import QuartzCore
     wallMinusMedia = wall - (before + CACurrentMediaTime()) / 2
     launch = app.beginInterval("launch", id: app.makeSignpostID())
   }
-  static func didPresent() {
+  static func didPresent(at time: Double) {
     guard let launch else { return }
     app.endInterval("launch", launch)
     self.launch = nil
+    if ProcessInfo.processInfo.environment["NETGLOBE_MEASURE_LAUNCH"] == "1" {
+      let line = "NETGLOBE_FIRST_PRESENTED \(time + wallMinusMedia)\n"
+      FileHandle.standardOutput.write(Data(line.utf8))
+    }
   }
 }
 

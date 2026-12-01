@@ -3,6 +3,68 @@ use ng_proto::{Dir, PacketRecord, SocketEntry, TcpMeta};
 use std::net::SocketAddr;
 
 #[test]
+fn quiet_blocks_match_a_full_scan_through_resume_swap_and_expiry() {
+    let mut sleeping = Engine::new();
+    let mut full = Engine::new();
+    for i in 0..131 {
+        let remote = format!("198.18.0.{i}:443");
+        for engine in [&mut sleeping, &mut full] {
+            engine.ingest(packet(
+                1_000_000,
+                ("192.0.2.1:51005", &remote),
+                7,
+                None,
+                true,
+                b"",
+            ));
+        }
+    }
+    for (step, now) in (1..=100).map(|i| (i, 1_000_000 + i * 100_000)).chain([
+        (101, 12_000_000),
+        (102, 23_000_000),
+        (103, 62_000_000),
+        (104, 74_000_000),
+    ]) {
+        for engine in [&mut sleeping, &mut full] {
+            if step == 101 {
+                engine.ingest(packet(
+                    now - 1,
+                    ("192.0.2.1:51005", "198.18.0.130:443"),
+                    7,
+                    None,
+                    true,
+                    b"",
+                ));
+                let key = engine.by_id[&1];
+                engine.retire(&key);
+            }
+        }
+        full.block_wake_us.fill(0);
+        sleeping.advance(now);
+        full.advance(now);
+        if step == 100 {
+            assert!(sleeping.block_wake_us.iter().all(|&wake| wake > now));
+        }
+        assert_eq!(sleeping.activity, full.activity);
+        let samples = |e: &Engine| {
+            e.frame_rows()
+                .map(|r| {
+                    (
+                        r.flow_id,
+                        r.up_bps.to_bits(),
+                        r.down_bps.to_bits(),
+                        r.bytes_up,
+                        r.bytes_down,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(samples(&sleeping), samples(&full));
+    }
+    assert!(sleeping.flows.is_empty());
+}
+
+#[test]
 fn resumed_rates_use_the_last_engine_tick_after_an_idle_period() {
     let mut e = Engine::new();
     let ends = ("192.0.2.1:51005", "203.0.113.1:443");

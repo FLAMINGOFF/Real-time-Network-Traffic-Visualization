@@ -289,3 +289,44 @@ fn reference_scores_and_signal_exclusions() {
         );
     }
 }
+
+#[test]
+fn monitor_exemption_only_affects_its_two_expected_signature_signals() {
+    let baseline = Baseline::default();
+    let lists = Trackers::default();
+    let set = BTreeSet::new();
+    let uploads = HashMap::new();
+    let policy = Policy {
+        lists: &lists,
+        trust: &[],
+        watch: &set,
+        browsers: &[],
+        rare: &set,
+        home: None,
+        now: 100,
+        idle_secs: 0,
+        baseline: &baseline,
+        uploads: &uploads,
+        sensitivity: "standard",
+    };
+    for (signing, signal) in [
+        (Signing::AdHoc, "ADHOC_SIGNED"),
+        (Signing::Unsigned, "UNSIGNED"),
+        (Signing::Invalid, "INVALID_SIGNATURE"),
+    ] {
+        for monitor in [false, true] {
+            let mut flow = sample();
+            flow.row.app = "NetGlobe".into();
+            flow.exec_path = Some("/Applications/NetGlobe.app/Contents/MacOS/NetGlobe".into());
+            flow.signing = signing;
+            flow.monitor_process = monitor;
+            flow.row.bytes_up = 10_000_000;
+            evaluate(&mut flow, &policy);
+            assert_eq!(
+                flow.row.reasons.iter().any(|r| r == signal),
+                !monitor || signing == Signing::Invalid
+            );
+            assert!(flow.row.reasons.iter().any(|r| r == "HIGH_UPLOAD_RATIO"));
+        }
+    }
+}
