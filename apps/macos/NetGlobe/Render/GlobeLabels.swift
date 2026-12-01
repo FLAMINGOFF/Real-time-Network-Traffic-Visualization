@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 import CoreText
 import Metal
@@ -130,20 +131,25 @@ private struct TextQuad {
       return true
     }
     guard painted else { return nil }
-    var pixels = [UInt8](repeating: 0, count: w * h * 2)
-    let radius = min(2, max(1, Int(scale)))
-    for yy in 0..<h {
-      for xx in 0..<w {
-        let offset = yy * w + xx
-        pixels[offset * 2] = mask[offset]
-        var outline: UInt8 = 0
-        for ry in max(0, yy - radius)...min(h - 1, yy + radius) {
-          for rx in max(0, xx - radius)...min(w - 1, xx + radius) {
-            outline = max(outline, mask[ry * w + rx])
-          }
-        }
-        pixels[offset * 2 + 1] = outline
+    let side = vImagePixelCount(2 * min(2, max(1, Int(scale))) + 1)
+    var outline = [UInt8](repeating: 0, count: mask.count)
+    let status = mask.withUnsafeMutableBytes { ink in
+      outline.withUnsafeMutableBytes { edge in
+        var source = vImage_Buffer(
+          data: ink.baseAddress!, height: vImagePixelCount(h), width: vImagePixelCount(w),
+          rowBytes: w)
+        var destination = vImage_Buffer(
+          data: edge.baseAddress!, height: vImagePixelCount(h), width: vImagePixelCount(w),
+          rowBytes: w)
+        return vImageMax_Planar8(
+          &source, &destination, nil, 0, 0, side, side, vImage_Flags(kvImageDoNotTile))
       }
+    }
+    guard status == kvImageNoError else { return nil }
+    var pixels = [UInt8](repeating: 0, count: mask.count * 2)
+    for index in mask.indices {
+      pixels[2 * index] = mask[index]
+      pixels[2 * index + 1] = outline[index]
     }
     pixels.withUnsafeBytes {
       if let ptr = $0.baseAddress {
