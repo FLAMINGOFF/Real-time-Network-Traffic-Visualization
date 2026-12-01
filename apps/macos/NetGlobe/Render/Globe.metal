@@ -104,6 +104,19 @@ float2 ribbonNormal(float4 a, float4 b, constant Uniforms &u) {
     float2 tangent = (b.xy/b.w - a.xy/a.w)*u.screen.xy;
     return float2(-tangent.y,tangent.x)/max(length(tangent),.001);
 }
+fragment Surface clearColorLoadGlobeDepth(SkyVertex in [[stage_in]],
+                                         texture2d<float,access::read> depth [[texture(1)]]) {
+    return {float4(0), depth.read(uint2(in.position.xy)).r};
+}
+fragment half4 shadeReverseBackground(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                                      texture2d<float> land [[texture(0)]]) {
+    return half4(shadeSky(in,u,land).color);
+}
+fragment half4 readGlobeBackground(SkyVertex in [[stage_in]],
+                                  texture2d<half,access::read> color [[texture(0)]]) {
+    return half4(color.read(uint2(in.position.xy)).rgb,1.0h);
+}
+
 kernel void projectGlobeArcs(constant Uniforms &u [[buffer(0)]],
                              const device GlobeCurve *curves [[buffer(1)]],
                              device ProjectedArcPoint *projected [[buffer(2)]],
@@ -122,9 +135,8 @@ LineVertex ribbon(RouteGPU r, uint side, float t, float4 p, float2 normal,
     p.xy += normal * (side == 0 ? -1.0 : 1.0) * max(r.start.w,2.0*u.options.y) * u.screen.z/u.screen.xy * p.w;
     return {p,half4(float4(r.color.rgb,fade*r.color.a)),half2(step(float2(.001),r.rates.xy)),t};
 }
-vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
-    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
-    const device ProjectedArcPoint *projected [[buffer(2)]]) {
+inline LineVertex globeRouteAt(uint vertexID, uint instance, constant Uniforms &u,
+    const device RouteGPU *routes, const device ProjectedArcPoint *projected) {
     RouteGPU r = routes[instance];
     uint step = vertexID / 2;
     ProjectedArcPoint point = projected[uint(r.rates.z) * (uint(u.options.x) + 1) + step];
@@ -132,8 +144,20 @@ vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[insta
     float fade = u.options.z > .5 ? 1.0-u.lens.w : 1.0-smoothstep(0.0,.5,u.lens.w);
     return ribbon(r,vertexID%2,t,point.position,point.normal,fade,u);
 }
-vertex LineVertex starLinkVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
-    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]]) {
+vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
+    const device ProjectedArcPoint *projected [[buffer(2)]]) {
+    return globeRouteAt(vertexID,instance,u,routes,projected);
+}
+vertex LineVertex reverseRouteVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
+    const device ProjectedArcPoint *projected [[buffer(2)]], constant uint &count [[buffer(3)]]) {
+    // Reverse the instance and the entire strip, including triangle order at ribbon folds.
+    uint lastVertex = 2u * uint(u.options.x) + 1u;
+    return globeRouteAt(lastVertex - vertexID,count - 1u - instance,u,routes,projected);
+}
+inline LineVertex starLinkAt(uint vertexID, uint instance, constant Uniforms &u,
+                             const device RouteGPU *routes) {
     RouteGPU r = routes[instance];
     float3 a = r.start.xyz-u.starView.xyz, b = r.end.xyz-u.starView.xyz;
     if (u.options.z <= .5) {
@@ -146,6 +170,15 @@ vertex LineVertex starLinkVertex(uint vertexID [[vertex_id]], uint instance [[in
     // is constant, and perspective interpolation supplies t for the animated pulses.
     float2 normal = ribbonNormal(clip(mix(a,b,max(0.0,t-.01)),u),clip(mix(a,b,min(1.0,t+.01)),u),u);
     return ribbon(r,vertexID%2,t,clip(mix(a,b,t),u),normal,fade,u);
+}
+vertex LineVertex starLinkVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]]) {
+    return starLinkAt(vertexID,instance,u,routes);
+}
+vertex LineVertex reverseStarLinkVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
+    constant uint &end [[buffer(3)]]) {
+    return starLinkAt(3u-vertexID,end-1u-instance,u,routes);
 }
 [[early_fragment_tests]] fragment half4 routeFragment(LineVertex in [[stage_in]],
                                                        constant Uniforms &u [[buffer(0)]]) {

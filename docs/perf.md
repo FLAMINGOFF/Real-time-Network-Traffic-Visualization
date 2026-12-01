@@ -13,6 +13,18 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
 
+## Foreground presentation on Apple M3, 1 December 2026
+
+A Release-optimized AppKit window ran the production Metal surface and Rust engine for 12 seconds. High quality used 4× MSAA, both bloom layers and labels on a 1600×1000 drawable at 60 Hz. All 114 workload updates reported 100,000 flows, 5,000 routes and an active, visible, key window belonging to the frontmost process. All 723 submitted frames produced a GPU completion and a drawable presentation timestamp. This experiment used the scalar glyph-outline filter. [Raw timestamps](measurements/m3-macos27-20261201/foreground-stencil/samples.json) · [Distributions and foreground checks](measurements/m3-macos27-20261201/foreground-stencil/summary.json) · [Source and binary hashes](measurements/m3-macos27-20261201/foreground-stencil/inputs.json)
+
+| Scene | Frames | Main draw p95 | GPU p95 | Presented interval p99 |
+|---|---:|---:|---:|---:|
+| Globe | 230 | 1.51 ms | 11.19 ms | 16.66704 ms |
+| Star map | 350 | 3.31 ms | 4.85 ms | 16.66700 ms |
+| Transition | 143 | 0.92 ms | 12.27 ms | 16.66712 ms |
+
+The frame interval passed in all three scenes. Globe and transition GPU time and star-map main-thread draw time exceeded their budgets. The draw timer sums work on the main thread across drawable request and delivery. The interval uses consecutive system-reported presentation timestamps. In this recording, `acquisitionMs` covers main-thread request overhead. The independent image comparison against the original 4× renderer also covered dense transitions at blend 0.25 and 0.75 and the dense star map. Their outlier fractions were 0.0012%, 0.1459% and 0.1473% against the existing 0.5% limit. [Per-image measurements](measurements/m3-macos27-20261201/foreground-stencil/dense-image-errors.json)
+
 ## Resident engine and CPU frame publication on Apple M3, 1 December 2026
 
 The engine groups 64 adjacent flows for maintenance. A group whose rates have decayed to zero sleeps until its earliest timeout or parser deadline. A packet or swap removal wakes the affected group. A DNS update rescans the flow table. Rule evaluation and ordered one-second totals keep their existing schedule. The frame publisher reads the current counters and adds traffic in the original order. A bounded per-flow hint can reuse routing and display metadata while the row revision and search are unchanged. Historical windows cache a compact active-count index and validate it after route removal.

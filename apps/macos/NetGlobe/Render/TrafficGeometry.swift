@@ -59,6 +59,8 @@ struct PickArc {
 
 struct SceneGeometry {
   var routes: [RenderRoute] = []
+  private(set) var globeAlphaFloor: Float = 1
+  private(set) var linkAlphaFloor: Float = 1
   var globeRouteCount = 0
   var globeCurves: [GlobeCurve] = []
   var nodes: [RenderNode] = []
@@ -127,10 +129,16 @@ struct SceneGeometry {
       anchor: SIMD3<Float> = .zero, arcBasis: SIMD4<Float> = .zero, curveIndex: Int = 0
     ) {
       let width = min(7, 1.1 + log10(1 + (up + down) / 1000) * 0.65) + (selected ? 2 : 0)
+      let tint = color(app, risk, label)
+      if star {
+        linkAlphaFloor = min(linkAlphaFloor, tint.w)
+      } else {
+        globeAlphaFloor = min(globeAlphaFloor, tint.w)
+      }
       routes.append(
         RenderRoute(
           start: SIMD4(start, width), end: SIMD4(end, Float(risk)),
-          color: color(app, risk, label), rates: SIMD4(up, down, Float(curveIndex), star ? 1 : 0),
+          color: tint, rates: SIMD4(up, down, Float(curveIndex), star ? 1 : 0),
           anchorStart: star ? SIMD4(home, 0) : SIMD4(homeDirection, homeLength),
           anchorEnd: star ? SIMD4(anchor, 0) : arcBasis))
     }

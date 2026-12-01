@@ -6,6 +6,30 @@ private struct Uniforms {
   var rotation, lens, screen, options, starView: SIMD4<Float>
 }
 
+// QuartzCore in the macOS 15 SDK has no Sendable annotations for CAMetalLayer.
+// Only the pool acquisition runs off the main actor. Transfer each result exactly once.
+private struct DrawableSource: @unchecked Sendable {
+  let layer: CAMetalLayer
+
+  func request(
+    on queue: DispatchQueue,
+    deliver: @escaping @MainActor @Sendable (sending CAMetalDrawable?) -> Void
+  ) {
+    queue.async {
+      let event = AppSignposts.render.beginInterval(
+        "nextDrawable", id: AppSignposts.render.makeSignpostID())
+      let drawable = autoreleasepool { layer.nextDrawable() }
+      AppSignposts.render.endInterval("nextDrawable", event)
+      let delivery = AppSignposts.render.beginInterval(
+        "drawableHandoff", id: AppSignposts.render.makeSignpostID())
+      DispatchQueue.main.async {
+        AppSignposts.render.endInterval("drawableHandoff", delivery)
+        deliver(drawable)
+      }
+    }
+  }
+}
+
 struct GlobeView: NSViewRepresentable {
   let model: Workspace
   let reducedMotion: Bool
@@ -52,6 +76,20 @@ final class GlobeSurface: MTKView {
   // The performance XCTest attaches this observer only for its own visible window.
   var timingObserver: (@MainActor @Sendable (TimingEvent) -> Void)?
   private var measuredDraw: UInt64 = 0
+  private let drawableQueue = DispatchQueue(
+    label: "io.github.flamingoff.netglobe.drawable", qos: .userInteractive)
+  private var acquiringDrawable = false
+  private var drawableEpoch: UInt64 = 0
+  private var requestMainSeconds = 0.0
+
+  override var isPaused: Bool {
+    didSet { if isPaused { drawableEpoch &+= 1 } }
+  }
+
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    drawableEpoch &+= 1
+  }
   private struct SceneOptions: Equatable, Sendable {
     let selection: Selection?
     let hidden: Set<UInt32>
@@ -120,6 +158,13 @@ final class GlobeSurface: MTKView {
     let globe, cachedSky, routes, links, points: MTLRenderPipelineState
   }
   private var pipelines: [Int: Pipelines] = [:]
+  private struct ReverseRoutes {
+    let seed, under, links, background, uncachedBackground, points: MTLRenderPipelineState
+    let stencil: MTLDepthStencilState
+  }
+  private var reverseRoutes: ReverseRoutes?
+  private var routeCoverage: MTLTexture?
+  private static let reverseBaseLayers: UInt32 = 6
   private var skyCache: SkyCache?
   private var post: GlobePostProcessing?
   private var labelRenderer: GlobeLabels?
@@ -180,13 +225,17 @@ final class GlobeSurface: MTKView {
         options: [
           .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft.rawValue,
         ])
-      func pipeline(_ vertex: String, _ fragment: String, samples: Int, blend: Bool) throws
+      func pipeline(
+        _ vertex: String, _ fragment: String, samples: Int, blend: Bool,
+        stencil: Bool = false, under: Bool = false
+      ) throws
         -> MTLRenderPipelineState
       {
         let p = MTLRenderPipelineDescriptor()
         p.vertexFunction = library.makeFunction(name: vertex)
         p.fragmentFunction = library.makeFunction(name: fragment)
         p.depthAttachmentPixelFormat = .depth32Float
+        if stencil { p.stencilAttachmentPixelFormat = .stencil8 }
         p.rasterSampleCount = samples
         let attachment = p.colorAttachments[0]!
         attachment.pixelFormat = .rgba16Float
@@ -195,6 +244,12 @@ final class GlobeSurface: MTKView {
         attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
         attachment.sourceAlphaBlendFactor = .one
         attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        if under {
+          attachment.sourceRGBBlendFactor = .oneMinusDestinationAlpha
+          attachment.destinationRGBBlendFactor = .one
+          attachment.sourceAlphaBlendFactor = .oneMinusDestinationAlpha
+          attachment.destinationAlphaBlendFactor = .one
+        }
         return try device.makeRenderPipelineState(descriptor: p)
       }
       for count in [1, 4] where device.supportsTextureSampleCount(count) {
@@ -220,6 +275,37 @@ final class GlobeSurface: MTKView {
       depth.depthCompareFunction = .lessEqual
       depth.isDepthWriteEnabled = false
       overlayDepth = device.makeDepthStencilState(descriptor: depth)
+      // Keep the ordinary depth, sample count and pipelines for every ineligible scene.
+      if device.supportsFamily(.apple7), device.supportsTextureSampleCount(4) {
+        let face = MTLStencilDescriptor()
+        face.stencilCompareFunction = .greater  // reference > stored coverage count
+        face.depthStencilPassOperation = .incrementClamp
+        let counted = MTLDepthStencilDescriptor()
+        counted.depthCompareFunction = .lessEqual
+        counted.frontFaceStencil = face
+        counted.backFaceStencil = face
+        if let stencil = device.makeDepthStencilState(descriptor: counted),
+          let seed = try? pipeline(
+            "skyVertex", "clearColorLoadGlobeDepth", samples: 4, blend: false, stencil: true),
+          let routes = try? pipeline(
+            "reverseRouteVertex", "routeFragment", samples: 4, blend: true, stencil: true,
+            under: true),
+          let links = try? pipeline(
+            "reverseStarLinkVertex", "routeFragment", samples: 4, blend: true, stencil: true,
+            under: true),
+          let background = try? pipeline(
+            "skyVertex", "readGlobeBackground", samples: 4, blend: true, stencil: true, under: true),
+          let uncached = try? pipeline(
+            "skyVertex", "shadeReverseBackground", samples: 4, blend: true, stencil: true,
+            under: true),
+          let points = try? pipeline(
+            "nodeVertex", "nodeFragment", samples: 4, blend: true, stencil: true)
+        {
+          reverseRoutes = ReverseRoutes(
+            seed: seed, under: routes, links: links, background: background,
+            uncachedBackground: uncached, points: points, stencil: stencil)
+        }
+      }
     } catch { failure = error.localizedDescription }
   }
 
@@ -227,6 +313,7 @@ final class GlobeSurface: MTKView {
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
+    drawableEpoch &+= 1
     let center = NotificationCenter.default
     center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
     if let window {
@@ -379,14 +466,41 @@ final class GlobeSurface: MTKView {
 
   override func draw(_ dirtyRect: NSRect) {
     let started = timingObserver == nil ? 0 : CACurrentMediaTime()
-    guard let drawable = currentDrawable else { return }
-    render(drawable, started: started)
+    guard !isPaused, let window, let layer = layer as? CAMetalLayer else { return }
+    guard !acquiringDrawable else {
+      AppSignposts.render.emitEvent("drawableBusy")
+      if started != 0 { requestMainSeconds += CACurrentMediaTime() - started }
+      return
+    }
+    let epoch = drawableEpoch
+    let pixels = drawableSize
+    let scale = window.backingScaleFactor
+    guard pixels.width >= 1, pixels.height >= 1 else { return }
+    acquiringDrawable = true
+    DrawableSource(layer: layer).request(on: drawableQueue) { [weak self, weak window] drawable in
+      guard let self else { return }
+      let resumed = timingObserver == nil ? 0 : CACurrentMediaTime()
+      acquiringDrawable = false
+      guard let drawable, let window, self.window === window, !isPaused, drawableEpoch == epoch,
+        !isHiddenOrHasHiddenAncestor, window.occlusionState.contains(.visible),
+        drawable.layer === self.layer, drawableSize == pixels, window.backingScaleFactor == scale,
+        drawable.texture.width == Int(pixels.width.rounded()),
+        drawable.texture.height == Int(pixels.height.rounded())
+      else {
+        AppSignposts.render.emitEvent("drawableDiscarded")
+        return
+      }
+      // Charge the main-thread enqueue/checks and encoding, excluding the worker's wait.
+      render(
+        drawable, started: resumed == 0 ? 0 : resumed - requestMainSeconds,
+        acquisition: started > 0 && resumed > 0 ? resumed - started : 0)
+    }
+    requestMainSeconds = started == 0 ? 0 : CACurrentMediaTime() - started
   }
 
-  private func render(_ drawable: CAMetalDrawable, started: Double) {
+  private func render(_ drawable: CAMetalDrawable, started: Double, acquisition: Double) {
     let observer = timingObserver
     guard let command = commandQueue?.makeCommandBuffer() else { return }
-    let acquisition = observer == nil ? 0 : CACurrentMediaTime() - started
     let draw = AppSignposts.render.beginInterval("draw", id: AppSignposts.render.makeSignpostID())
     defer { AppSignposts.render.endInterval("draw", draw) }
     let now = ProcessInfo.processInfo.systemUptime
@@ -528,6 +642,58 @@ final class GlobeSurface: MTKView {
     return true
   }
 
+  // Maintain the same tail-opacity bound as the fully visible endpoint at this quality profile.
+  // Return 0 when the opacity is too small to get useful culling within 32 layers.
+  private static func routeLayerLimit(
+    _ blend: Float, reduced: Bool, scene: SceneGeometry,
+    globe: Bool, links: Bool
+  ) -> UInt32 {
+    func smooth(_ t: Float) -> Float {
+      let x = min(1, max(0, t))
+      return x * x * (3 - 2 * x)
+    }
+    func alpha(_ fade: Float, style: Float) -> Double {
+      // Vertex and fragment store binary16 separately. Allow float fast-math in smoothstep.
+      let safe = (blend == 0 || blend == 1) ? fade : max(0, fade - 0.00001)
+      return Double(Float16(safe * style) * Float16(0.66))
+    }
+    var floor = 1.0
+    if globe {
+      floor = min(
+        floor, alpha(reduced ? 1 - blend : 1 - smooth(2 * blend), style: scene.globeAlphaFloor))
+    }
+    if links {
+      floor = min(
+        floor, alpha(reduced ? blend : smooth(2 * blend - 1), style: scene.linkAlphaFloor))
+    }
+    guard floor > 0 else { return 0 }
+    let opaqueFloor = Double(Float16(0.66))
+    if floor >= opaqueFloor { return reverseBaseLayers }
+    let target = Double(reverseBaseLayers) * log1p(-opaqueFloor)
+    let needed = ceil(target / log1p(-floor))
+    return needed <= 32 ? UInt32(needed) : 0
+  }
+
+  private func attachRouteCoverage(_ pass: MTLRenderPassDescriptor, width: Int, height: Int) -> Bool
+  {
+    if routeCoverage?.width != width || routeCoverage?.height != height {
+      let desc = MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: .stencil8, width: width,
+        height: height, mipmapped: false)
+      desc.textureType = .type2DMultisample
+      desc.sampleCount = 4
+      desc.storageMode = .memoryless
+      desc.usage = .renderTarget
+      routeCoverage = device?.makeTexture(descriptor: desc)
+    }
+    guard let routeCoverage else { return false }
+    pass.stencilAttachment.texture = routeCoverage
+    pass.stencilAttachment.loadAction = .clear
+    pass.stencilAttachment.clearStencil = 0
+    pass.stencilAttachment.storeAction = .dontCare
+    return true
+  }
+
   private func encode(
     command: MTLCommandBuffer, target: MTLTexture, size: CGSize, scale: Float,
     blend: Float, time: Float
@@ -547,19 +713,44 @@ final class GlobeSurface: MTKView {
       starView: SIMD4(camera.starPan.x, camera.starPan.y, 0, 0))
     let drawGlobeRoutes = blend < (reduced ? 1 : 0.5) && (scene?.globeRouteCount ?? 0) > 0
     if drawGlobeRoutes && !project(&uniforms, command: command) { return false }
+    let linkCount = (scene?.routes.count ?? 0) - (scene?.globeRouteCount ?? 0)
+    let drawLinks = blend > (reduced ? 0 : 0.5) && linkCount > 0
+    let visibleCount =
+      (drawGlobeRoutes ? (scene?.globeRouteCount ?? 0) : 0) + (drawLinks ? linkCount : 0)
+    var layers: UInt32 = 0
+    if samples == 4, arcSegments >= 48, visibleCount >= 2500, reverseRoutes != nil, let scene {
+      layers = Self.routeLayerLimit(
+        blend, reduced: reduced, scene: scene, globe: drawGlobeRoutes, links: drawLinks)
+    }
     let sky = skyCache?.textures(
-      command: command, uniforms: &uniforms, land: texture, target: target)
+      command: command, uniforms: &uniforms, land: texture, target: target,
+      immediate: layers > 0 && window == nil)
+    // shadeSky writes far depth on transitions after 0.001 and throughout the star phase.
+    let flatDepth = blend > 0.001
+    let reverse =
+      layers > 0 && (flatDepth || sky != nil)
+        && attachRouteCoverage(scenePass, width: target.width, height: target.height)
+      ? reverseRoutes : nil
+    if reverse != nil {
+      if flatDepth {
+        scenePass.colorAttachments[0].loadAction = .clear
+        scenePass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+      }
+    }
     guard let encoder = command.makeRenderCommandEncoder(descriptor: scenePass) else {
       projectionKey = nil
       return false
     }
     encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-    encoder.setRenderPipelineState(sky == nil ? pipeline.globe : pipeline.cachedSky)
-    encoder.setDepthStencilState(globeDepth)
-    encoder.setFragmentTexture(sky?.color ?? texture, index: 0)
-    if let sky { encoder.setFragmentTexture(sky.depth, index: 1) }
-    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    if reverse == nil || !flatDepth {
+      encoder.setRenderPipelineState(
+        reverse?.seed ?? (sky == nil ? pipeline.globe : pipeline.cachedSky))
+      encoder.setDepthStencilState(globeDepth)
+      encoder.setFragmentTexture(sky?.color ?? texture, index: 0)
+      if let sky { encoder.setFragmentTexture(sky.depth, index: 1) }
+      encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    }
     encoder.setDepthStencilState(overlayDepth)
     if let scene, let routeBuffer, !scene.routes.isEmpty {
       encoder.setVertexBuffer(routeBuffer, offset: 0, index: 1)
@@ -573,17 +764,41 @@ final class GlobeSurface: MTKView {
             baseInstance: range.upperBound - count)
         }
       }
-      // The shader fades flight arcs out before the straight star links fade in.
-      if drawGlobeRoutes {
-        encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
-        draw(0..<scene.globeRouteCount, segments: arcSegments, style: pipeline.routes)
-      }
-      if blend > (reduced ? 0 : 0.5) {
-        draw(scene.globeRouteCount..<scene.routes.count, segments: 1, style: pipeline.links)
+      if let reverse {
+        encoder.setDepthStencilState(reverse.stencil)
+        encoder.setStencilReferenceValue(layers)
+        // Original painter order is globe followed by links; reduced motion can show both.
+        if drawLinks {
+          var end = UInt32(scene.routes.count)
+          encoder.setVertexBytes(&end, length: MemoryLayout<UInt32>.stride, index: 3)
+          // Start at instance zero so end-1-instance selects the last link down to the first.
+          draw(0..<linkCount, segments: 1, style: reverse.links)
+        }
+        if drawGlobeRoutes {
+          var end = UInt32(scene.globeRouteCount)
+          encoder.setVertexBytes(&end, length: MemoryLayout<UInt32>.stride, index: 3)
+          encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
+          draw(0..<scene.globeRouteCount, segments: arcSegments, style: reverse.under)
+        }
+      } else {
+        if drawGlobeRoutes {
+          encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
+          draw(0..<scene.globeRouteCount, segments: arcSegments, style: pipeline.routes)
+        }
+        if drawLinks {
+          draw(scene.globeRouteCount..<scene.routes.count, segments: 1, style: pipeline.links)
+        }
       }
     }
+    if let reverse {
+      encoder.setDepthStencilState(nil)
+      encoder.setRenderPipelineState(sky == nil ? reverse.uncachedBackground : reverse.background)
+      encoder.setFragmentTexture(sky?.color ?? texture, index: 0)
+      encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+      encoder.setDepthStencilState(overlayDepth)
+    }
     if let scene, let pointBuffer, !scene.nodes.isEmpty {
-      encoder.setRenderPipelineState(pipeline.points)
+      encoder.setRenderPipelineState(reverse?.points ?? pipeline.points)
       encoder.setVertexBuffer(pointBuffer, offset: 0, index: 1)
       let start = blend >= (reduced ? 1 : 0.3) ? scene.globeNodeCount : 0
       let end = blend > 0 ? scene.nodes.count : scene.globeNodeCount
@@ -857,7 +1072,7 @@ final class GlobeSurface: MTKView {
 
   func textures(
     command: MTLCommandBuffer, uniforms: inout Uniforms, land: MTLTexture,
-    target: MTLTexture
+    target: MTLTexture, immediate: Bool = false
   ) -> Layer? {
     let stars = uniforms.lens.w == 1
     guard stars || uniforms.lens.w == 0 else { return nil }
@@ -874,7 +1089,7 @@ final class GlobeSurface: MTKView {
     // when two successive frames request the same stationary background.
     if lastRequested != key {
       lastRequested = key
-      return nil
+      if !immediate { return nil }
     }
     if layer?.color.width != target.width || layer?.color.height != target.height {
       func texture(_ format: MTLPixelFormat) -> MTLTexture? {
