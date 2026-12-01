@@ -2,7 +2,7 @@
 use crate::{MAX_HANDSHAKE, Parsed, Reassembly, TlsInfo};
 use aes::{
     Aes128,
-    cipher::{Block, BlockEncrypt, KeyInit},
+    cipher::{Block, BlockCipherEncrypt, KeyInit},
 };
 use aes_gcm::{
     Aes128Gcm,
