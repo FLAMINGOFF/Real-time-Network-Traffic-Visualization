@@ -13,6 +13,29 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
 
+## Dense globe routes and two-layer bloom on Apple M3, 1 December 2026
+
+Commit `9ec14e8` samples a color table for dense globe strokes at the globe endpoint. For eligible opaque styles it estimates the color behind saturated samples. The High profile retains four scene samples, both HDR bloom layers and label rendering. The bloom pass thresholds the original sampling positions before downsampling to quarter and eighth resolution. Filter radii account for the new pixel sizes. [Renderer source and signed build fingerprints](measurements/m3-macos27-20261201/foreground-9ec14e8/summary.json)
+
+Three consecutive foreground runs drew 100,000 active flows and 5,000 globe routes on a 1600×1000 drawable at 60 Hz. All 2,159 submitted frames produced both GPU completion and display timestamps. The 2 ms draw and 16.7 ms presentation limits passed in each scene. The globe and transition exceeded 8 ms GPU p95 in every run. [First run, 718 frames](measurements/m3-macos27-20261201/foreground-9ec14e8/run-1.json.gz) · [Second run, 718 frames](measurements/m3-macos27-20261201/foreground-9ec14e8/run-2.json.gz) · [Third run, 723 frames](measurements/m3-macos27-20261201/foreground-9ec14e8/run-3.json.gz)
+
+| Scene | GPU p95 range | Main-thread draw p95 range | Display interval p99 range |
+| --- | ---: | ---: | ---: |
+| Globe | 8.519–10.671 ms | 1.199–1.262 ms | 16.66704–16.66725 ms |
+| Star map | 3.478–4.461 ms | 1.418–1.556 ms | 16.66704–16.66721 ms |
+| Transition | 10.115–12.675 ms | 0.739–0.790 ms | 16.66700–16.66725 ms |
+
+Star-map draw p95 exceeded the previous three-run maximum of 1.45 ms twice. A separate interleaved comparison ran the earlier signed app, the candidate twice, then the earlier app again. The candidate recorded 1.305 and 1.352 ms on the star-map main thread, and both controls were above 1.42 ms. Transition GPU p95 varied substantially across these four runs. All four recordings had complete presentation timestamps. [First control](measurements/m3-macos27-20261201/foreground-9ec14e8/pair-1-baseline.json.gz) · [First candidate](measurements/m3-macos27-20261201/foreground-9ec14e8/pair-2-candidate.json.gz) · [Second candidate](measurements/m3-macos27-20261201/foreground-9ec14e8/pair-3-candidate.json.gz) · [Final control](measurements/m3-macos27-20261201/foreground-9ec14e8/pair-4-baseline.json.gz)
+
+| Run order | Globe GPU p95 | Star map GPU p95 | Transition GPU p95 |
+| --- | ---: | ---: | ---: |
+| Control | 11.874 ms | 5.605 ms | 14.075 ms |
+| Candidate | 10.462 ms | 5.247 ms | 13.615 ms |
+| Candidate | 10.378 ms | 3.846 ms | 10.038 ms |
+| Control | 12.169 ms | 5.738 ms | 13.806 ms |
+
+`RenderSnapshotTests.testRenderReferenceScenes` passed all 11 checked-in reference images. `testDenseGlobeMaterialTablePreservesStrokeOrderUpTo256Rows` verified compact stroke order, direction flags and fallback at 257 materials. All 231 scenes in `RenderImageAudit` passed against the original 4× forward renderer. The largest outlier fraction was 0.3085% and the largest mean absolute channel difference was 0.086235 or less. The raw comparison records the checkout parent before the source commit. The per-file hashes match the committed renderer and the foreground build. [Per-case results](measurements/m3-macos27-20261201/foreground-9ec14e8/image-errors.json.gz)
+
 ## Dense-route material trial on Apple M3, 1 December 2026
 
 A local candidate cached premultiplied stroke colors in a texture for the stationary globe and estimated the remaining color behind samples that reached the dense globe route layer limit. It used the same 1600×1000 High configuration, 4× MSAA, two bloom levels, labels, 100,000 flows and 5,000 globe routes. All 2,171 submitted draws completed and presented in three foreground runs. Each completed draw reported the High workload. The app verified window focus at every workload update. The globe and transition still exceed the 8 ms GPU budget. [Build fingerprints and individual run summaries](measurements/m3-macos27-20261201/foreground-material-trial/summary.json) · [Exact candidate patch against `39e6e2a`, gzip](measurements/m3-macos27-20261201/foreground-material-trial/candidate.patch.gz)
