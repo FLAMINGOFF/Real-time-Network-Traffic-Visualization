@@ -9,6 +9,7 @@ import selectors
 import signal
 import subprocess
 import time
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -110,6 +111,40 @@ def display(xctestrun, configuration):
         marker.unlink()
 
 
+def foreground(app, output):
+    """Launch the actual benchmark-enabled .app with LaunchServices in its own foreground window."""
+    output.mkdir(parents=True, exist_ok=False)
+    with tempfile.TemporaryDirectory(prefix="netglobe-presentation.", dir="/private/tmp") as work:
+        scratch = Path(work)
+        staged_app = scratch / app.name
+        subprocess.run(["ditto", str(app.resolve()), str(staged_app)], check=True)
+        subprocess.run(["codesign", "--verify", "--strict", str(staged_app)], check=True)
+        results = scratch / "results"
+        results.mkdir()
+        stderr = results / "app.log"
+        stderr.touch()
+        opened = subprocess.run(
+            ["open", "-n", "-W", "--stderr", str(stderr), "--env",
+             f"NETGLOBE_BENCH_OUTPUT={results}", str(staged_app), "--args", "--measure-presentation"])
+        for name in ("samples.json", "failure.txt", "app.log"):
+            if (results / name).exists():
+                (output / name).write_bytes((results / name).read_bytes())
+    failure = output / "failure.txt"
+    samples = output / "samples.json"
+    if failure.exists():
+        raise RuntimeError(failure.read_text())
+    if opened.returncode or not samples.exists():
+        message = (output / "app.log").read_text()
+        raise RuntimeError(message or "Application exited before producing foreground samples")
+    raw = json.loads(samples.read_text())
+    if not raw["foregroundVerified"] or not raw["allFrames100kFlows5kRoutes"]:
+        raise RuntimeError("Foreground/workload verification failed; raw samples preserved")
+    summary = summarize(raw)
+    (output / "summary.json").write_text(json.dumps(summary, indent=2))
+    print(json.dumps(summary, indent=2))
+    check_display_budgets(summary)
+
+
 def launch(app, samples):
     exe = app.resolve() / "Contents/MacOS/NetGlobe"
     results = []
@@ -158,12 +193,17 @@ if __name__ == "__main__":
     summ.add_argument("raw", type=Path)
     summ.add_argument("--check-budgets", action="store_true",
                       help="Return failure if any High-quality display budget or sample check fails")
+    fg = sub.add_parser("foreground", help="Run the benchmark-enabled native app without XCTest")
+    fg.add_argument("app", type=Path)
+    fg.add_argument("output", type=Path, help="New results directory")
     cold = sub.add_parser("launch")
     cold.add_argument("app", type=Path)
     cold.add_argument("--samples", type=int, choices=range(1, 21), default=3)
     args = parser.parse_args()
     if args.command == "display":
         display(args.xctestrun, args.configuration)
+    elif args.command == "foreground":
+        foreground(args.app, args.output)
     elif args.command == "summarize":
         summary = summarize(json.loads(args.raw.read_text()))
         print(json.dumps(summary, indent=2))

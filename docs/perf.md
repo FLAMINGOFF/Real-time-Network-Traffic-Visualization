@@ -68,7 +68,20 @@ python3 scripts/measure-cpu.py compare build/perf/baseline build/perf/candidate 
 
 The comparison runs baseline, candidate, candidate, baseline. Each fresh process maintains 100,000 UDP flows for 720 individually timed calls to `advance`. Each call follows 1,000 rotating packet updates. The frame benchmarks use the actual publisher and update 5,000 of 100,000 resident flows between timed publications. For each Criterion workload the JSON records the iteration count and elapsed nanoseconds for each sample. Divide elapsed time by iterations for a sample mean. The report also records source and binary hashes and system-wide swap-in counters.
 
-On a Mac with an active display and the project build tools installed, run the following from the checkout. The display test opens a 1600×1000-pixel stress window for twelve seconds, polls new synthetic engine frames, switches to stars at 2.5 seconds, and returns to the globe at 9.5 seconds. The default test build uses optimized Swift and Rust in the Release configuration and enables test introspection and the existing snapshot test helpers. The isolated ad-hoc XCTest host disables hardened runtime so it can load the test bundle. The renderer requests High quality with labels and bloom. The output includes actual drawable timestamps, GPU command-buffer execution times, main-thread draw times and first-presentation age for each observed engine sequence. The draw timer includes drawable acquisition. Interval percentiles include missed refreshes. The synthetic timing starts at engine production. A capture-to-screen acceptance test also needs a timestamp from the capture source.
+For a physical display measurement, build the Release app with the measurement entry point enabled. The command below uses the project’s native toolchain and an ad-hoc signature. Use an unlocked desktop and keep the measurement window in front for twelve seconds.
+
+```sh
+make CONFIGURATION=Release project
+xcodebuild build-for-testing -project apps/macos/NetGlobe.xcodeproj -scheme NetGlobe \
+  -configuration Release -derivedDataPath build/PerformanceDerivedData \
+  ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO \
+  -destination "platform=macOS,arch=arm64" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+python3 scripts/measure-presentation.py foreground \
+  build/PerformanceDerivedData/Build/Products/Release/NetGlobe.app build/perf/foreground-01
+```
+
+The foreground command verifies app activation, key-window status, the system’s frontmost process and 100,000 active flows with 5,000 routes. It switches from globe to stars at 2.5 seconds and back at 9.5 seconds. It writes the raw samples and summary to a new results directory, then checks all three budgets per scene. Main draw time includes work on the UI thread before and after the drawable request. The separate acquisition measurement covers the elapsed wait through delivery. Actual presentation intervals include missed refreshes. Synthetic frame age starts when the engine produces the frame. The XCTest entry point uses the same workload and sample collector.
 
 ```sh
 python3 scripts/measure-presentation.py display
