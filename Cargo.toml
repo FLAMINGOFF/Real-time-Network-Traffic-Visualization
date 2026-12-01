@@ -34,7 +34,7 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 arc-swap = "1"
 aes = "0.8"
 aes-gcm = "0.10"
-hkdf = "0.12"
+hkdf = "0.13"
 sha2 = "0.10"
 flate2 = "1"
 foldhash = "0.2"
