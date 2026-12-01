@@ -4,7 +4,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      rust-dependencies:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      pinned-actions:
+        patterns: ["*"]
