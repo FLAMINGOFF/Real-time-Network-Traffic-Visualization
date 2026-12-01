@@ -300,10 +300,9 @@ impl Windows {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn expired_history_slots_do_not_count_old_connections_on_new_routes() {
+        use super::{MINUTE, Windows};
         let mut rows = ng_engine::Engine::demo().flow_rows();
         let mut old = rows.pop().unwrap();
         old.app_id = 1;
