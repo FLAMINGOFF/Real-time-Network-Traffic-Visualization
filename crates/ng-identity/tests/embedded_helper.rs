@@ -41,7 +41,7 @@ fn check_running_helper(executable: &Path, expected: bool) {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    // The unprivileged fixture is cat: it must execute and echo our marker before
+    // The unprivileged fixture must execute and echo our marker before
     // its live PID can be tested. Closing stdin ends just this child.
     let mut input = child.stdin.take().unwrap();
     input.write_all(b"ready\n").unwrap();
@@ -83,7 +83,14 @@ fn signed_application_recognizes_only_its_embedded_helper() {
     let monitor = binaries.join("NetGlobe");
     let helper = binaries.join("netglobe-helper");
     fs::copy(executable, &monitor).unwrap();
-    fs::copy("/bin/cat", &helper).unwrap();
+    // Build our own ordinary Mach-O. Copies of Apple platform executables
+    // may retain launch restrictions when re-signed on older macOS releases.
+    checked(
+        Command::new("/usr/bin/clang")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/echo-helper.c"))
+            .arg("-o")
+            .arg(&helper),
+    );
     fs::write(app.join("Contents/Info.plist"), INFO).unwrap();
     checked(
         Command::new("/usr/bin/codesign")
