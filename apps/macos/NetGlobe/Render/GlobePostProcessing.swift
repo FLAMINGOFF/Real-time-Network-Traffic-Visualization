@@ -10,14 +10,20 @@ import MetalPerformanceShaders
   private let extractPair: MTLComputePipelineState?
   private let composite: MTLRenderPipelineState
   private let highFilters: [Filter]
+  private let reducedHighFilters: [Filter]
   private let singleFilter: [Filter]
   private var scene: MTLTexture?
   private var multisampled: MTLTexture?
   private var depth: MTLTexture?
   private var layers: [Layer] = []
+  private var activeExtractionPair: MTLComputePipelineState?
   private var previousSize = SIMD4<Int>.zero
 
   #if DEBUG
+    var bloomFilterConfiguration: [(size: SIMD2<Int>, sigma: Float)] {
+      layers.map { (SIMD2($0.bright.width, $0.bright.height), $0.blur.sigma) }
+    }
+
     var benchmarkAllocation: (samples: Int, bloomLayers: Int)? {
       guard let target = multisampled ?? scene else { return nil }
       return (target.sampleCount, layers.count)
@@ -44,17 +50,19 @@ import MetalPerformanceShaders
       extractPair = library.makeFunction(name: "extractBloomPyramid").flatMap {
         try? device.makeComputePipelineState(function: $0)
       }
+      highFilters = [filter(scale: 2, sigma: 2), filter(scale: 4, sigma: 6)]
       if extractPair != nil {
         // Match the original blur footprint in screen pixels after the 2×2 average
         // and the final bilinear upsample.
-        highFilters = [filter(scale: 4, sigma: 0.9014), filter(scale: 8, sigma: 2.9686)]
+        reducedHighFilters = [filter(scale: 4, sigma: 0.9014), filter(scale: 8, sigma: 2.9686)]
       } else {
-        highFilters = [filter(scale: 2, sigma: 2), filter(scale: 4, sigma: 6)]
+        reducedHighFilters = []
       }
       singleFilter = [filter(scale: 4, sigma: 4)]
     } else {
       extractPair = nil
       highFilters = []
+      reducedHighFilters = []
       singleFilter = []
     }
   }
@@ -88,7 +96,18 @@ import MetalPerformanceShaders
         samples > 1 ? texture(.rgba16Float, width, height, samples, usage: .renderTarget) : nil
       if samples > 1 && msaa == nil { return nil }
       var newLayers: [Layer] = []
-      let filters = levels == 2 ? highFilters : (levels == 1 ? singleFilter : [])
+      // A source grid with an odd extent loses its middle row or column when
+      // two samples are selected for each reduced texel. Use the original grids there.
+      func canPair(_ extent: Int) -> Bool {
+        extent >= 8 && extent / 2 == 2 * (extent / 4) && extent / 4 == 2 * (extent / 8)
+      }
+      let pair = levels == 2 && canPair(width) && canPair(height) ? extractPair : nil
+      let filters: [Filter]
+      switch levels {
+      case 2: filters = pair == nil ? highFilters : reducedHighFilters
+      case 1: filters = singleFilter
+      default: filters = []
+      }
       for (scale, blur) in filters {
         guard
           let a = texture(
@@ -102,6 +121,7 @@ import MetalPerformanceShaders
       depth = z
       multisampled = msaa
       layers = newLayers
+      activeExtractionPair = pair
       previousSize = key
     }
     let pass = MTLRenderPassDescriptor()
@@ -127,8 +147,8 @@ import MetalPerformanceShaders
         let count = MTLSize(width: (width + 7) / 8, height: (height + 7) / 8, depth: 1)
         kernel.dispatchThreadgroups(count, threadsPerThreadgroup: group)
       }
-      if layers.count == 2, let extractPair {
-        kernel.setComputePipelineState(extractPair)
+      if let activeExtractionPair {
+        kernel.setComputePipelineState(activeExtractionPair)
         kernel.setTexture(narrow, index: 1)
         kernel.setTexture(layers[1].bright, index: 2)
         // Each thread writes up to 2×2 narrow pixels and one wide pixel.

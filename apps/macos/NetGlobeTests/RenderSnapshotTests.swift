@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import MetalKit
+import MetalPerformanceShaders
 import XCTest
 
 @testable import NetGlobe
@@ -123,6 +124,77 @@ final class RenderSnapshotTests: XCTestCase {
     surface.isPaused = true
     XCTAssertNil(surface.failure)
     return surface
+  }
+
+  @MainActor
+  func testHighBloomPreservesCenterLineWhileResizing() throws {
+    guard let device = MTLCreateSystemDefaultDevice(), MPSSupportsMTLDevice(device) else {
+      throw XCTSkip("Metal Performance Shaders unavailable")
+    }
+    let library = try XCTUnwrap(device.makeDefaultLibrary())
+    let supportsPair =
+      library.makeFunction(name: "extractBloomPyramid").flatMap {
+        try? device.makeComputePipelineState(function: $0)
+      } != nil
+    let post = try GlobePostProcessing(device: device, library: library)
+    let queue = try XCTUnwrap(device.makeCommandQueue())
+    // 1606 gives source widths 803 and 401. Both have one center column.
+    // Exercise both transitions between full and reduced grids on the same renderer.
+    for (width, height, vertical, pairable) in [
+      (1600, 1000, true, true), (1606, 1000, true, false), (1000, 1607, false, false),
+      (1607, 1001, true, false), (1, 1, true, false), (1601, 1000, false, true),
+      (1600, 1000, true, true),
+    ] {
+      let name = "\(width)×\(height)"
+      let pass = try XCTUnwrap(post.begin(width: width, height: height, samples: 1, bloomLevels: 2))
+      let paired = pairable && supportsPair
+      let scales = paired ? [4, 8] : [2, 4]
+      let filters = post.bloomFilterConfiguration
+      XCTAssertEqual(
+        filters.map(\.size), scales.map { SIMD2(max(1, width / $0), max(1, height / $0)) }, name)
+      XCTAssertEqual(filters.map(\.sigma), paired ? [0.9014, 2.9686] : [2, 6], name)
+
+      let hdr = try XCTUnwrap(pass.colorAttachments[0].texture)
+      pass.colorAttachments[0].loadAction = .clear
+      pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
+      let command = try XCTUnwrap(queue.makeCommandBuffer())
+      try XCTUnwrap(command.makeRenderCommandEncoder(descriptor: pass)).endEncoding()
+      let line = MTLSize(width: vertical ? 1 : width, height: vertical ? height : 1, depth: 1)
+      let pitch = (line.width * 8 + 255) / 256 * 256
+      let stripe = try XCTUnwrap(
+        device.makeBuffer(length: pitch * line.height, options: .storageModeShared))
+      // 0x4800 is 8.0 in half precision. Only this single row or column contains light.
+      stripe.contents().initializeMemory(
+        as: UInt16.self, repeating: 0x4800, count: stripe.length / 2)
+      let upload = try XCTUnwrap(command.makeBlitCommandEncoder())
+      upload.copy(
+        from: stripe, sourceOffset: 0, sourceBytesPerRow: pitch,
+        sourceBytesPerImage: stripe.length, sourceSize: line, to: hdr, destinationSlice: 0,
+        destinationLevel: 0,
+        destinationOrigin: MTLOrigin(
+          x: vertical ? width / 2 : 0, y: vertical ? 0 : height / 2, z: 0))
+      upload.endEncoding()
+
+      let format = MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
+      format.usage = .renderTarget
+      let target = try XCTUnwrap(device.makeTexture(descriptor: format))
+      try XCTUnwrap(post.compositeScene(command, target: target)).endEncoding()
+      let pixel = try XCTUnwrap(device.makeBuffer(length: 256, options: .storageModeShared))
+      let readback = try XCTUnwrap(command.makeBlitCommandEncoder())
+      // Except for the one-pixel target this texel is black in the source HDR texture.
+      let x = min(width - 1, width / 2 + (vertical ? 3 : 0))
+      let y = min(height - 1, height / 2 + (vertical ? 0 : 3))
+      readback.copy(
+        from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: x, y: y, z: 0),
+        sourceSize: MTLSize(width: 1, height: 1, depth: 1), to: pixel, destinationOffset: 0,
+        destinationBytesPerRow: 256, destinationBytesPerImage: 256)
+      readback.endEncoding()
+      command.commit()
+      command.waitUntilCompleted()
+      XCTAssertNil(command.error, name)
+      XCTAssertGreaterThan(pixel.contents().load(as: UInt8.self), 0, name)
+    }
   }
 
   @MainActor
