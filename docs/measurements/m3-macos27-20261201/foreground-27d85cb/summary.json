@@ -1,0 +1,138 @@
+{
+  "hiddenTestHostWindows": 0,
+  "foregroundVerified": true,
+  "sampler": "application target, normal foreground window",
+  "foregroundUpdates": 114,
+  "displayWidth": 2940,
+  "allFrames100kFlows5kRoutes": true,
+  "gpu": "Apple M3",
+  "lowPowerMode": false,
+  "updates": 114,
+  "drawableHeight": 1000,
+  "displayHz": 60,
+  "foregroundEvidence": {
+    "activeUpdates": 114,
+    "withSheetOrModal": 0,
+    "frontmostUpdates": 114,
+    "regularUpdates": 114,
+    "keyUpdates": 114,
+    "visibleUpdates": 114,
+    "drawsActiveKeyVisible": 724
+  },
+  "thermalState": 0,
+  "drawableWidth": 1600,
+  "displayHeight": 1912,
+  "sceneUpdate": {
+    "n": 88,
+    "p50Ms": 0.029541668482124805,
+    "p95Ms": 0.06670830771327019,
+    "p99Ms": 0.19504170631989837
+  },
+  "submittedDraws": 724,
+  "presentedDrawables": 724,
+  "completedGpuSamples": 724,
+  "engineToDisplay": {
+    "n": 89,
+    "p50Ms": 142.90142059326172,
+    "p95Ms": 200.60992240905762,
+    "p99Ms": 657.2561264038086
+  },
+  "modes": {
+    "globe": {
+      "draw": {
+        "n": 232,
+        "p50Ms": 0.41974999476224184,
+        "p95Ms": 1.17350002983585,
+        "p99Ms": 2.1047083428129554
+      },
+      "gpu": {
+        "n": 232,
+        "p50Ms": 9.351249958854169,
+        "p95Ms": 11.275249999016523,
+        "p99Ms": 11.596791620831937
+      },
+      "interval": {
+        "n": 231,
+        "p50Ms": 16.666666662786156,
+        "p95Ms": 16.66691666468978,
+        "p99Ms": 16.667000018060207
+      },
+      "engineToDisplay": {
+        "n": 28,
+        "p50Ms": 139.5707130432129,
+        "p95Ms": 209.00678634643555,
+        "p99Ms": 657.2561264038086
+      },
+      "acquisition": {
+        "n": 232,
+        "p50Ms": 7.252416631672531,
+        "p95Ms": 9.489458345342427,
+        "p99Ms": 10.039416665676981
+      }
+    },
+    "transition": {
+      "draw": {
+        "n": 143,
+        "p50Ms": 0.4550000303424895,
+        "p95Ms": 0.7507916307076812,
+        "p99Ms": 1.0468332911841571
+      },
+      "gpu": {
+        "n": 143,
+        "p50Ms": 4.42870834376663,
+        "p95Ms": 11.384250014089048,
+        "p99Ms": 14.725250017363578
+      },
+      "interval": {
+        "n": 143,
+        "p50Ms": 16.666666662786156,
+        "p95Ms": 16.666874988004565,
+        "p99Ms": 16.66691666468978
+      },
+      "engineToDisplay": {
+        "n": 19,
+        "p50Ms": 152.87256240844727,
+        "p95Ms": 193.18151473999023,
+        "p99Ms": 193.18151473999023
+      },
+      "acquisition": {
+        "n": 143,
+        "p50Ms": 0.1317916321568191,
+        "p95Ms": 0.24766667047515512,
+        "p99Ms": 0.708708306774497
+      }
+    },
+    "stars": {
+      "draw": {
+        "n": 349,
+        "p50Ms": 0.48979168059304357,
+        "p95Ms": 1.508541579823941,
+        "p99Ms": 2.4357083020731807
+      },
+      "gpu": {
+        "n": 349,
+        "p50Ms": 3.1303750001825392,
+        "p95Ms": 3.6821249523200095,
+        "p99Ms": 4.339041654020548
+      },
+      "interval": {
+        "n": 349,
+        "p50Ms": 16.666666662786156,
+        "p95Ms": 16.66691666468978,
+        "p99Ms": 16.667000018060207
+      },
+      "engineToDisplay": {
+        "n": 42,
+        "p50Ms": 141.18289947509766,
+        "p95Ms": 200.60992240905762,
+        "p99Ms": 210.68096160888672
+      },
+      "acquisition": {
+        "n": 349,
+        "p50Ms": 0.13087503612041473,
+        "p95Ms": 0.24533335817977786,
+        "p99Ms": 0.7551250164397061
+      }
+    }
+  }
+}

@@ -15,6 +15,16 @@ Store the Instruments trace and raw measurement files with the milestone verific
 
 ## Foreground presentation on Apple M3, 1 December 2026
 
+The native app rebuilt from PR commit `27d85cb` presented all 724 submitted frames and returned a GPU timestamp for each. It used High quality, 4× MSAA, bloom and labels on a 1600×1000 drawable. The M3 was on AC power with Low Power Mode off and nominal thermal state. The app stayed frontmost and its stress engine retained 100,000 active flows and 5,000 routes throughout. The table reports system presentation intervals and complete main-thread draw times. [Original samples](measurements/m3-macos27-20261201/foreground-27d85cb/samples.json) · [Percentiles and foreground evidence](measurements/m3-macos27-20261201/foreground-27d85cb/summary.json) · [Git and signed build identity](measurements/m3-macos27-20261201/foreground-27d85cb/build.json)
+
+| Scene | Frames | Main draw p95 | GPU p95 | Presented interval p99 |
+|---|---:|---:|---:|---:|
+| Globe | 232 | 1.17 ms | 11.28 ms | 16.66700 ms |
+| Star map | 349 | 1.51 ms | 3.68 ms | 16.66700 ms |
+| Transition | 143 | 0.75 ms | 11.38 ms | 16.66692 ms |
+
+The 2 ms main-thread and 16.7 ms presentation budgets passed in all three scenes. The star map met the 8 ms GPU budget. The globe and transition still exceeded it. The following earlier run captures the renderer before vectorized glyph outlines.
+
 A Release-optimized AppKit window ran the production Metal surface and Rust engine for 12 seconds. High quality used 4× MSAA, both bloom layers and labels on a 1600×1000 drawable at 60 Hz. All 114 workload updates reported 100,000 flows, 5,000 routes and an active, visible, key window belonging to the frontmost process. All 723 submitted frames produced a GPU completion and a drawable presentation timestamp. This experiment used the scalar glyph-outline filter. [Raw timestamps](measurements/m3-macos27-20261201/foreground-stencil/samples.json) · [Distributions and foreground checks](measurements/m3-macos27-20261201/foreground-stencil/summary.json) · [Source and binary hashes](measurements/m3-macos27-20261201/foreground-stencil/inputs.json)
 
 | Scene | Frames | Main draw p95 | GPU p95 | Presented interval p99 |
