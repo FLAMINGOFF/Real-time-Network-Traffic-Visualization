@@ -13,6 +13,22 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
 
+## Star-label preparation on Apple M3, 1 December 2026
+
+Commit `ff0150d` lets the background scene builder rasterize prospective star labels before the first draw of a new traffic update. The main thread retains placement and uploads the labels it actually displays. Each update can prepare up to 24 names and 512 KiB of bitmaps. [Source hashes and signed application identity](measurements/m3-macos27-20261201/star-labels-ff0150d/summary.json)
+
+Three consecutive 60 Hz foreground runs on the Apple M3 used 100,000 flows, 5,000 globe routes and 3,000 star links at 1600×1000. Every completed frame reported High quality, four scene samples, 64 arc segments, two bloom levels and enabled labels. All 2,167 draws completed on the GPU and presented. Each of the three star-map draw p95s was below the 1.45 ms historical maximum. All modes met the 2 ms draw and 16.7 ms display limits. The globe and transition exceeded the 8 ms GPU budget in every run. [First run, 724 frames](measurements/m3-macos27-20261201/star-labels-ff0150d/run-1.json.gz) · [Second run, 722 frames](measurements/m3-macos27-20261201/star-labels-ff0150d/run-2.json.gz) · [Third run, 721 frames](measurements/m3-macos27-20261201/star-labels-ff0150d/run-3.json.gz)
+
+| Scene | GPU p95 range | Main-thread draw p95 range | Display interval p99 range |
+| --- | ---: | ---: | ---: |
+| Globe | 10.461–10.809 ms | 1.050–1.240 ms | 16.66696–16.66700 ms |
+| Star map | 4.372–4.626 ms | 0.877–0.922 ms | 16.66700–16.66712 ms |
+| Transition | 12.130–12.731 ms | 0.645–0.840 ms | 16.66696–16.66712 ms |
+
+A separate offscreen experiment alternated preparation off, on, on, off in a single native executable. Each run used the same 95 traffic updates after its initial scene. Across 1,140 draws, preparation reduced the first draw after an update from 1.624 to 0.888 ms p95. Repeated draw p95 changed from 0.659 to 0.681 ms. The p95 delay between submitting a new sequence and installing it increased from 8.043 to 9.628 ms. The worker supplied 1,348 of 1,380 newly uploaded label bitmaps. [Raw samples, build manifest and reproduction scripts](measurements/m3-macos27-20261201/star-labels-ff0150d/offscreen-abba.tar.gz)
+
+`testPreparedStarLabelMatchesSynchronousRenderingAndRejectsOtherScales` compared the asynchronously prepared and synchronously drawn text pixel for pixel at 2× and 1×. All six rendering tests passed, including the 11 stored reference images. All 231 comparisons with the original forward renderer passed. The largest outlier fraction was 0.3085%, and the largest mean channel error was 0.086235 or less on the 0–255 scale. [Six native test results](measurements/m3-macos27-20261201/star-labels-ff0150d/tests.txt) · [Per-case image errors](measurements/m3-macos27-20261201/star-labels-ff0150d/image-errors.json.gz)
+
 ## Dense globe routes and two-layer bloom on Apple M3, 1 December 2026
 
 Commit `9ec14e8` samples a color table for dense globe strokes at the globe endpoint. For eligible opaque styles it estimates the color behind saturated samples. The High profile retains four scene samples, both HDR bloom layers and label rendering. The bloom pass thresholds the original sampling positions before downsampling to quarter and eighth resolution. Filter radii account for the new pixel sizes. [Renderer source and signed build fingerprints](measurements/m3-macos27-20261201/foreground-9ec14e8/summary.json)
