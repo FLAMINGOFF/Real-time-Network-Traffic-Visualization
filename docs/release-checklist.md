@@ -2,6 +2,16 @@
 
 Record the source commit, archive SHA-256, runner or Mac model, architecture, macOS version and Xcode version with every result. Tick a gate only against the candidate being released. The shipping version and the build number must identify both the app and helper.
 
+## 0.0.2 candidate tested on 2026-12-01
+
+The local candidate used the application and capture code at `da259d9399ecbd93fa509eba12d05d2e00f308a5`, build number 2, on an 8 GiB Apple M3 Mac running macOS 27.2 and Xcode 16.2 (16C5032a). The x86_64 launch used Rosetta on that Mac.
+
+- [x] `NG_BUILD_NUMBER=2 make release VERSION=0.0.2` produced the Universal app and CLI. Both Mach-O slices target macOS 14. The unpacked app and helper passed strict ad-hoc signature verification. The packager checked the DB-IP database, its fetch receipt and attribution, and checked the project, Rust and Public Suffix List notices in both archives.
+- [x] `(cd build/dist && shasum -a 256 -c SHA256SUMS.txt)` verified the app ZIP (11,343,031 bytes, `ddaf306ccc56aea297f55a180db9b8bc666e8f695f451bdb2cffcfda38032b6b`) and the CLI tar.gz (6,614,839 bytes, `53c18136839f957e1fbeeb6c1e5d7883602933e4b245faab2f5512c5e0e1422b`).
+- [x] `bash scripts/ci/verify-release.sh 0.0.2 build/dist arm64` launched the extracted app in demo mode and observed its 1282 × 800 window. Repeating with `x86_64` observed a 1272 × 794 window. The OS reported each requested process architecture and both instances exited. Each CLI reported version 0.0.2 and attributed the bundled HTTP test fixture to curl and `fixture.example`.
+
+The hashes above identify these locally built files. Record the final release artifacts against their own checksum manifest. Fresh-download Gatekeeper approval, physical Intel hardware testing, the nightly streak and reference-hardware performance remain separate acceptance tasks below.
+
 ## Source and CI
 
 The [bootstrap run](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46389976687) built and launched the initial app. The [integration run](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46398399934) includes separate results for live network capture, Rust, Swift and lint. The [native curl recording](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46398391258) produced a sanitized 24-record arm64 PKTAP fixture on macOS 26.7.2. Its source-grounded metadata and hash are checked into `fixtures/pcap`.

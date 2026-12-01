@@ -24,7 +24,7 @@ struct ReleaseSmoke {
       "-ApplePersistenceIgnoreState", "YES",
     ]
     let launched: NSRunningApplication = try await withCheckedThrowingContinuation { result in
-      NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
+      NSWorkspace.shared.openApplication(at: url, configuration: configuration) { @Sendable app, error in
         if let app {
           result.resume(returning: app)
         } else {
