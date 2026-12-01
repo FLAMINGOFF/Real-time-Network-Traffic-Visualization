@@ -1,6 +1,7 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 use std::{
+    fmt::Write as _,
     fs::{self, File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
@@ -102,11 +103,15 @@ fn download_and_install(
             .take(4097)
             .read_to_string(&mut text)
             .map_err(|_| "invalid database checksum")?;
+        let mut actual = String::with_capacity(64);
+        for byte in hash.finalize() {
+            write!(&mut actual, "{byte:02x}").expect("writing to a String is infallible");
+        }
         if text.len() > 4096
             || text
                 .split_whitespace()
                 .next()
-                .is_none_or(|s| !s.eq_ignore_ascii_case(&format!("{:x}", hash.finalize())))
+                .is_none_or(|s| !s.eq_ignore_ascii_case(&actual))
         {
             return Err("database checksum mismatch".into());
         }
