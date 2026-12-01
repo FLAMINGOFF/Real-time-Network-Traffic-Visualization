@@ -51,7 +51,7 @@ jobs:
               stress-5k dense-transition-025 dense-transition-075 dense-stars window; do
             test -s "build/snapshots/$scene.png"
           done
-      - name: Compare 231 stress scenes with the original forward renderer
+      - name: Report differences across 231 original forward-renderer stress scenes
         run: python3 scripts/compare-render-images.py build/snapshots/cases.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

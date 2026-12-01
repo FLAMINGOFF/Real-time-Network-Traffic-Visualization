@@ -205,7 +205,9 @@ final class GlobeSurface: MTKView {
     let pixels: SIMD2<Float>
     let segments: Int
   }
-  private var projectionKey: ProjectionKey?
+  private var projectionKey: ProjectionKey? {
+    didSet { if projectionKey == nil { stripMapKey = nil } }
+  }
   private var projectArcs: MTLComputePipelineState?
   private var curveBuffer, projectedBuffer: MTLBuffer?
   private struct MaterialPipelines {
@@ -308,6 +310,7 @@ final class GlobeSurface: MTKView {
           links: pipeline("starLinkVertex", "routeFragment", samples: count, blend: true),
           points: pipeline("nodeVertex", "nodeFragment", samples: count, blend: true))
       }
+      stripPipelines = StripPipelines(device: device, library: library)
       guard let projection = library.makeFunction(name: "projectGlobeArcs") else {
         failure = String(localized: "Metal or map resources are unavailable.")
         return
@@ -537,6 +540,9 @@ final class GlobeSurface: MTKView {
       geometry.routes.isEmpty || nextRoutes != nil, geometry.nodes.isEmpty || nextPoints != nil
     else { return false }
     if curvesChanged { projectionKey = nil }
+    let home = request.key.options.home ?? request.frame.home
+    stripHome = SIMD2(home.longitude * .pi / 180, home.latitude * .pi / 180)
+    stripOrder = nil
     curveBuffer = nextCurves
     materialBuffers = nil
     materialUploadPending = materialPipelines != nil && !geometry.globeMaterials.isEmpty
@@ -816,6 +822,135 @@ final class GlobeSurface: MTKView {
     return (materialTable, materialBuffers.strokes, materialPipelines)
   }
 
+  private struct StripPipelines {
+    let classify, count, sum, emit: MTLComputePipelineState
+    init?(device: MTLDevice, library: MTLLibrary) {
+      func pipeline(_ name: String) -> MTLComputePipelineState? {
+        guard let function = library.makeFunction(name: name) else { return nil }
+        return try? device.makeComputePipelineState(function: function)
+      }
+      guard let classify = pipeline("classifyAdaptive"), let count = pipeline("countAdaptive"),
+        let sum = pipeline("sumAdaptive"), let emit = pipeline("emitAdaptive")
+      else { return nil }
+      self.classify = classify
+      self.count = count
+      self.sum = sum
+      self.emit = emit
+    }
+  }
+  private struct StripMapKey: Equatable {
+    let projection: ProjectionKey
+    let scale, terrainBlend: Float
+  }
+  private var stripHome: SIMD2<Float>?
+  private var stripPipelines: StripPipelines?
+  private var stripMapKey: StripMapKey?
+  private var stripOrder: Bool?
+  private var stripMaps, stripOffsets, stripBlocks, stripIndices, stripArguments: MTLBuffer?
+
+  private func prepareStrips(_ u: inout Uniforms, command: MTLCommandBuffer, reversed: Bool) -> Bool
+  {
+    let homeCamera = OrbitCamera()
+    guard samples == 4, arcSegments == 64, let scene,
+      scene.globeRouteCount >= SceneGeometry.denseRouteThreshold, scene.globeRouteCount < 1 << 24,
+      stripHome == SIMD2(camera.longitude, camera.latitude), camera.radius == homeCamera.radius,
+      camera.starRadius == homeCamera.starRadius, let projectionKey, let device,
+      let p = stripPipelines, let projectedBuffer, let routeBuffer
+    else { return false }
+    let key = StripMapKey(
+      projection: projectionKey, scale: u.screen.z,
+      terrainBlend: u.options.z > 0.5 ? 0 : u.lens.w)
+    if stripMapKey == key, stripOrder == reversed { return true }
+    let routes = scene.globeRouteCount
+    let blocks = (routes + 63) / 64
+    let groups = scene.globeCurves.count * 16
+    guard groups > 0 else { return false }
+    func buffer(_ old: MTLBuffer?, bytes: Int) -> MTLBuffer? {
+      if let old, old.length >= bytes { return old }
+      return device.makeBuffer(length: bytes, options: .storageModePrivate)
+    }
+    // 65 pairs of ribbon vertices and two degenerate stitch indices per route at most.
+    guard let maps = buffer(stripMaps, bytes: groups * 4),
+      let local = buffer(stripOffsets, bytes: routes * 4),
+      let offsets = buffer(stripBlocks, bytes: blocks * 4),
+      let indices = buffer(stripIndices, bytes: routes * 132 * 4),
+      let arguments = buffer(
+        stripArguments, bytes: MemoryLayout<MTLDrawIndexedPrimitivesIndirectArguments>.stride)
+    else { return false }
+    stripMaps = maps
+    stripOffsets = local
+    stripBlocks = offsets
+    stripIndices = indices
+    stripArguments = arguments
+    func dispatch(
+      _ pipeline: MTLComputePipelineState, _ count: Int, width: Int? = nil,
+      bind: (MTLComputeCommandEncoder) -> Void
+    ) -> Bool {
+      guard let encoder = command.makeComputeCommandEncoder() else { return false }
+      encoder.setComputePipelineState(pipeline)
+      bind(encoder)
+      let width = width ?? pipeline.threadExecutionWidth
+      encoder.dispatchThreadgroups(
+        MTLSize(width: (count + width - 1) / width, height: 1, depth: 1),
+        threadsPerThreadgroup: MTLSize(width: width, height: 1, depth: 1))
+      encoder.endEncoding()
+      return true
+    }
+    var groupCount = UInt32(groups)
+    var routeCount = UInt32(routes)
+    var blockCount = UInt32(blocks)
+    var reverse: UInt32 = reversed ? 1 : 0
+    let reclassify = stripMapKey != key
+    // A later failure must not allow a partially rebuilt index buffer to be reused.
+    stripOrder = nil
+    if reclassify {
+      stripMapKey = nil
+      guard
+        dispatch(
+          p.classify, groups,
+          bind: { encoder in
+            encoder.setBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
+            encoder.setBuffer(projectedBuffer, offset: 0, index: 1)
+            encoder.setBuffer(maps, offset: 0, index: 2)
+            encoder.setBytes(&groupCount, length: 4, index: 3)
+          })
+      else { return false }
+    }
+    guard
+      dispatch(
+        p.count, routes, width: 64,
+        bind: { encoder in
+          encoder.setBuffer(routeBuffer, offset: 0, index: 0)
+          encoder.setBuffer(maps, offset: 0, index: 1)
+          encoder.setBuffer(local, offset: 0, index: 2)
+          encoder.setBuffer(offsets, offset: 0, index: 3)
+          encoder.setBytes(&routeCount, length: 4, index: 4)
+        }),
+      dispatch(
+        p.sum, 1, width: 1,
+        bind: { encoder in
+          encoder.setBuffer(offsets, offset: 0, index: 0)
+          encoder.setBuffer(arguments, offset: 0, index: 1)
+          encoder.setBytes(&blockCount, length: 4, index: 2)
+        }),
+      dispatch(
+        p.emit, routes,
+        bind: { encoder in
+          encoder.setBuffer(routeBuffer, offset: 0, index: 0)
+          encoder.setBuffer(maps, offset: 0, index: 1)
+          encoder.setBuffer(local, offset: 0, index: 2)
+          encoder.setBuffer(offsets, offset: 0, index: 3)
+          encoder.setBuffer(indices, offset: 0, index: 4)
+          encoder.setBytes(&routeCount, length: 4, index: 5)
+          encoder.setBuffer(arguments, offset: 0, index: 6)
+          encoder.setBytes(&reverse, length: 4, index: 7)
+        })
+    else { return false }
+    stripMapKey = key
+    stripOrder = reversed
+    return true
+  }
+
   private func encode(
     command: MTLCommandBuffer, target: MTLTexture, size: CGSize, scale: Float,
     blend: Float, time: Float
@@ -866,6 +1001,9 @@ final class GlobeSurface: MTKView {
       layers > 0 && (flatDepth || sky != nil)
         && attachRouteCoverage(scenePass, width: target.width, height: target.height)
       ? reverseRoutes : nil
+    let indexed =
+      drawGlobeRoutes && prepareStrips(&uniforms, command: command, reversed: reverse != nil)
+    uniforms.options.w = indexed ? 1 : 0
     if reverse != nil {
       if flatDepth {
         scenePass.colorAttachments[0].loadAction = .clear
@@ -900,6 +1038,18 @@ final class GlobeSurface: MTKView {
             baseInstance: range.upperBound - count)
         }
       }
+      func drawGlobe(_ style: MTLRenderPipelineState) {
+        encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
+        if indexed, let stripIndices, let stripArguments {
+          encoder.setRenderPipelineState(style)
+          encoder.drawIndexedPrimitives(
+            type: .triangleStrip, indexType: .uint32, indexBuffer: stripIndices,
+            indexBufferOffset: 0,
+            indirectBuffer: stripArguments, indirectBufferOffset: 0)
+        } else {
+          draw(0..<scene.globeRouteCount, segments: arcSegments, style: style)
+        }
+      }
       if let reverse {
         encoder.setDepthStencilState(reverse.stencil)
         encoder.setStencilReferenceValue(layers)
@@ -913,17 +1063,11 @@ final class GlobeSurface: MTKView {
         if drawGlobeRoutes {
           var end = UInt32(scene.globeRouteCount)
           encoder.setVertexBytes(&end, length: MemoryLayout<UInt32>.stride, index: 3)
-          encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
-          draw(
-            0..<scene.globeRouteCount, segments: arcSegments,
-            style: materials?.pipelines.reverse ?? reverse.under)
+          drawGlobe(materials?.pipelines.reverse ?? reverse.under)
         }
       } else {
         if drawGlobeRoutes {
-          encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
-          draw(
-            0..<scene.globeRouteCount, segments: arcSegments,
-            style: materials?.pipelines.forward ?? pipeline.routes)
+          drawGlobe(materials?.pipelines.forward ?? pipeline.routes)
         }
         if drawLinks {
           draw(scene.globeRouteCount..<scene.routes.count, segments: 1, style: pipeline.links)

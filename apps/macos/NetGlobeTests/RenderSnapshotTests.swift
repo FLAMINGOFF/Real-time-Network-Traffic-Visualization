@@ -340,28 +340,27 @@ final class RenderSnapshotTests: XCTestCase {
           NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
         if capture {
           try png.write(to: output.appendingPathComponent(name + ".png"), options: .atomic)
-        } else {
-          let url = try XCTUnwrap(references.url(forResource: name, withExtension: "png"), name)
-          let refSource = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil), url.path)
-          let ref = try XCTUnwrap(CGImageSourceCreateImageAtIndex(refSource, 0, nil))
-          let reference = try pixels(ref)
-          let actual = try pixels(image)
-          XCTAssertEqual(actual.count, reference.count, name)
-          guard actual.count == reference.count else { continue }
-          var outliers = 0
-          var totalDifference = 0
-          for i in stride(from: 0, to: actual.count, by: 4) {
-            var worst = 0
-            for c in 0..<4 {
-              let delta = abs(Int(reference[i + c]) - Int(actual[i + c]))
-              totalDifference += delta
-              worst = max(worst, delta)
-            }
-            if worst > 2 { outliers += 1 }
-          }
-          XCTAssertLessThanOrEqual(Double(outliers) / Double(actual.count / 4), 0.005, name)
-          XCTAssertLessThanOrEqual(Double(totalDifference) / Double(actual.count), 0.5, name)
         }
+        let url = try XCTUnwrap(references.url(forResource: name, withExtension: "png"), name)
+        let refSource = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil), url.path)
+        let ref = try XCTUnwrap(CGImageSourceCreateImageAtIndex(refSource, 0, nil))
+        let reference = try pixels(ref)
+        let actual = try pixels(image)
+        XCTAssertEqual(actual.count, reference.count, name)
+        guard actual.count == reference.count else { continue }
+        var outliers = 0
+        var totalDifference = 0
+        for i in stride(from: 0, to: actual.count, by: 4) {
+          var worst = 0
+          for c in 0..<4 {
+            let delta = abs(Int(reference[i + c]) - Int(actual[i + c]))
+            totalDifference += delta
+            worst = max(worst, delta)
+          }
+          if worst > 2 { outliers += 1 }
+        }
+        XCTAssertLessThanOrEqual(Double(outliers) / Double(actual.count / 4), 0.005, name)
+        XCTAssertLessThanOrEqual(Double(totalDifference) / Double(actual.count), 0.5, name)
       }
     #else
       throw XCTSkip("Reference images are captured and compared on arm64.")

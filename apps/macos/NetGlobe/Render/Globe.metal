@@ -151,11 +151,13 @@ inline LineVertex globeRouteAt(uint vertexID, uint instance, constant Uniforms &
 vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
     constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
     const device ProjectedArcPoint *projected [[buffer(2)]]) {
+    if (u.options.w > .5f) return globeRouteAt(vertexID & 255u, vertexID >> 8, u, routes, projected);
     return globeRouteAt(vertexID,instance,u,routes,projected);
 }
 vertex LineVertex reverseRouteVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
     constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
     const device ProjectedArcPoint *projected [[buffer(2)]], constant uint &count [[buffer(3)]]) {
+    if (u.options.w > .5f) return globeRouteAt(vertexID & 255u, vertexID >> 8, u, routes, projected);
     // Reverse the instance and the entire strip, including triangle order at ribbon folds.
     uint lastVertex = 2u * uint(u.options.x) + 1u;
     return globeRouteAt(lastVertex - vertexID,count - 1u - instance,u,routes,projected);
@@ -233,6 +235,7 @@ vertex MaterialVertex globeMaterialVertex(uint vertexID [[vertex_id]], uint inst
                                           constant Uniforms &u [[buffer(0)]],
                                           const device GlobeMaterialStroke *strokes [[buffer(1)]],
                                           const device ProjectedArcPoint *points [[buffer(2)]]) {
+    if (u.options.w > .5f) return materialVertexAt(vertexID & 255u, vertexID >> 8, u, strokes, points);
     return materialVertexAt(vertexID, instance, u, strokes, points);
 }
 vertex MaterialVertex reverseGlobeMaterialVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
@@ -240,6 +243,7 @@ vertex MaterialVertex reverseGlobeMaterialVertex(uint vertexID [[vertex_id]], ui
                                                  const device GlobeMaterialStroke *strokes [[buffer(1)]],
                                                  const device ProjectedArcPoint *points [[buffer(2)]],
                                                  constant uint &count [[buffer(3)]]) {
+    if (u.options.w > .5f) return materialVertexAt(vertexID & 255u, vertexID >> 8, u, strokes, points);
     uint lastVertex = 2u * uint(u.options.x) + 1u;
     return materialVertexAt(lastVertex - vertexID, count - 1u - instance, u, strokes, points);
 }
@@ -369,3 +373,5 @@ fragment float4 labelFragment(LabelVertex in [[stage_in]], texture2d<float> atla
     float outline = coverage.g * .8 * (1.0 - ink);
     return float4(float3(.88,.92,.96) * ink + float3(.002,.003,.006) * outline, ink + outline);
 }
+
+#include "AdaptiveGlobeStrips.h"
