@@ -31,3 +31,5 @@ macOS 26.7.2 的 arm64 虚拟机在本机回环分别接收约 1 和 5 Gbit/s �
 在 Apple M3（macOS 27.2）上，测试将 4,096 个 1,024 字节的 UDP 数据报从一个临时回环端口发送到另一个端口。系统抓包过滤器只放行该地址和端口对。NetGlobe 通过 CLI 回放同一批真实数据报，得到 4,308,992 个 IP 字节。同期 `netstat -ibn -I lo0` 的输入、输出增量分别为 4,308,992 和 4,308,992 字节。两个方向各自误差均为 0%。这次计数依赖回环接口的 IP 层语义，物理接口和 VPN 需单独测量。
 
 在安静的 Mac 上运行 `cargo build --locked -p ng-cli`，然后运行 `python3 scripts/ci/loopback-accounting.py target/debug/netglobe`。测试输出 NetGlobe 字节数、内核双向增量和误差，任一方向超过 1% 时返回失败。需要读取本机 BPF 的权限。[测试脚本](../scripts/ci/loopback-accounting.py)
+
+GitHub 的 macOS 26 运行器在修复提交 `da259d9` 上独立得到相同的 4,308,992 字节和 0% 回环误差。同一作业还验证了真实 TCP/TLS 流的 PKTAP 进程归属，并将按端口过滤的系统 tcpdump 输出交给终端捕获引擎，确认写端关闭前已能查到测试连接。[macOS 26 抓包作业原始日志](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46562669790/job/142353817452)
