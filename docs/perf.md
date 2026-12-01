@@ -13,6 +13,18 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
 
+## Dense-route material trial on Apple M3, 1 December 2026
+
+A local candidate cached premultiplied stroke colors in a texture for the stationary globe and estimated the remaining color behind samples that reached the dense globe route layer limit. It used the same 1600×1000 High configuration, 4× MSAA, two bloom levels, labels, 100,000 flows and 5,000 globe routes. All 2,171 submitted draws completed and presented in three foreground runs. Each completed draw reported the High workload. The app verified window focus at every workload update. The globe and transition still exceed the 8 ms GPU budget. [Build fingerprints and individual run summaries](measurements/m3-macos27-20261201/foreground-material-trial/summary.json) · [Exact candidate patch against `39e6e2a`, gzip](measurements/m3-macos27-20261201/foreground-material-trial/candidate.patch.gz)
+
+| Scene | GPU p95 range | Main draw p95 range | Presented interval p99 range |
+| --- | ---: | ---: | ---: |
+| Globe | 9.894–10.201 ms | 1.075–1.313 ms | 16.66721 ms |
+| Star map | 3.736–4.878 ms | 1.251–1.335 ms | 16.66700–16.66717 ms |
+| Transition | 11.534–12.294 ms | 0.745–0.871 ms | 16.66700–16.66729 ms |
+
+`RenderSnapshotTests.testRenderReferenceScenes` passed the 11 checked-in references. `RenderImageAudit` passed all 231 comparisons against the original forward renderer. The largest fraction of pixels exceeding two channel levels was 0.0415625%. The largest mean absolute channel difference was 0.050637. [Individual image errors, gzip](measurements/m3-macos27-20261201/foreground-material-trial/image-errors.json.gz) · [724 foreground samples, gzip](measurements/m3-macos27-20261201/foreground-material-trial/run-1.json.gz) · [723 foreground samples, gzip](measurements/m3-macos27-20261201/foreground-material-trial/run-2.json.gz) · [724 foreground samples, gzip](measurements/m3-macos27-20261201/foreground-material-trial/run-3.json.gz)
+
 ## Foreground presentation on Apple M3, 1 December 2026
 
 Commit `3f8a67f` assigns stable curve slots to places as their traffic rankings change. An independently rebuilt app ran the 100,000-flow stress workload on the M3 at 60 Hz with a 1600×1000 drawable. Each of 720 completed GPU draws recorded a four-sample scene texture, two bloom layers, enabled labels, 5,000 installed globe routes and 3,000 installed star links. Every draw produced a system presentation timestamp. The window remained active, visible and frontmost for all 113 updates. Low Power Mode was off and the thermal state was nominal. [Raw frames](measurements/m3-macos27-20261201/foreground-3f8a67f/samples.json) · [Workload and percentiles](measurements/m3-macos27-20261201/foreground-3f8a67f/summary.json) · [Source and signed binary hashes](measurements/m3-macos27-20261201/foreground-3f8a67f/build.json)
