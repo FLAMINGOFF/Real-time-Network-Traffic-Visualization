@@ -46,7 +46,9 @@ import MetalPerformanceShaders
       desc.sampleCount = samples
     }
     desc.usage = usage
-    desc.storageMode = .private
+    // Only the resolved HDR target survives the scene pass on tile-based Apple GPUs.
+    desc.storageMode =
+      usage == .renderTarget && device.supportsFamily(.apple1) ? .memoryless : .private
     return device.makeTexture(descriptor: desc)
   }
 
@@ -90,11 +92,11 @@ import MetalPerformanceShaders
     return pass
   }
 
-  func finish(_ command: MTLCommandBuffer, target: MTLTexture) -> Bool {
-    guard let scene else { return false }
+  func compositeScene(_ command: MTLCommandBuffer, target: MTLTexture) -> MTLRenderCommandEncoder? {
+    guard let scene else { return nil }
     for layer in layers {
       guard let kernel = command.makeComputeCommandEncoder(), let blur = blurs[layer.radius] else {
-        return false
+        return nil
       }
       kernel.setComputePipelineState(extract)
       kernel.setTexture(scene, index: 0)
@@ -111,7 +113,7 @@ import MetalPerformanceShaders
     pass.colorAttachments[0].texture = target
     pass.colorAttachments[0].loadAction = .dontCare
     pass.colorAttachments[0].storeAction = .store
-    guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return false }
+    guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return nil }
     encoder.setRenderPipelineState(composite)
     encoder.setFragmentTexture(scene, index: 0)
     encoder.setFragmentTexture(layers.first?.blurred ?? scene, index: 1)
@@ -119,7 +121,6 @@ import MetalPerformanceShaders
     var count = UInt32(layers.count)
     encoder.setFragmentBytes(&count, length: 4, index: 0)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-    encoder.endEncoding()
-    return true
+    return encoder
   }
 }

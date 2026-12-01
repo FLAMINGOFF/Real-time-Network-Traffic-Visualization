@@ -88,7 +88,7 @@ final class RenderSnapshotTests: XCTestCase {
         ("increased-contrast", 0, "high", false, false, true, false),
         ("stress-5k", 0, "high", false, false, false, true),
       ]
-      let expected = testDir.appendingPathComponent("Snapshots")
+      let references = Bundle(for: RenderSnapshotTests.self)
       let capture = FileManager.default.fileExists(
         atPath: build.appendingPathComponent("record-render-snapshots").path)
       let output = build.appendingPathComponent("snapshots")
@@ -107,7 +107,7 @@ final class RenderSnapshotTests: XCTestCase {
         if capture {
           try png.write(to: output.appendingPathComponent(name + ".png"), options: .atomic)
         } else {
-          let url = expected.appendingPathComponent(name + ".png")
+          let url = try XCTUnwrap(references.url(forResource: name, withExtension: "png"), name)
           let refSource = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil), url.path)
           let ref = try XCTUnwrap(CGImageSourceCreateImageAtIndex(refSource, 0, nil))
           let reference = try pixels(ref)

@@ -28,6 +28,8 @@ def summarize(data):
     for row in data["samples"]:
         metrics = modes.setdefault(mode(row), {"draw": [], "gpu": [], "interval": [], "engineToDisplay": []})
         metrics["draw"].append(row["drawMs"])
+        if "acquisitionMs" in row:
+            metrics.setdefault("acquisition", []).append(row["acquisitionMs"])
         if "gpuMs" in row:
             metrics["gpu"].append(row["gpuMs"])
 
@@ -41,11 +43,34 @@ def summarize(data):
         if row["sequence"] not in first and row.get("syntheticAgeMs", -1) >= 0:
             metrics["engineToDisplay"].append(row["syntheticAgeMs"])
             first[row["sequence"]] = row["syntheticAgeMs"]
-    return {**{k:v for k,v in data.items() if k != "samples"},
+    update = {"sceneUpdate": percentiles(data["sceneUpdateMs"])} if "sceneUpdateMs" in data else {}
+    return {**{k:v for k,v in data.items() if k not in ("samples", "sceneUpdateMs")}, **update,
             "submittedDraws": len(data["samples"]), "presentedDrawables": len(shown),
             "completedGpuSamples": sum("gpuMs" in row for row in data["samples"]),
             "engineToDisplay": percentiles(first.values()),
             "modes": {m:{k:percentiles(v) for k,v in metrics.items()} for m,metrics in modes.items()}}
+
+
+def check_display_budgets(summary):
+    """Apply the reference display budgets to unrounded on-screen measurements."""
+    problems = []
+    counts = (summary["submittedDraws"], summary["presentedDrawables"], summary["completedGpuSamples"])
+    if len(set(counts)) != 1 or not counts[0]:
+        problems.append(f"incomplete draw/presentation/GPU samples: {counts}")
+    if (summary["drawableWidth"], summary["drawableHeight"]) != (1600, 1000):
+        problems.append("expected a 1600×1000 drawable")
+    if summary["lowPowerMode"] or summary["thermalState"] >= 2:
+        problems.append("the renderer may have reduced the High quality setting")
+    for mode in ("globe", "stars", "transition"):
+        metrics = summary["modes"].get(mode, {})
+        for metric, percentile, budget in (("draw", "p95Ms", 2), ("gpu", "p95Ms", 8),
+                                           ("interval", "p99Ms", 16.7)):
+            samples = metrics.get(metric, {})
+            value = samples.get(percentile)
+            if samples.get("n", 0) < 30 or value is None or not 0 < value <= budget:
+                problems.append(f"{mode} {metric} {percentile}: {value} (budget {budget} ms)")
+    if problems:
+        raise SystemExit("\n".join(problems))
 
 
 def display(xctestrun, configuration):
@@ -131,6 +156,8 @@ if __name__ == "__main__":
     draw.add_argument("--xctestrun", type=Path, help="Use an already built native test product")
     summ = sub.add_parser("summarize")
     summ.add_argument("raw", type=Path)
+    summ.add_argument("--check-budgets", action="store_true",
+                      help="Return failure if any High-quality display budget or sample check fails")
     cold = sub.add_parser("launch")
     cold.add_argument("app", type=Path)
     cold.add_argument("--samples", type=int, choices=range(1, 21), default=3)
@@ -138,6 +165,9 @@ if __name__ == "__main__":
     if args.command == "display":
         display(args.xctestrun, args.configuration)
     elif args.command == "summarize":
-        print(json.dumps(summarize(json.loads(args.raw.read_text())), indent=2))
+        summary = summarize(json.loads(args.raw.read_text()))
+        print(json.dumps(summary, indent=2))
+        if args.check_budgets:
+            check_display_budgets(summary)
     else:
         print(json.dumps(launch(args.app, args.samples), indent=2))

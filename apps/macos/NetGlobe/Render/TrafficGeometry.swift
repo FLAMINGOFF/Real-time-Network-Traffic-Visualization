@@ -22,11 +22,6 @@ enum Palette {
     func channel(_ x: Float) -> Float { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
     return SIMD3(channel(c.x), channel(c.y), channel(c.z))
   }
-  static func risk(_ level: Int, alternate: Bool) -> SIMD3<Float>? {
-    if level >= 3 { return components(alternate ? 0xD55E00 : 0xFF4D4F) }
-    if level == 2 { return components(alternate ? 0xE69F00 : 0xF5A524) }
-    return nil
-  }
   static func color(_ index: Int, accessible: Bool, override custom: UInt32? = nil) -> Color {
     let c = custom.map(components) ?? rgb(index, accessible: accessible)
     return Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z))
@@ -37,6 +32,11 @@ struct RenderRoute {
   var start, end, color, rates: SIMD4<Float>
   var anchorStart = SIMD4<Float>.zero
   var anchorEnd = SIMD4<Float>.zero
+}
+struct GlobeCurve: Equatable {
+  var start = SIMD4<Float>.zero
+  var tangent = SIMD4<Float>.zero
+  var endRadius = SIMD4<Float>.zero
 }
 struct RenderNode {
   var position, color, style: SIMD4<Float>
@@ -60,7 +60,9 @@ struct PickArc {
 struct SceneGeometry {
   var routes: [RenderRoute] = []
   var globeRouteCount = 0
+  var globeCurves: [GlobeCurve] = []
   var nodes: [RenderNode] = []
+  var globeNodeCount = 0
   var targets: [PickTarget] = []
   var labelTargets: [PickTarget] = []
   var arcs: [PickArc] = []
@@ -70,90 +72,154 @@ struct SceneGeometry {
     alternate: Bool, search: String, homeOverride: Coordinate?
   ) {
     guard frame.sequence > 0 else { return }
-    let apps = Dictionary(uniqueKeysWithValues: frame.apps.map { ($0.id, $0) })
-    let places = Dictionary(uniqueKeysWithValues: frame.places.map { ($0.id, $0) })
-    let stars = Dictionary(uniqueKeysWithValues: frame.stars.map { ($0.id, $0) })
+    routes.reserveCapacity(frame.routes.count + frame.links.count)
+    nodes.reserveCapacity(1 + frame.places.count + frame.apps.count + frame.stars.count)
+    targets.reserveCapacity(frame.places.count + frame.apps.count + frame.stars.count)
+    arcs.reserveCapacity(frame.routes.count)
+    struct AppStyle {
+      let name: String
+      let star: SIMD3<Float>
+      let baseColor: SIMD3<Float>
+      let focused: Bool
+      let matchesSearch: Bool
+    }
+    let apps = Dictionary(
+      uniqueKeysWithValues: frame.apps.lazy.filter { !hidden.contains($0.id) }.map { app in
+        let rgb =
+          app.customColor.map(Palette.components) ?? Palette.rgb(app.color, accessible: alternate)
+        let style = AppStyle(
+          name: app.name, star: app.star, baseColor: Palette.linear(rgb),
+          focused: focused == nil || focused == app.id,
+          matchesSearch: search.isEmpty || app.name.localizedCaseInsensitiveContains(search))
+        return (app.id, style)
+      })
+    let places = Dictionary(
+      uniqueKeysWithValues: frame.places.indices.lazy.map { (frame.places[$0].id, $0) })
+    let stars = Dictionary(
+      uniqueKeysWithValues: frame.stars.indices.lazy.map { (frame.stars[$0].id, $0) })
     let home = (homeOverride ?? frame.home).sphere * 1.003
-    var visiblePlaces: Set<UInt64> = []
-    var visibleStars: Set<UInt64> = []
-    func color(_ app: AppRow, _ risk: Int, _ title: String) -> SIMD4<Float> {
-      let rgb =
-        Palette.risk(risk, alternate: alternate) ?? app.customColor.map(Palette.components)
-        ?? Palette.rgb(app.color, accessible: alternate)
-      let matches =
-        search.isEmpty || title.localizedCaseInsensitiveContains(search)
-        || app.name.localizedCaseInsensitiveContains(search)
-      let alpha: Float = (focused == nil || focused == app.id) && matches ? 1 : 0.15
-      return SIMD4(Palette.linear(rgb), alpha)
+    let homeLength = simd_length(home)
+    let homeDirection = home / homeLength
+    struct ArcEnd {
+      let position: SIMD3<Float>
+      let nodePosition: SIMD3<Float>
+      let basis: SIMD4<Float>
+    }
+    globeCurves = Array(repeating: GlobeCurve(), count: frame.places.count)
+    var arcEnds = [ArcEnd?](repeating: nil, count: frame.places.count)
+    var starAnchors = [SIMD3<Float>?](repeating: nil, count: frame.stars.count)
+    let highColor = Palette.linear(Palette.components(alternate ? 0xD55E00 : 0xFF4D4F))
+    let warningColor = Palette.linear(Palette.components(alternate ? 0xE69F00 : 0xF5A524))
+    let placeColor = Palette.linear(Palette.components(0xF2F5FA))
+    func riskColor(_ risk: Int, base: SIMD3<Float>) -> SIMD3<Float> {
+      if risk >= 3 { return highColor }
+      if risk == 2 { return warningColor }
+      return base
+    }
+    func color(_ app: AppStyle, _ risk: Int, _ title: String) -> SIMD4<Float> {
+      let highlighted =
+        app.focused && (app.matchesSearch || title.localizedCaseInsensitiveContains(search))
+      return SIMD4(riskColor(risk, base: app.baseColor), highlighted ? 1 : 0.15)
     }
     func appendRoute(
-      _ start: SIMD3<Float>, _ end: SIMD3<Float>, app: AppRow, risk: Int,
+      _ start: SIMD3<Float>, _ end: SIMD3<Float>, app: AppStyle, risk: Int,
       up: Float, down: Float, label: String, selected: Bool, star: Bool,
-      anchor: SIMD3<Float> = .zero
+      anchor: SIMD3<Float> = .zero, arcBasis: SIMD4<Float> = .zero, curveIndex: Int = 0
     ) {
       let width = min(7, 1.1 + log10(1 + (up + down) / 1000) * 0.65) + (selected ? 2 : 0)
       routes.append(
         RenderRoute(
           start: SIMD4(start, width), end: SIMD4(end, Float(risk)),
-          color: color(app, risk, label), rates: SIMD4(up, down, 0, star ? 1 : 0),
-          anchorStart: SIMD4(home, 0), anchorEnd: SIMD4(anchor, 0)))
+          color: color(app, risk, label), rates: SIMD4(up, down, Float(curveIndex), star ? 1 : 0),
+          anchorStart: star ? SIMD4(home, 0) : SIMD4(homeDirection, homeLength),
+          anchorEnd: star ? SIMD4(anchor, 0) : arcBasis))
     }
     for route in frame.routes {
-      guard !hidden.contains(route.app), let app = apps[route.app], let p = places[route.place]
+      guard let app = apps[route.app], let placeIndex = places[route.place]
       else { continue }
-      let position = p.coordinate.sphere * (p.kind == 5 ? 1.25 : (p.kind == 3 ? 1.05 : 1.003))
+      let p = frame.places[placeIndex]
+      let end: ArcEnd
+      if let cached = arcEnds[placeIndex] {
+        end = cached
+      } else {
+        let sphere = p.coordinate.sphere
+        let position = sphere * (p.kind == 5 ? 1.25 : (p.kind == 3 ? 1.05 : 1.003))
+        let radius = simd_length(position)
+        let direction = position / radius
+        let d = simd_clamp(simd_dot(homeDirection, direction), -1, 1)
+        var tangent = direction - d * homeDirection
+        if simd_length_squared(tangent) < 1e-9 {
+          tangent = simd_cross(
+            abs(homeDirection.y) < 0.9 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0), homeDirection)
+        }
+        end = ArcEnd(
+          position: position,
+          nodePosition: sphere * (p.kind == 5 ? 1.25 : (p.kind == 3 ? 1.05 : 1.006)),
+          basis: SIMD4(simd_normalize(tangent), acos(d)))
+        arcEnds[placeIndex] = end
+        globeCurves[placeIndex] = GlobeCurve(
+          start: SIMD4(homeDirection, homeLength), tangent: end.basis,
+          endRadius: SIMD4(radius, 0, 0, 0))
+      }
+      let position = end.position
       let label = "\(app.name) → \(p.label)"
       appendRoute(
         home, position, app: app, risk: route.risk, up: route.up, down: route.down,
-        label: label, selected: selection == .route(route.id), star: false)
+        label: label, selected: selection == .route(route.id), star: false,
+        arcBasis: end.basis, curveIndex: placeIndex)
       arcs.append(PickArc(start: home, end: position, selection: .route(route.id), label: label))
-      visiblePlaces.insert(p.id)
     }
     globeRouteCount = routes.count
     nodes.append(
       RenderNode(
         position: SIMD4(home, 12), color: SIMD4(Palette.linear(Palette.components(0x5CE1E6)), 1),
         style: SIMD4(1, 0, 0, 0)))
-    for p in frame.places where visiblePlaces.contains(p.id) {
-      let pos = p.coordinate.sphere * (p.kind == 5 ? 1.25 : (p.kind == 3 ? 1.05 : 1.006))
+    for (index, p) in frame.places.enumerated() {
+      guard let pos = arcEnds[index]?.nodePosition else { continue }
       let size = min(16, 6 + log10(1 + p.up + p.down)) + (selection == .place(p.id) ? 4 : 0)
       nodes.append(
         RenderNode(
           position: SIMD4(pos, size),
-          color: SIMD4(
-            Palette.linear(
-              Palette.risk(p.risk, alternate: alternate) ?? Palette.components(0xF2F5FA)), 1),
+          color: SIMD4(riskColor(p.risk, base: placeColor), 1),
           style: SIMD4(Float(p.kind), 0, Float(p.risk), 0)))
       targets.append(
         PickTarget(
           position: pos, selection: .place(p.id), label: p.label, star: false,
           coordinate: p.coordinate, rate: p.up + p.down, risk: p.risk))
     }
+    globeNodeCount = nodes.count
     for link in frame.links {
-      guard !hidden.contains(link.app), let app = apps[link.app], let star = stars[link.star] else {
-        continue
+      guard let app = apps[link.app], let starIndex = stars[link.star] else { continue }
+      let star = frame.stars[starIndex]
+      let anchor: SIMD3<Float>
+      if let cached = starAnchors[starIndex] {
+        anchor = cached
+      } else {
+        anchor = star.anchor.sphere * 1.002
+        starAnchors[starIndex] = anchor
       }
       appendRoute(
         app.star, star.position, app: app, risk: link.risk, up: link.up, down: link.down,
         label: star.label, selected: selection == .star(star.id), star: true,
-        anchor: star.anchor.sphere * 1.002)
-      visibleStars.insert(star.id)
+        anchor: anchor)
     }
-    for a in frame.apps where !hidden.contains(a.id) {
+    for a in frame.apps {
+      guard let app = apps[a.id] else { continue }
       nodes.append(
         RenderNode(
-          position: SIMD4(a.star, 14), color: color(a, 0, a.name), style: SIMD4(1, 1, 0, 0),
+          position: SIMD4(a.star, 14), color: color(app, 0, a.name), style: SIMD4(1, 1, 0, 0),
           anchor: SIMD4(home, 0)))
       targets.append(
         PickTarget(
           position: a.star, selection: .app(a.id), label: a.name, star: true, rate: a.up + a.down,
           risk: a.risk))
     }
-    for s in frame.stars where visibleStars.contains(s.id) {
+    for (index, s) in frame.stars.enumerated() {
+      guard let anchor = starAnchors[index] else { continue }
       nodes.append(
         RenderNode(
           position: SIMD4(s.position, 9), color: SIMD4(0.65, 0.84, 1, 1), style: SIMD4(0, 1, 0, 0),
-          anchor: SIMD4(s.anchor.sphere * 1.002, 0)))
+          anchor: SIMD4(anchor, 0)))
       targets.append(
         PickTarget(
           position: s.position, selection: .star(s.id), label: s.label, star: true,

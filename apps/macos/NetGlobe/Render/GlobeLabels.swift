@@ -12,6 +12,20 @@ private struct TextQuad {
     let size: CGSize
     let atlas: SIMD4<Float>
   }
+  private struct Measurement {
+    let line: CTLine
+    let descent: CGFloat
+    let width, height: Int
+    let size: CGSize
+  }
+  private static let attributes: [NSAttributedString.Key: Any] = [
+    NSAttributedString.Key(kCTFontAttributeName as String): NSFont.systemFont(
+      ofSize: 11, weight: .medium) as CTFont,
+    NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
+  ]
+  private static let ellipsis = CTLineCreateWithAttributedString(
+    NSAttributedString(string: "…", attributes: attributes) as CFAttributedString)
+  private var measurements: [String: Measurement] = [:]
   private let pipeline: MTLRenderPipelineState
   private let device: MTLDevice
   private var texture: MTLTexture?
@@ -20,7 +34,26 @@ private struct TextQuad {
   private var x = 0, y = 0, rowHeight = 0
   private var scale: CGFloat = 0
   private var previous: [Selection: Int] = [:]
-  func resetPlacement() { previous.removeAll(keepingCapacity: true) }
+  private struct LayoutKey: Equatable {
+    let stars: Bool
+    let camera: SIMD3<Float>
+    let pixels: SIMD2<Int>
+    let scale: CGFloat
+    let limit: Int
+    let selected, hovered: Selection?
+    let enabled: Bool
+  }
+  private var layoutKey: LayoutKey?
+  private var quads: [TextQuad] = []
+  private static let placementOrder = [
+    [0, 1, 2, 3], [1, 0, 2, 3], [2, 0, 1, 3], [3, 0, 1, 2],
+  ]
+
+  func invalidateLayout() { layoutKey = nil }
+  func resetPlacement() {
+    invalidateLayout()
+    previous.removeAll(keepingCapacity: true)
+  }
 
   init(device: MTLDevice, library: MTLLibrary) throws {
     self.device = device
@@ -42,6 +75,8 @@ private struct TextQuad {
     desc.storageMode = device.supportsFamily(.apple1) ? .shared : .managed
     desc.usage = .shaderRead
     guard let replacement = device.makeTexture(descriptor: desc) else { return false }
+    invalidateLayout()
+    if self.scale != scale { measurements.removeAll(keepingCapacity: true) }
     self.scale = scale
     texture = replacement
     cache = [:]
@@ -51,23 +86,29 @@ private struct TextQuad {
     return true
   }
 
-  private func glyphs(_ text: String) -> Label? {
-    if let saved = cache[text] { return saved }
-    let font = NSFont.systemFont(ofSize: 11, weight: .medium)
-    let attributes: [NSAttributedString.Key: Any] = [
-      NSAttributedString.Key(kCTFontAttributeName as String): font as CTFont,
-      NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
-    ]
-    let source = NSAttributedString(string: String(text.prefix(160)), attributes: attributes)
+  private func measure(_ text: String) -> Measurement {
+    if let saved = measurements[text] { return saved }
+    let source = NSAttributedString(string: String(text.prefix(160)), attributes: Self.attributes)
     let full = CTLineCreateWithAttributedString(source as CFAttributedString)
-    let ellipsis = CTLineCreateWithAttributedString(
-      NSAttributedString(string: "…", attributes: attributes) as CFAttributedString)
-    let line = CTLineCreateTruncatedLine(full, 232, .end, ellipsis) ?? full
+    let line = CTLineCreateTruncatedLine(full, 232, .end, Self.ellipsis) ?? full
     var ascent: CGFloat = 0
     var descent: CGFloat = 0
     let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
     let w = max(1, Int(ceil((CGFloat(width) + 6) * scale)))
     let h = max(1, Int(ceil((ascent + descent + 6) * scale)))
+    let value = Measurement(
+      line: line, descent: descent, width: w, height: h,
+      size: CGSize(width: CGFloat(w) / scale, height: CGFloat(h) / scale))
+    if measurements.count == 256 { measurements.removeAll(keepingCapacity: true) }
+    measurements[text] = value
+    return value
+  }
+
+  private func glyphs(_ text: String) -> Label? {
+    if let saved = cache[text] { return saved }
+    let measured = measure(text)
+    let w = measured.width
+    let h = measured.height
     guard w < dimension && h < dimension, let texture else { return nil }
     if x + w + 1 > dimension {
       x = 0
@@ -84,8 +125,8 @@ private struct TextQuad {
           space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
       else { return false }
       ctx.scaleBy(x: scale, y: scale)
-      ctx.textPosition = CGPoint(x: 3, y: 3 + descent)
-      CTLineDraw(line, ctx)
+      ctx.textPosition = CGPoint(x: 3, y: 3 + measured.descent)
+      CTLineDraw(measured.line, ctx)
       return true
     }
     guard painted else { return nil }
@@ -112,7 +153,7 @@ private struct TextQuad {
     }
     let div = Float(dimension)
     let entry = Label(
-      size: CGSize(width: CGFloat(w) / scale, height: CGFloat(h) / scale),
+      size: measured.size,
       atlas: SIMD4(Float(x) / div, Float(y) / div, Float(w) / div, Float(h) / div))
     cache[text] = entry
     x += w + 1
@@ -121,7 +162,7 @@ private struct TextQuad {
   }
 
   func draw(
-    command: MTLCommandBuffer, target: MTLTexture, scene: SceneGeometry, camera: OrbitCamera,
+    encoder: MTLRenderCommandEncoder, target: MTLTexture, scene: SceneGeometry, camera: OrbitCamera,
     stars: Bool, scale: CGFloat, limit: Int, selected: Selection?, hovered: Selection?,
     enabled: Bool
   ) {
@@ -131,35 +172,67 @@ private struct TextQuad {
     if self.scale != scale || y + rowHeight + 64 >= dimension || texture == nil {
       guard reset(scale) else { return }
     }
+    let key = LayoutKey(
+      stars: stars,
+      camera: stars
+        ? SIMD3(camera.starPan, camera.starRadius)
+        : SIMD3(camera.longitude, camera.latitude, camera.radius),
+      pixels: SIMD2(target.width, target.height), scale: scale, limit: limit, selected: selected,
+      hovered: hovered, enabled: enabled)
+    if layoutKey != key {
+      updateLayout(key: key, scene: scene, camera: camera)
+    }
+    guard !quads.isEmpty, let texture else { return }
+    encoder.setRenderPipelineState(pipeline)
+    encoder.setFragmentTexture(texture, index: 0)
+    quads.withUnsafeBytes { bytes in
+      guard let p = bytes.baseAddress else { return }
+      encoder.setVertexBytes(p, length: bytes.count, index: 0)
+    }
+    encoder.drawPrimitives(
+      type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: quads.count)
+  }
+
+  private func updateLayout(key: LayoutKey, scene: SceneGeometry, camera: OrbitCamera) {
     let bounds = CGRect(
-      x: 0, y: 0, width: CGFloat(target.width) / scale, height: CGFloat(target.height) / scale)
+      x: 0, y: 0, width: CGFloat(key.pixels.x) / key.scale,
+      height: CGFloat(key.pixels.y) / key.scale)
     let interior = bounds.insetBy(dx: 8, dy: 8)
     var occupied: [CGRect] = []
     var placed: [Selection: Int] = [:]
-    var quads: [TextQuad] = []
+    quads.removeAll(keepingCapacity: true)
     let candidates = scene.labelTargets
-    let important = candidates.filter { $0.selection == selected || $0.selection == hovered }
-    let others = enabled ? candidates : []
-    for t in important + others where t.star == stars && placed[t.selection] == nil {
-      if quads.count >= limit + important.count { break }
-      guard let p = camera.project(t.position, rect: bounds, star: stars), interior.contains(p),
-        let label = glyphs(t.label)
-      else { continue }
-      let w = label.size.width
-      let h = label.size.height
-      let offsets = [
-        CGPoint(x: 8, y: -h / 2), CGPoint(x: -w - 8, y: -h / 2), CGPoint(x: -w / 2, y: 8),
-        CGPoint(x: -w / 2, y: -h - 8),
-      ]
-      let order =
-        previous[t.selection].map { first in [first] + [0, 1, 2, 3].filter { $0 != first } } ?? [
-          0, 1, 2, 3,
-        ]
-      for i in order {
+    let important =
+      key.selected == nil && key.hovered == nil
+      ? [] : candidates.filter { $0.selection == key.selected || $0.selection == key.hovered }
+    let count = key.limit + important.count
+    occupied.reserveCapacity(count)
+    placed.reserveCapacity(count)
+    quads.reserveCapacity(count)
+    var allGlyphsReady = true
+    func place(_ t: PickTarget) {
+      guard t.star == key.stars, placed[t.selection] == nil,
+        let p = camera.project(t.position, rect: bounds, star: key.stars), interior.contains(p)
+      else { return }
+      let size = cache[t.label]?.size ?? measure(t.label).size
+      let w = size.width
+      let h = size.height
+      for i in Self.placementOrder[previous[t.selection] ?? 0] {
+        let offset: CGPoint
+        switch i {
+        case 0: offset = CGPoint(x: 8, y: -h / 2)
+        case 1: offset = CGPoint(x: -w - 8, y: -h / 2)
+        case 2: offset = CGPoint(x: -w / 2, y: 8)
+        default: offset = CGPoint(x: -w / 2, y: -h - 8)
+        }
         let box = CGRect(
-          origin: CGPoint(x: p.x + offsets[i].x, y: p.y + offsets[i].y), size: label.size)
+          origin: CGPoint(x: p.x + offset.x, y: p.y + offset.y), size: size)
         guard interior.contains(box), !occupied.contains(where: { $0.intersects(box) }) else {
           continue
+        }
+        guard let label = glyphs(t.label) else {
+          allGlyphsReady = false
+          return
         }
         occupied.append(box.insetBy(dx: -2, dy: -2))
         placed[t.selection] = i
@@ -170,21 +243,18 @@ private struct TextQuad {
         break
       }
     }
-    previous = placed
-    guard !quads.isEmpty, let texture else { return }
-    let pass = MTLRenderPassDescriptor()
-    pass.colorAttachments[0].texture = target
-    pass.colorAttachments[0].loadAction = .load
-    pass.colorAttachments[0].storeAction = .store
-    guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
-    encoder.setRenderPipelineState(pipeline)
-    encoder.setFragmentTexture(texture, index: 0)
-    quads.withUnsafeBytes { bytes in
-      guard let p = bytes.baseAddress else { return }
-      encoder.setVertexBytes(p, length: bytes.count, index: 0)
+    for t in important {
+      if quads.count >= count { break }
+      place(t)
     }
-    encoder.drawPrimitives(
-      type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: quads.count)
-    encoder.endEncoding()
+    if key.enabled {
+      for t in candidates {
+        if quads.count >= count { break }
+        place(t)
+      }
+    }
+    previous = placed
+    // A transient atlas or glyph allocation failure must be retried on the next draw.
+    layoutKey = allGlyphsReady ? key : nil
   }
 }

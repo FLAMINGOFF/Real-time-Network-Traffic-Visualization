@@ -121,16 +121,25 @@ final class PerfTests: XCTestCase {
     let window = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.title = "NetGlobe synthetic presentation test"
+    // An occluded window pauses the production renderer. Keep this opt-in run visible.
+    window.level = .floating
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     let renderer = GlobeSurface(frame: rect, device: device)
     _ = try XCTUnwrap(renderer.device)
     XCTAssertNil(renderer.failure)
     window.contentView = renderer
     window.center()
     window.makeKeyAndOrderFront(nil)
+    window.orderFrontRegardless()
+    // XCTest runs inside the GUI app. Its ordinary demo window would otherwise run
+    // a second Metal renderer alongside the stress scene on the same GPU.
+    let hostWindows = NSApp.windows.filter { $0 !== window && $0.isVisible && $0.canBecomeMain }
+    for host in hostWindows { host.orderOut(nil) }
     defer {
       renderer.isPaused = true
       renderer.timingObserver = nil
       window.close()
+      for host in hostWindows { host.orderFront(nil) }
     }
 
     let engine = EngineClient()
@@ -145,8 +154,10 @@ final class PerfTests: XCTestCase {
       home: nil, quality: "high", bloom: true, labels: true)
     renderer.timingObserver = { event in
       switch event {
-      case .draw(let id, let seq, let blend, let seconds):
-        draws[id] = DrawSample(id: id, sequence: seq, blend: blend, drawMs: seconds * 1000)
+      case .draw(let id, let seq, let blend, let seconds, let acquisition):
+        draws[id] = DrawSample(
+          id: id, sequence: seq, blend: blend, drawMs: seconds * 1000,
+          acquisitionMs: acquisition * 1000)
       case .gpu(let id, let seconds):
         if seconds > 0 { gpu[id] = seconds * 1000 }
       case .presented(let id, let time):
@@ -156,14 +167,21 @@ final class PerfTests: XCTestCase {
     let before = CACurrentMediaTime()
     let wallMinusMedia = Date().timeIntervalSince1970 - (CACurrentMediaTime() + before) / 2
     let started = CACurrentMediaTime()
+    var sceneUpdateMs: [Double] = []
+    var lastSequence = frame.sequence
     while CACurrentMediaTime() - started < 12 {
       if let next = await engine.frame(after: frame.sequence) { frame = next }
       producer[frame.sequence] = frame.timeUs
       let stars = (2.5..<9.5).contains(CACurrentMediaTime() - started)
+      let updateStart = CACurrentMediaTime()
       renderer.update(
         frame: frame, selection: nil, hidden: [], focused: nil, search: "", stars: stars,
         paused: false, reduced: false, autoRotate: false, alternate: false, reset: 1,
         home: nil, quality: "high", bloom: true, labels: true)
+      if frame.sequence != lastSequence {
+        sceneUpdateMs.append((CACurrentMediaTime() - updateStart) * 1000)
+        lastSequence = frame.sequence
+      }
       try await Task.sleep(for: .milliseconds(100))
     }
     renderer.isPaused = true
@@ -186,7 +204,8 @@ final class PerfTests: XCTestCase {
       displayHeight: Int(screen.frame.height * scale),
       displayHz: screen.maximumFramesPerSecond,
       lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
-      thermalState: ProcessInfo.processInfo.thermalState.rawValue, samples: samples)
+      thermalState: ProcessInfo.processInfo.thermalState.rawValue,
+      hiddenTestHostWindows: hostWindows.count, sceneUpdateMs: sceneUpdateMs, samples: samples)
     let data = try JSONEncoder().encode(raw)
     try data.write(to: build.appendingPathComponent("presented-stress.json"), options: .atomic)
     XCTAssertGreaterThan(samples.filter { $0.presented != nil }.count, 30)
@@ -204,7 +223,7 @@ final class PerfTests: XCTestCase {
 private struct DrawSample: Codable {
   let id, sequence: UInt64
   let blend: Float
-  let drawMs: Double
+  let drawMs, acquisitionMs: Double
   var gpuMs, presented, syntheticAgeMs: Double?
 }
 
@@ -213,5 +232,7 @@ private struct DrawableRun: Codable {
   let drawableWidth, drawableHeight, displayWidth, displayHeight, displayHz: Int
   let lowPowerMode: Bool
   let thermalState: Int
+  let hiddenTestHostWindows: Int
+  let sceneUpdateMs: [Double]
   let samples: [DrawSample]
 }

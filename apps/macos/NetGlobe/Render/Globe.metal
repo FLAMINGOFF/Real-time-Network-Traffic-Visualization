@@ -12,7 +12,7 @@ struct RouteGPU { float4 start, end, color, rates, anchorStart, anchorEnd; };
 struct NodeGPU { float4 position, color, style, anchor; };
 struct SkyVertex { float4 position [[position]]; float2 ndc; };
 struct Surface { float4 color [[color(0)]]; float depth [[depth(any)]]; };
-struct LineVertex { float4 position [[position]]; float4 color; float4 effects; float t; };
+struct LineVertex { float4 position [[position]]; half4 color [[flat]]; half2 directions [[flat]]; float t; };
 struct PointVertex { float4 position [[position]]; float size [[point_size]]; float4 color; float kind; };
 
 float3 rotate(float3 p, float4 r) {
@@ -36,8 +36,7 @@ float noise2(float2 p) {
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
 }
-fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
-                             texture2d<float> land [[texture(0)]]) {
+Surface shadeSky(SkyVertex in, constant Uniforms &u, texture2d<float> land) {
     float2 uv = in.ndc;
     float2 coord = in.position.xy / u.screen.z;
     float spark = step(0.992, noise2(floor(coord / 8.0)))
@@ -74,48 +73,90 @@ fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[b
     float4 cp = clip(hit,u);
     return {float4(mix(surface, space, fade), 1), (u.lens.w > .001 ? 1.0 : cp.z/cp.w)};
 }
-
-float3 curve(RouteGPU r, float t) {
-    if (r.rates.w > .5) return mix(r.start.xyz, r.end.xyz, t);
-    float3 a = normalize(r.start.xyz), b = normalize(r.end.xyz);
-    float d = clamp(dot(a, b), -1.0, 1.0), angle = acos(d);
-    float3 perp = b - d*a;
-    if (dot(perp,perp) < 1e-9) {
-        perp = cross(abs(a.y) < .9 ? float3(0,1,0) : float3(1,0,0), a);
-    }
-    float3 v = cos(t*angle)*a + sin(t*angle)*normalize(perp);
-    float height = mix(length(r.start.xyz), length(r.end.xyz), t);
-    return v * (height + (.035 + .19*angle/M_PI_F)*sin(t*M_PI_F));
+fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                             texture2d<float> land [[texture(0)]]) {
+    return shadeSky(in,u,land);
 }
-float4 pathClip(RouteGPU r, float t, constant Uniforms &u) {
-    float3 v = curve(r,t);
-    if (r.rates.w > .5) {
-        float3 target = v-u.starView.xyz;
-        float3 anchor = rotate(mix(r.anchorStart.xyz,r.anchorEnd.xyz,t),u.rotation);
-        v = u.options.z > .5 ? target : mix(anchor,target,u.lens.w);
-    } else { v = rotate(v,u.rotation); }
-    return clip(v,u);
+struct SkyLayer { float4 color [[color(0)]]; float depth [[color(1)]]; };
+fragment SkyLayer storeSky(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                           texture2d<float> land [[texture(0)]]) {
+    Surface result = shadeSky(in,u,land);
+    return {result.color,result.depth};
+}
+fragment Surface loadSky(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                         texture2d<half,access::read> color [[texture(0)]],
+                         texture2d<float,access::read> depth [[texture(1)]]) {
+    uint2 xy = uint2(in.position.xy);
+    return {float4(color.read(xy)), u.lens.w == 1 ? 1.0f : depth.read(xy).r};
+}
+
+
+struct GlobeCurve { float4 start, tangent, endRadius; };
+struct ProjectedArcPoint { float4 position; float2 normal; };
+float4 globeClip(GlobeCurve r, float t, constant Uniforms &u) {
+    float angle = r.tangent.w;
+    float3 v = cos(t*angle)*r.start.xyz + sin(t*angle)*r.tangent.xyz;
+    float height = mix(r.start.w, r.endRadius.x, t);
+    v *= height + (.035 + .19*angle/M_PI_F)*sin(t*M_PI_F);
+    return clip(rotate(v, u.rotation), u);
+}
+float2 ribbonNormal(float4 a, float4 b, constant Uniforms &u) {
+    float2 tangent = (b.xy/b.w - a.xy/a.w)*u.screen.xy;
+    return float2(-tangent.y,tangent.x)/max(length(tangent),.001);
+}
+kernel void projectGlobeArcs(constant Uniforms &u [[buffer(0)]],
+                             const device GlobeCurve *curves [[buffer(1)]],
+                             device ProjectedArcPoint *projected [[buffer(2)]],
+                             constant uint &count [[buffer(3)]],
+                             uint id [[thread_position_in_grid]]) {
+    if (id >= count) return;
+    uint stride = uint(u.options.x) + 1;
+    GlobeCurve curve = curves[id / stride];
+    float t = float(id % stride) / u.options.x;
+    projected[id] = {globeClip(curve,t,u),
+                     ribbonNormal(globeClip(curve,max(0.0,t-.01),u),
+                                  globeClip(curve,min(1.0,t+.01),u),u)};
+}
+LineVertex ribbon(RouteGPU r, uint side, float t, float4 p, float2 normal,
+                  float fade, constant Uniforms &u) {
+    p.xy += normal * (side == 0 ? -1.0 : 1.0) * max(r.start.w,2.0*u.options.y) * u.screen.z/u.screen.xy * p.w;
+    return {p,half4(float4(r.color.rgb,fade*r.color.a)),half2(step(float2(.001),r.rates.xy)),t};
 }
 vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
+    const device ProjectedArcPoint *projected [[buffer(2)]]) {
+    RouteGPU r = routes[instance];
+    uint step = vertexID / 2;
+    ProjectedArcPoint point = projected[uint(r.rates.z) * (uint(u.options.x) + 1) + step];
+    float t = float(step)/u.options.x;
+    float fade = u.options.z > .5 ? 1.0-u.lens.w : 1.0-smoothstep(0.0,.5,u.lens.w);
+    return ribbon(r,vertexID%2,t,point.position,point.normal,fade,u);
+}
+vertex LineVertex starLinkVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
     constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]]) {
     RouteGPU r = routes[instance];
-    float t = float(vertexID/2)/u.options.x;
-    float4 p = pathClip(r,t,u), a = pathClip(r,max(0.0,t-.01),u), b = pathClip(r,min(1.0,t+.01),u);
-    float2 tangent = (b.xy/b.w - a.xy/a.w)*u.screen.xy;
-    float2 normal = float2(-tangent.y,tangent.x)/max(length(tangent),.001);
-    p.xy += normal * (vertexID%2 == 0 ? -1.0 : 1.0) * max(r.start.w,2.0*u.options.y) * u.screen.z/u.screen.xy * p.w;
-    float fade = r.rates.w > .5 ? smoothstep(.5,1.0,u.lens.w) : 1.0-smoothstep(0.0,.5,u.lens.w);
-    if (u.options.z > .5) fade = r.rates.w > .5 ? u.lens.w : 1.0-u.lens.w;
-    float opacity = fade*r.color.a;
-    return {p,float4(r.color.rgb,opacity),float4(r.rates.xy,u.screen.w,r.end.w),t};
+    float3 a = r.start.xyz-u.starView.xyz, b = r.end.xyz-u.starView.xyz;
+    if (u.options.z <= .5) {
+        a = mix(rotate(r.anchorStart.xyz,u.rotation),a,u.lens.w);
+        b = mix(rotate(r.anchorEnd.xyz,u.rotation),b,u.lens.w);
+    }
+    float t = float(vertexID/2);
+    float fade = u.options.z > .5 ? u.lens.w : smoothstep(.5,1.0,u.lens.w);
+    // A star link is a straight ribbon in both coordinate systems. Its screen normal
+    // is constant, and perspective interpolation supplies t for the animated pulses.
+    float2 normal = ribbonNormal(clip(mix(a,b,max(0.0,t-.01)),u),clip(mix(a,b,min(1.0,t+.01)),u),u);
+    return ribbon(r,vertexID%2,t,clip(mix(a,b,t),u),normal,fade,u);
 }
-fragment float4 routeFragment(LineVertex in [[stage_in]]) {
-    float t = in.t, time = in.effects.z;
-    float up = pow(max(0.0, cos(2*M_PI_F*(3*t-time*.65))),18.0) * step(.001,in.effects.x);
-    float down = pow(max(0.0, cos(2*M_PI_F*(4*t+time*.52+.43))),22.0) * step(.001,in.effects.y);
-    float3 c = mix(in.color.rgb, float3(1.55,1.82,2.0), max(up,down)*.86);
-    float alpha = in.color.a*(.66+.34*max(up,down));
-    return float4(c*alpha,alpha);
+[[early_fragment_tests]] fragment half4 routeFragment(LineVertex in [[stage_in]],
+                                                       constant Uniforms &u [[buffer(0)]]) {
+    float t = in.t, time = u.screen.w;
+    float2 wave = max(float2(0), cos(2*M_PI_F*float2(3*t-time*.65, 4*t+time*.52+.43)));
+    float2 p2 = wave*wave, p4 = p2*p2, p8 = p4*p4;
+    float2 p18 = p8*p8*p2;
+    half pulse = half(max(p18.x * float(in.directions.x), p18.y*p4.y * float(in.directions.y)));
+    half3 c = mix(in.color.rgb, half3(1.55h,1.82h,2.0h), pulse*.86h);
+    half alpha = in.color.a*(.66h+.34h*pulse);
+    return half4(c*alpha,alpha);
 }
 vertex PointVertex nodeVertex(uint id [[vertex_id]], constant Uniforms &u [[buffer(0)]],
                               const device NodeGPU *nodes [[buffer(1)]]) {

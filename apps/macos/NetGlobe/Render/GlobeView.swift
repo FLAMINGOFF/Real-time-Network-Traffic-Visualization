@@ -31,7 +31,6 @@ struct GlobeView: NSViewRepresentable {
 
   func updateNSView(_ surface: GlobeSurface, context: Context) {
     surface.probe = model.presentation
-    surface.liveFrame = model.presentation.frame(model.frame)
     let focus: UInt32?
     if case .app(let id) = model.selection { focus = id } else { focus = model.filter.appId }
     surface.update(
@@ -46,16 +45,14 @@ struct GlobeView: NSViewRepresentable {
 @MainActor
 final class GlobeSurface: MTKView {
   enum TimingEvent: Sendable {
-    case draw(UInt64, UInt64, Float, Double)
+    case draw(UInt64, UInt64, Float, Double, acquisition: Double)
     case gpu(UInt64, Double)
     case presented(UInt64, Double)
   }
   // The performance XCTest attaches this observer only for its own visible window.
   var timingObserver: (@MainActor @Sendable (TimingEvent) -> Void)?
   private var measuredDraw: UInt64 = 0
-
-  private struct SceneKey: Equatable {
-    let seq: UInt64
+  private struct SceneOptions: Equatable, Sendable {
     let selection: Selection?
     let hidden: Set<UInt32>
     let focus: UInt32?
@@ -63,6 +60,31 @@ final class GlobeSurface: MTKView {
     let alternate: Bool
     let home: Coordinate?
   }
+  private struct SceneKey: Equatable, Sendable {
+    let session: Int
+    let seq: UInt64
+    let options: SceneOptions
+  }
+  private struct SceneRequest: Sendable {
+    let key: SceneKey
+    let frame: TrafficFrame
+    let probeFrame: PresentationProbe.Frame?
+
+    func build() -> SceneGeometry {
+      let event = AppSignposts.render.beginInterval(
+        "geometry", id: AppSignposts.render.makeSignpostID())
+      defer { AppSignposts.render.endInterval("geometry", event) }
+      let options = key.options
+      return SceneGeometry(
+        frame: frame, hidden: options.hidden, focused: options.focus, selection: options.selection,
+        alternate: options.alternate, search: options.search, homeOverride: options.home)
+    }
+  }
+  // One running producer and one replaceable request. Rendering reads only the installed scene.
+  private var pending: SceneRequest?
+  private var preparing = false
+  private var requestEpoch: UInt64 = 0
+  private var hasDrawnScene = false
   private var key: SceneKey?
   private var camera = OrbitCamera()
   private var resetKey = -1
@@ -90,12 +112,15 @@ final class GlobeSurface: MTKView {
   private var gpuSampleCount = 0
   private var gpuTimes: [(time: Double, duration: Double)] = []
   private var highContrast = false
-  private var scene: SceneGeometry?
+  private var scene: SceneGeometry? {
+    didSet { labelRenderer?.invalidateLayout() }
+  }
   private var commandQueue: MTLCommandQueue?
   private struct Pipelines {
-    let globe, routes, points: MTLRenderPipelineState
+    let globe, cachedSky, routes, links, points: MTLRenderPipelineState
   }
   private var pipelines: [Int: Pipelines] = [:]
+  private var skyCache: SkyCache?
   private var post: GlobePostProcessing?
   private var labelRenderer: GlobeLabels?
   private var drawLabels = true
@@ -103,13 +128,22 @@ final class GlobeSurface: MTKView {
   private var globeDepth: MTLDepthStencilState?
   private var overlayDepth: MTLDepthStencilState?
   private var texture: MTLTexture?
+  private struct ProjectionKey: Equatable {
+    let rotation: SIMD4<Float>
+    let lens: SIMD2<Float>
+    let pixels: SIMD2<Float>
+    let segments: Int
+  }
+  private var projectionKey: ProjectionKey?
+  private var projectArcs: MTLComputePipelineState?
+  private var curveBuffer, projectedBuffer: MTLBuffer?
   private var routeBuffer: MTLBuffer?
   private var pointBuffer: MTLBuffer?
   var failure: String?
   var onPick: ((Selection?) -> Void)?
   var onHover: ((String) -> Void)?
   weak var probe: PresentationProbe?
-  var liveFrame: PresentationProbe.Frame?
+  private var displayedProbeFrame: PresentationProbe.Frame?
 
   override init(frame: CGRect, device: MTLDevice?) {
     super.init(frame: frame, device: device)
@@ -166,9 +200,17 @@ final class GlobeSurface: MTKView {
       for count in [1, 4] where device.supportsTextureSampleCount(count) {
         pipelines[count] = try Pipelines(
           globe: pipeline("skyVertex", "skyFragment", samples: count, blend: false),
+          cachedSky: pipeline("skyVertex", "loadSky", samples: count, blend: false),
           routes: pipeline("routeVertex", "routeFragment", samples: count, blend: true),
+          links: pipeline("starLinkVertex", "routeFragment", samples: count, blend: true),
           points: pipeline("nodeVertex", "nodeFragment", samples: count, blend: true))
       }
+      guard let projection = library.makeFunction(name: "projectGlobeArcs") else {
+        failure = String(localized: "Metal or map resources are unavailable.")
+        return
+      }
+      projectArcs = try device.makeComputePipelineState(function: projection)
+      skyCache = try SkyCache(device: device, library: library)
       post = try GlobePostProcessing(device: device, library: library)
       labelRenderer = try GlobeLabels(device: device, library: library)
       let depth = MTLDepthStencilDescriptor()
@@ -254,18 +296,60 @@ final class GlobeSurface: MTKView {
       velocity = .zero
       focusTarget = nil
     }
-    let next = SceneKey(
-      seq: frame.sequence, selection: selection, hidden: hidden, focus: focused,
+    let options = SceneOptions(
+      selection: selection, hidden: hidden, focus: focused,
       search: search, alternate: alternate, home: home)
-    guard next != key else { return }
+    let next = SceneKey(session: probe?.session ?? 0, seq: frame.sequence, options: options)
+    let latest = pending?.key ?? key
+    guard next != latest else { return }
+    let request = SceneRequest(key: next, frame: frame, probeFrame: probe?.frame(frame))
+    if hasDrawnScene, window != nil, !isPaused, let latest,
+      next.session == latest.session, next.options == latest.options, next.seq > latest.seq
+    {
+      pending = request
+      if !preparing { startPreparing(request) }
+    } else {
+      // First frames, source changes, interactive edits and offscreen rendering are synchronous.
+      requestEpoch &+= 1
+      pending = nil
+      if next.session != key?.session || next.seq == 0 { hasDrawnScene = false }
+      install(request, geometry: request.build())
+    }
+  }
+
+  private func startPreparing(_ request: SceneRequest) {
+    preparing = true
+    let epoch = requestEpoch
+    Task.detached(priority: .userInitiated) { [weak self] in
+      let geometry = request.build()
+      await self?.finishedPreparing(request, epoch: epoch, geometry: geometry)
+    }
+  }
+
+  private func finishedPreparing(_ request: SceneRequest, epoch: UInt64, geometry: SceneGeometry) {
+    preparing = false
+    guard let latest = pending else { return }
+    if epoch == requestEpoch, request.key == latest.key {
+      pending = nil
+      install(request, geometry: geometry)
+      return
+    }
+    // Under sustained producer load, show completed ticks from the current filter and session
+    // before starting the newest one. Never reinstall a tick older than the displayed scene.
+    if epoch == requestEpoch, request.key.session == latest.key.session,
+      request.key.options == latest.key.options,
+      request.key.seq > (key?.seq ?? 0), request.key.seq < latest.key.seq
+    {
+      install(request, geometry: geometry)
+    }
+    startPreparing(latest)
+  }
+
+  @discardableResult
+  private func install(_ request: SceneRequest, geometry: SceneGeometry) -> Bool {
     let uploadInterval = AppSignposts.render.beginInterval(
       "upload", id: AppSignposts.render.makeSignpostID())
     defer { AppSignposts.render.endInterval("upload", uploadInterval) }
-    key = next
-    let geometry = SceneGeometry(
-      frame: frame, hidden: hidden, focused: focused, selection: selection,
-      alternate: alternate, search: search, homeOverride: home)
-    scene = geometry
     func upload<T>(_ array: [T]) -> MTLBuffer? {
       array.withUnsafeBytes { bytes in
         guard let device, let pointer = bytes.baseAddress, !bytes.isEmpty else { return nil }
@@ -276,16 +360,33 @@ final class GlobeSurface: MTKView {
         return buffer
       }
     }
-    routeBuffer = upload(geometry.routes)
-    pointBuffer = upload(geometry.nodes)
+    let curvesChanged = scene?.globeCurves != geometry.globeCurves || curveBuffer == nil
+    let nextCurves = curvesChanged ? upload(geometry.globeCurves) : curveBuffer
+    let nextRoutes = upload(geometry.routes)
+    let nextPoints = upload(geometry.nodes)
+    guard geometry.globeCurves.isEmpty || nextCurves != nil,
+      geometry.routes.isEmpty || nextRoutes != nil, geometry.nodes.isEmpty || nextPoints != nil
+    else { return false }
+    if curvesChanged { projectionKey = nil }
+    curveBuffer = nextCurves
+    routeBuffer = nextRoutes
+    pointBuffer = nextPoints
+    scene = geometry
+    key = request.key
+    displayedProbeFrame = request.probeFrame
+    return true
   }
 
   override func draw(_ dirtyRect: NSRect) {
+    let started = timingObserver == nil ? 0 : CACurrentMediaTime()
+    guard let drawable = currentDrawable else { return }
+    render(drawable, started: started)
+  }
+
+  private func render(_ drawable: CAMetalDrawable, started: Double) {
     let observer = timingObserver
-    let started = observer == nil ? 0 : CACurrentMediaTime()
-    guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
-      let command = commandQueue?.makeCommandBuffer()
-    else { return }
+    guard let command = commandQueue?.makeCommandBuffer() else { return }
+    let acquisition = observer == nil ? 0 : CACurrentMediaTime() - started
     let draw = AppSignposts.render.beginInterval("draw", id: AppSignposts.render.makeSignpostID())
     defer { AppSignposts.render.endInterval("draw", draw) }
     let now = ProcessInfo.processInfo.systemUptime
@@ -316,11 +417,13 @@ final class GlobeSurface: MTKView {
     }
     guard
       encode(
-        command: command, pass: pass, size: drawableSize,
+        command: command, target: drawable.texture, size: drawableSize,
         scale: Float(window?.backingScaleFactor ?? 1),
         blend: blend, time: clock)
     else { return }
-    let frameForProbe = liveFrame.flatMap { probe?.needsDisplayTime($0) == true ? $0 : nil }
+    let frameForProbe = displayedProbeFrame.flatMap {
+      probe?.needsDisplayTime($0) == true ? $0 : nil
+    }
     if frameForProbe != nil || (AppSignposts.launch != nil && (key?.seq ?? 0) > 0) {
       let currentProbe = probe
       drawable.addPresentedHandler { @Sendable presented in
@@ -358,8 +461,12 @@ final class GlobeSurface: MTKView {
       }
     }
     command.commit()
+    if (key?.seq ?? 0) > 0 { hasDrawnScene = true }
     if let observer {
-      observer(.draw(measuredDraw, key?.seq ?? 0, blend, CACurrentMediaTime() - started))
+      observer(
+        .draw(
+          measuredDraw, key?.seq ?? 0, blend, CACurrentMediaTime() - started,
+          acquisition: acquisition))
     }
   }
 
@@ -390,15 +497,44 @@ final class GlobeSurface: MTKView {
     }
   }
 
+  // All apps flying to the same place use the same centerline and screen normal.
+  // Retain that projection until the camera, tessellation, viewport or curves change.
+  private func project(_ uniforms: inout Uniforms, command: MTLCommandBuffer) -> Bool {
+    guard let device, let projectArcs, let curveBuffer, let scene else { return false }
+    let key = ProjectionKey(
+      rotation: uniforms.rotation, lens: SIMD2(uniforms.lens.x, uniforms.lens.y),
+      pixels: SIMD2(uniforms.screen.x, uniforms.screen.y), segments: arcSegments)
+    if projectionKey == key { return true }
+    var count = UInt32(scene.globeCurves.count * (arcSegments + 1))
+    // Metal aligns float4 + float2 to two float4 slots.
+    let size = Int(count) * 2 * MemoryLayout<SIMD4<Float>>.stride
+    if (projectedBuffer?.length ?? 0) < size {
+      projectedBuffer = device.makeBuffer(length: size, options: .storageModePrivate)
+    }
+    guard let projectedBuffer, let kernel = command.makeComputeCommandEncoder() else {
+      return false
+    }
+    kernel.setComputePipelineState(projectArcs)
+    kernel.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+    kernel.setBuffer(curveBuffer, offset: 0, index: 1)
+    kernel.setBuffer(projectedBuffer, offset: 0, index: 2)
+    kernel.setBytes(&count, length: MemoryLayout<UInt32>.stride, index: 3)
+    let width = projectArcs.threadExecutionWidth
+    kernel.dispatchThreadgroups(
+      MTLSize(width: (Int(count) + width - 1) / width, height: 1, depth: 1),
+      threadsPerThreadgroup: MTLSize(width: width, height: 1, depth: 1))
+    kernel.endEncoding()
+    projectionKey = key
+    return true
+  }
+
   private func encode(
-    command: MTLCommandBuffer, pass: MTLRenderPassDescriptor, size: CGSize, scale: Float,
+    command: MTLCommandBuffer, target: MTLTexture, size: CGSize, scale: Float,
     blend: Float, time: Float
   ) -> Bool {
     guard let pipeline = pipelines[samples], let texture, let post,
-      let target = pass.colorAttachments[0].texture,
       let scenePass = post.begin(
-        width: target.width, height: target.height, samples: samples, bloomLevels: bloomLevels),
-      let encoder = command.makeRenderCommandEncoder(descriptor: scenePass)
+        width: target.width, height: target.height, samples: samples, bloomLevels: bloomLevels)
     else { return false }
     var uniforms = Uniforms(
       rotation: camera.rotation,
@@ -409,47 +545,75 @@ final class GlobeSurface: MTKView {
         Float(size.width), Float(size.height), scale, time),
       options: SIMD4(Float(arcSegments), highContrast ? 1 : 0, reduced ? 1 : 0, 0),
       starView: SIMD4(camera.starPan.x, camera.starPan.y, 0, 0))
+    let drawGlobeRoutes = blend < (reduced ? 1 : 0.5) && (scene?.globeRouteCount ?? 0) > 0
+    if drawGlobeRoutes && !project(&uniforms, command: command) { return false }
+    let sky = skyCache?.textures(
+      command: command, uniforms: &uniforms, land: texture, target: target)
+    guard let encoder = command.makeRenderCommandEncoder(descriptor: scenePass) else {
+      projectionKey = nil
+      return false
+    }
     encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-    encoder.setRenderPipelineState(pipeline.globe)
+    encoder.setRenderPipelineState(sky == nil ? pipeline.globe : pipeline.cachedSky)
     encoder.setDepthStencilState(globeDepth)
-    encoder.setFragmentTexture(texture, index: 0)
+    encoder.setFragmentTexture(sky?.color ?? texture, index: 0)
+    if let sky { encoder.setFragmentTexture(sky.depth, index: 1) }
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.setDepthStencilState(overlayDepth)
     if let scene, let routeBuffer, !scene.routes.isEmpty {
-      encoder.setRenderPipelineState(pipeline.routes)
       encoder.setVertexBuffer(routeBuffer, offset: 0, index: 1)
-      func draw(_ range: Range<Int>) {
+      func draw(_ range: Range<Int>, segments: Int, style: MTLRenderPipelineState) {
         let count = arcSegments == 32 ? min(2000, range.count) : range.count
         if count > 0 {
+          encoder.setRenderPipelineState(style)
           encoder.drawPrimitives(
             type: .triangleStrip, vertexStart: 0,
-            vertexCount: 2 * (arcSegments + 1), instanceCount: count,
+            vertexCount: 2 * (segments + 1), instanceCount: count,
             baseInstance: range.upperBound - count)
         }
       }
-      if blend < 1 { draw(0..<scene.globeRouteCount) }
-      if blend > 0 { draw(scene.globeRouteCount..<scene.routes.count) }
+      // The shader fades flight arcs out before the straight star links fade in.
+      if drawGlobeRoutes {
+        encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
+        draw(0..<scene.globeRouteCount, segments: arcSegments, style: pipeline.routes)
+      }
+      if blend > (reduced ? 0 : 0.5) {
+        draw(scene.globeRouteCount..<scene.routes.count, segments: 1, style: pipeline.links)
+      }
     }
     if let scene, let pointBuffer, !scene.nodes.isEmpty {
       encoder.setRenderPipelineState(pipeline.points)
       encoder.setVertexBuffer(pointBuffer, offset: 0, index: 1)
-      encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.nodes.count)
+      let start = blend >= (reduced ? 1 : 0.3) ? scene.globeNodeCount : 0
+      let end = blend > 0 ? scene.nodes.count : scene.globeNodeCount
+      if end > start {
+        encoder.drawPrimitives(type: .point, vertexStart: start, vertexCount: end - start)
+      }
     }
     encoder.endEncoding()
-    guard post.finish(command, target: target) else { return false }
+    guard let final = post.compositeScene(command, target: target) else {
+      projectionKey = nil
+      return false
+    }
     if let scene, blend == 0 || blend == 1 {
       let limit = blend == 1 ? 20 : (arcSegments >= 64 ? 12 : (arcSegments >= 48 ? 8 : 4))
       labelRenderer?.draw(
-        command: command, target: target, scene: scene, camera: camera,
-        stars: blend == 1, scale: CGFloat(scale), limit: limit, selected: key?.selection,
+        encoder: final, target: target, scene: scene, camera: camera,
+        stars: blend == 1, scale: CGFloat(scale), limit: limit, selected: key?.options.selection,
         hovered: hovered, enabled: drawLabels)
     }
+    final.endEncoding()
     return true
   }
 
   #if DEBUG
     func renderSnapshot(blend: Float, time: Float) throws -> CGImage {
+      if let latest = pending {
+        requestEpoch &+= 1
+        pending = nil
+        guard install(latest, geometry: latest.build()) else { throw SnapshotError.allocation }
+      }
       labelRenderer?.resetPlacement()
       let width = 1600
       let height = 1000
@@ -466,16 +630,15 @@ final class GlobeSurface: MTKView {
       guard let buffer = device.makeBuffer(length: row * height, options: options) else {
         throw SnapshotError.allocation
       }
-      let pass = MTLRenderPassDescriptor()
-      pass.colorAttachments[0].texture = target
-      pass.colorAttachments[0].loadAction = .clear
-      pass.colorAttachments[0].storeAction = .store
       guard
         encode(
-          command: command, pass: pass, size: CGSize(width: width, height: height), scale: 1,
+          command: command, target: target, size: CGSize(width: width, height: height), scale: 1,
           blend: blend, time: time),
         let blit = command.makeBlitCommandEncoder()
-      else { throw SnapshotError.encoding }
+      else {
+        projectionKey = nil
+        throw SnapshotError.encoding
+      }
       blit.copy(
         from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
         sourceSize: MTLSize(width: width, height: height, depth: 1), to: buffer,
@@ -485,7 +648,10 @@ final class GlobeSurface: MTKView {
       blit.endEncoding()
       command.commit()
       command.waitUntilCompleted()
-      if let error = command.error { throw error }
+      if let error = command.error {
+        projectionKey = nil
+        throw error
+      }
       let data = Data(bytes: buffer.contents(), count: row * height)
       let bitmap = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(
         .byteOrder32Little)
@@ -656,5 +822,88 @@ final class GlobeSurface: MTKView {
       default: super.keyDown(with: event)
       }
     }
+  }
+}
+
+// The analytic sky is independent of traffic, selection and the animation clock.
+// Reuse its full-resolution linear color and depth only while its inputs agree.
+@MainActor private final class SkyCache {
+  struct Layer {
+    let color: MTLTexture
+    let depth: MTLTexture
+  }
+
+  private struct Key: Equatable {
+    let rotation, lens, options: SIMD4<Float>
+    let screen: SIMD3<Float>
+  }
+
+  private let device: MTLDevice
+  private let pipeline: MTLRenderPipelineState
+  private var lastRequested: Key?
+  private var stored: Key?
+  private var layer: Layer?
+  private var writer: MTLCommandBuffer?
+
+  init(device: MTLDevice, library: MTLLibrary) throws {
+    self.device = device
+    let desc = MTLRenderPipelineDescriptor()
+    desc.vertexFunction = library.makeFunction(name: "skyVertex")
+    desc.fragmentFunction = library.makeFunction(name: "storeSky")
+    desc.colorAttachments[0].pixelFormat = .rgba16Float
+    desc.colorAttachments[1].pixelFormat = .r32Float
+    pipeline = try device.makeRenderPipelineState(descriptor: desc)
+  }
+
+  func textures(
+    command: MTLCommandBuffer, uniforms: inout Uniforms, land: MTLTexture,
+    target: MTLTexture
+  ) -> Layer? {
+    let stars = uniforms.lens.w == 1
+    guard stars || uniforms.lens.w == 0 else { return nil }
+    let key = Key(
+      rotation: stars ? .zero : uniforms.rotation,
+      lens: stars ? SIMD4(0, 0, 0, 1) : uniforms.lens,
+      options: stars ? .zero : uniforms.options,
+      screen: SIMD3(uniforms.screen.x, uniforms.screen.y, uniforms.screen.z))
+    if stored == key, let layer {
+      if writer?.status == .completed { writer = nil }
+      if writer?.status != .notEnqueued && writer?.status != .error { return layer }
+    }
+    // Leave moving cameras on the original single-pass path. Begin caching
+    // when two successive frames request the same stationary background.
+    if lastRequested != key {
+      lastRequested = key
+      return nil
+    }
+    if layer?.color.width != target.width || layer?.color.height != target.height {
+      func texture(_ format: MTLPixelFormat) -> MTLTexture? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+          pixelFormat: format, width: target.width, height: target.height, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .private
+        return device.makeTexture(descriptor: descriptor)
+      }
+      guard let color = texture(.rgba16Float), let depth = texture(.r32Float) else { return nil }
+      layer = Layer(color: color, depth: depth)
+      stored = nil
+    }
+    guard let layer else { return nil }
+    let pass = MTLRenderPassDescriptor()
+    for (index, texture) in [layer.color, layer.depth].enumerated() {
+      let attachment = pass.colorAttachments[index]!
+      attachment.texture = texture
+      attachment.loadAction = .dontCare
+      attachment.storeAction = .store
+    }
+    guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+    encoder.setRenderPipelineState(pipeline)
+    encoder.setFragmentTexture(land, index: 0)
+    encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    encoder.endEncoding()
+    writer = command
+    stored = key
+    return layer
   }
 }
