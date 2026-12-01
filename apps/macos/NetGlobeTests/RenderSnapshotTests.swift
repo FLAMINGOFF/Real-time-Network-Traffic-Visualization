@@ -116,6 +116,84 @@ final class RenderSnapshotTests: XCTestCase {
   }
 
   @MainActor
+  func testPreparedStarLabelMatchesSynchronousRenderingAndRejectsOtherScales() async throws {
+    guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal unavailable") }
+    let library = try XCTUnwrap(device.makeDefaultLibrary())
+    let queue = try XCTUnwrap(device.makeCommandQueue())
+    let direct = try GlobeLabels(device: device, library: library)
+    let staged = try GlobeLabels(device: device, library: library)
+    let camera = OrbitCamera()
+
+    func geometry(_ name: String) -> SceneGeometry {
+      var frame = TrafficFrame(sequence: 1)
+      frame.apps = [
+        AppRow(
+          id: 1, name: name, group: "test", iconPath: "", color: 1, up: 1, down: 1,
+          flows: 1, risk: 0, spark: [], star: .zero)
+      ]
+      return SceneGeometry(
+        frame: frame, hidden: [], focused: nil, selection: nil,
+        alternate: false, search: "", homeOverride: nil)
+    }
+
+    func draw(_ labels: GlobeLabels, _ scene: SceneGeometry, at scale: CGFloat) throws -> Data {
+      let width = 640
+      let height = 400
+      let stride = width * 4
+      let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
+      descriptor.usage = .renderTarget
+      descriptor.storageMode = .private
+      let target = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+      let pass = MTLRenderPassDescriptor()
+      pass.colorAttachments[0].texture = target
+      pass.colorAttachments[0].loadAction = .clear
+      pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+      pass.colorAttachments[0].storeAction = .store
+      let command = try XCTUnwrap(queue.makeCommandBuffer())
+      let encoder = try XCTUnwrap(command.makeRenderCommandEncoder(descriptor: pass))
+      labels.invalidateLayout()
+      labels.draw(
+        encoder: encoder, target: target, scene: scene, camera: camera, stars: true,
+        scale: scale, limit: 20, selected: nil, hovered: nil, enabled: true)
+      encoder.endEncoding()
+      let bytes = try XCTUnwrap(
+        device.makeBuffer(length: stride * height, options: .storageModeShared))
+      let blit = try XCTUnwrap(command.makeBlitCommandEncoder())
+      blit.copy(
+        from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: .init(x: 0, y: 0, z: 0),
+        sourceSize: .init(width: width, height: height, depth: 1), to: bytes,
+        destinationOffset: 0, destinationBytesPerRow: stride,
+        destinationBytesPerImage: stride * height)
+      blit.endEncoding()
+      command.commit()
+      command.waitUntilCompleted()
+      XCTAssertEqual(command.status, .completed)
+      return Data(bytes: bytes.contents(), count: stride * height)
+    }
+
+    let before = geometry("Existing")
+    _ = try draw(direct, before, at: 2)
+    _ = try draw(staged, before, at: 2)
+    let text = "新しい接続 • Café 42"
+    let next = geometry(text)
+    let request = try XCTUnwrap(staged.preparation(camera: camera))
+    let prepared = await Task.detached { request.rasterize(next) }.value
+    let bitmap = try XCTUnwrap(prepared.bitmap(for: text, scale: 2))
+    XCTAssertEqual(bitmap.size.width * 2, CGFloat(bitmap.width))
+    XCTAssertEqual(bitmap.size.height * 2, CGFloat(bitmap.height))
+    XCTAssertEqual(bitmap.pixels.count, bitmap.width * bitmap.height * 2)
+    XCTAssertNil(prepared.bitmap(for: text, scale: 1))
+    staged.install(prepared)
+    let expected2x = try draw(direct, next, at: 2)
+    XCTAssertTrue(expected2x.contains { $0 != 0 })
+    XCTAssertTrue(try draw(staged, next, at: 2) == expected2x)
+    let expected1x = try draw(direct, next, at: 1)
+    XCTAssertNotEqual(expected2x, expected1x)
+    XCTAssertTrue(try draw(staged, next, at: 1) == expected1x)
+  }
+
+  @MainActor
   private func surface() throws -> GlobeSurface {
     guard let gpu = MTLCreateSystemDefaultDevice() else {
       throw XCTSkip("Metal device unavailable")

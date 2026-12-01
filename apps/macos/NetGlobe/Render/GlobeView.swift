@@ -472,18 +472,22 @@ final class GlobeSurface: MTKView {
   private func startPreparing(_ request: SceneRequest) {
     preparing = true
     let epoch = requestEpoch
+    let text = stars && blend == 1 && drawLabels ? labelRenderer?.preparation(camera: camera) : nil
     Task.detached(priority: .userInitiated) { [weak self] in
       let geometry = request.build()
-      await self?.finishedPreparing(request, epoch: epoch, geometry: geometry)
+      let labels = text?.rasterize(geometry)
+      await self?.finishedPreparing(request, epoch: epoch, geometry: geometry, labels: labels)
     }
   }
 
-  private func finishedPreparing(_ request: SceneRequest, epoch: UInt64, geometry: SceneGeometry) {
+  private func finishedPreparing(
+    _ request: SceneRequest, epoch: UInt64, geometry: SceneGeometry, labels: GlobeLabels.Prepared?
+  ) {
     preparing = false
     guard let latest = pending else { return }
     if epoch == requestEpoch, request.key == latest.key {
       pending = nil
-      install(request, geometry: geometry)
+      install(request, geometry: geometry, labels: labels)
       return
     }
     // Under sustained producer load, show completed ticks from the current filter and session
@@ -492,7 +496,7 @@ final class GlobeSurface: MTKView {
       request.key.options == latest.key.options,
       request.key.seq > (key?.seq ?? 0), request.key.seq < latest.key.seq
     {
-      install(request, geometry: geometry)
+      install(request, geometry: geometry, labels: labels)
     }
     startPreparing(latest)
   }
@@ -519,7 +523,9 @@ final class GlobeSurface: MTKView {
   }
 
   @discardableResult
-  private func install(_ request: SceneRequest, geometry: SceneGeometry) -> Bool {
+  private func install(
+    _ request: SceneRequest, geometry: SceneGeometry, labels: GlobeLabels.Prepared? = nil
+  ) -> Bool {
     let uploadInterval = AppSignposts.render.beginInterval(
       "upload", id: AppSignposts.render.makeSignpostID())
     defer { AppSignposts.render.endInterval("upload", uploadInterval) }
@@ -538,6 +544,7 @@ final class GlobeSurface: MTKView {
     routeBuffer = nextRoutes
     pointBuffer = nextPoints
     scene = geometry
+    labelRenderer?.install(labels)
     key = request.key
     displayedProbeFrame = request.probeFrame
     return true
