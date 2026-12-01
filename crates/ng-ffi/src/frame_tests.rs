@@ -96,7 +96,9 @@ fn changing_table_order_and_sparse_churn_match_ordered_frames_byte_for_byte() {
             r.app_id = (id % 4) as u32;
             r.app = format!("app-{}", r.app_id);
             r.group_key = format!("path:/app-{}", r.app_id);
-            r.city = Some(format!("city-{}", id % 7));
+            // Four sockets initially share each route, so subsequent frames hit
+            // cached slots while other members change identity and style.
+            r.city = Some(format!("city-{}", id % 4));
             r.registrable = Some(format!("service-{}.example", id % 5));
             r.up_bps = 1.1_f64.powi((id % 65) as i32);
             r.bytes_up = id * 100;
@@ -148,6 +150,9 @@ fn changing_table_order_and_sparse_churn_match_ordered_frames_byte_for_byte() {
             )
         });
         let changed = table.build_with_revision(inputs, header(now), filter);
+        if tick == 0 {
+            assert!(table.live_order.len() < count);
+        }
         assert_eq!(
             super::replay_golden::byte_hash(&changed),
             super::replay_golden::byte_hash(&ordered),

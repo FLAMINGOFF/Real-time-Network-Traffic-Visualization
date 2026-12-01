@@ -46,8 +46,11 @@ def build(checkout, dest):
 def machine():
     host = {"machine": platform.machine(), "os": platform.platform()}
     if platform.system() == "Darwin":
+        lines = output(["pmset", "-g", "batt"]).splitlines()
         host.update(cpu=output(["sysctl", "-n", "machdep.cpu.brand_string"]),
+                    model=output(["sysctl", "-n", "hw.model"]),
                     memoryBytes=int(output(["sysctl", "-n", "hw.memsize"])),
+                    powerSource=lines[0] if lines else None,
                     osBuild=output(["sw_vers", "-buildVersion"]))
     return host
 

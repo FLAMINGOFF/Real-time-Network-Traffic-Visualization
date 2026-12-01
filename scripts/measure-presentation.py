@@ -22,14 +22,19 @@ def percentiles(values):
 def summarize(data):
     modes = {}
     shown = sorted((r for r in data["samples"] if "presented" in r), key=lambda r: r["presented"])
-    first = {}
-    previous = None
-    for row in shown:
-        mode = {0: "globe", 1: "stars"}.get(row["blend"], "transition")
-        metrics = modes.setdefault(mode, {"draw": [], "gpu": [], "interval": [], "engineToDisplay": []})
+    def mode(row):
+        return {0: "globe", 1: "stars"}.get(row["blend"], "transition")
+
+    for row in data["samples"]:
+        metrics = modes.setdefault(mode(row), {"draw": [], "gpu": [], "interval": [], "engineToDisplay": []})
         metrics["draw"].append(row["drawMs"])
         if "gpuMs" in row:
             metrics["gpu"].append(row["gpuMs"])
+
+    first = {}
+    previous = None
+    for row in shown:
+        metrics = modes[mode(row)]
         if previous is not None:
             metrics["interval"].append((row["presented"] - previous) * 1000)
         previous = row["presented"]
@@ -43,7 +48,7 @@ def summarize(data):
             "modes": {m:{k:percentiles(v) for k,v in metrics.items()} for m,metrics in modes.items()}}
 
 
-def display(xctestrun):
+def display(xctestrun, configuration):
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
     marker = build / "measure-drawables"
@@ -52,9 +57,19 @@ def display(xctestrun):
     if xctestrun:
         command = ["xcodebuild", "test-without-building", "-xctestrun", str(xctestrun.resolve())]
     else:
-        subprocess.run(["make", "project"], cwd=ROOT, check=True)
+        subprocess.run(["make", f"CONFIGURATION={configuration}", "project"], cwd=ROOT, check=True)
         command = ["xcodebuild", "test", "-project", "apps/macos/NetGlobe.xcodeproj",
-                   "-scheme", "NetGlobe", "-configuration", "Debug", "-derivedDataPath", "build/DerivedData"]
+                   "-scheme", "NetGlobe", "-configuration", configuration]
+        if configuration == "Release":
+            # Existing snapshot tests import the testable module and its DEBUG-only helpers.
+            # Both the app's Swift optimization level and Rust configuration remain Release.
+            command.extend(["-derivedDataPath", "build/PerformanceDerivedData",
+                            "ENABLE_TESTABILITY=YES", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG",
+                            "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=",
+                            "ENABLE_HARDENED_RUNTIME=NO",
+                            "ARCHS=" + os.uname().machine, "ONLY_ACTIVE_ARCH=YES"])
+        else:
+            command.extend(["-derivedDataPath", "build/DerivedData"])
     # Exclusive creation keeps simultaneous GUI tests from claiming the same samples.
     with marker.open("x"):
         pass
@@ -112,6 +127,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     draw = sub.add_parser("display")
+    draw.add_argument("--configuration", choices=("Release", "Debug"), default="Release")
     draw.add_argument("--xctestrun", type=Path, help="Use an already built native test product")
     summ = sub.add_parser("summarize")
     summ.add_argument("raw", type=Path)
@@ -120,7 +136,7 @@ if __name__ == "__main__":
     cold.add_argument("--samples", type=int, choices=range(1, 21), default=3)
     args = parser.parse_args()
     if args.command == "display":
-        display(args.xctestrun)
+        display(args.xctestrun, args.configuration)
     elif args.command == "summarize":
         print(json.dumps(summarize(json.loads(args.raw.read_text())), indent=2))
     else:

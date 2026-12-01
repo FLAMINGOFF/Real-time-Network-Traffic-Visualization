@@ -156,10 +156,10 @@ final class PerfTests: XCTestCase {
     let before = CACurrentMediaTime()
     let wallMinusMedia = Date().timeIntervalSince1970 - (CACurrentMediaTime() + before) / 2
     let started = CACurrentMediaTime()
-    while CACurrentMediaTime() - started < 9 {
+    while CACurrentMediaTime() - started < 12 {
       if let next = await engine.frame(after: frame.sequence) { frame = next }
       producer[frame.sequence] = frame.timeUs
-      let stars = Int((CACurrentMediaTime() - started) / 2) % 2 != 0
+      let stars = (2.5..<9.5).contains(CACurrentMediaTime() - started)
       renderer.update(
         frame: frame, selection: nil, hidden: [], focused: nil, search: "", stars: stars,
         paused: false, reduced: false, autoRotate: false, alternate: false, reset: 1,
@@ -181,14 +181,22 @@ final class PerfTests: XCTestCase {
     }
     let raw = DrawableRun(
       gpu: device.name, drawableWidth: Int(renderer.drawableSize.width),
-      drawableHeight: Int(renderer.drawableSize.height), displayHz: screen.maximumFramesPerSecond,
+      drawableHeight: Int(renderer.drawableSize.height),
+      displayWidth: Int(screen.frame.width * scale),
+      displayHeight: Int(screen.frame.height * scale),
+      displayHz: screen.maximumFramesPerSecond,
       lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
       thermalState: ProcessInfo.processInfo.thermalState.rawValue, samples: samples)
     let data = try JSONEncoder().encode(raw)
     try data.write(to: build.appendingPathComponent("presented-stress.json"), options: .atomic)
     XCTAssertGreaterThan(samples.filter { $0.presented != nil }.count, 30)
     XCTAssertGreaterThan(samples.filter { $0.gpuMs != nil }.count, 30)
-    XCTAssertTrue(samples.contains { $0.blend == 1 })
+    for group in [
+      samples.filter { $0.blend == 0 }, samples.filter { $0.blend == 1 },
+      samples.filter { $0.blend > 0 && $0.blend < 1 },
+    ] {
+      XCTAssertGreaterThan(group.filter { $0.presented != nil }.count, 30)
+    }
   }
 
 }
@@ -202,7 +210,7 @@ private struct DrawSample: Codable {
 
 private struct DrawableRun: Codable {
   let gpu: String
-  let drawableWidth, drawableHeight, displayHz: Int
+  let drawableWidth, drawableHeight, displayWidth, displayHeight, displayHz: Int
   let lowPowerMode: Bool
   let thermalState: Int
   let samples: [DrawSample]

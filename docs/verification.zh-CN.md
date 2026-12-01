@@ -33,3 +33,5 @@ macOS 26.7.2 的 arm64 虚拟机在本机回环分别接收约 1 和 5 Gbit/s �
 在安静的 Mac 上运行 `cargo build --locked -p ng-cli`，然后运行 `python3 scripts/ci/loopback-accounting.py target/debug/netglobe`。测试输出 NetGlobe 字节数、内核双向增量和误差，任一方向超过 1% 时返回失败。需要读取本机 BPF 的权限。[测试脚本](../scripts/ci/loopback-accounting.py)
 
 GitHub 的 macOS 26 运行器在修复提交 `da259d9` 上独立得到相同的 4,308,992 字节和 0% 回环误差。同一作业还验证了真实 TCP/TLS 流的 PKTAP 进程归属，并将按端口过滤的系统 tcpdump 输出交给终端捕获引擎，确认写端关闭前已能查到测试连接。[macOS 26 抓包作业原始日志](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46562669790/job/142353817452)
+
+同机对照的两个候选进程各测 720 次，10 万条常驻流的引擎 tick p99 分别为 5.29 ms 和 2.39 ms，均低于 10 ms。两个基线进程分别为 2.93 和 3.36 ms。实时帧构建的中位数从约 8.15 ms 降至约 5.74 ms。另一次 5,000 路径、高画质的实际呈现测试完成 691 个 GPU 与画面回调，地球、星图、过渡三种模式的 GPU p95 均高于 8 ms。合成引擎帧到显示的 p95 为 177.77 ms；真实网络包到可见像素的延迟仍待验。[性能条件与原始测量](perf.md)
