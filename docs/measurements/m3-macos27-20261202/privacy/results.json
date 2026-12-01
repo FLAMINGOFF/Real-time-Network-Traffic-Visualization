@@ -1,0 +1,138 @@
+{
+  "architecture": "arm64",
+  "archive": {
+    "analyzedMarkers": [
+      "203.0.113.9",
+      "2001:db8::cafe",
+      "fixture.example",
+      "canary-interface",
+      "FAKE-NETGLOBE-CREDENTIAL-7BC924"
+    ],
+    "exportedAllowedEventCount": 1,
+    "exportedCanaryMatches": 0,
+    "exportedSettingsKeys": [
+      "loopbackCapture",
+      "mergeProxyTraffic",
+      "recordHostnames",
+      "retentionDays",
+      "sensitivity",
+      "showLan"
+    ],
+    "members": {
+      "engine.log": {
+        "bytes": 32,
+        "sha256": "118982af1ac36c55aa96435802afc61aec829a22c1fcab7575ed70c3a51cf69e"
+      },
+      "settings.json": {
+        "bytes": 162,
+        "sha256": "2ecd0428f78fc100d4c9fb007a70ac6b09acfc2e44e43d7b7354c52b9c8e3109"
+      },
+      "stats.json": {
+        "bytes": 308,
+        "sha256": "f74a34fc50ea7e9f3978e03381fad9e08334ac4fb73f8fe78cd917e4909b790e"
+      },
+      "versions.json": {
+        "bytes": 78,
+        "sha256": "e92e2edfb8ca7f0c141e8ae5f9c72b889ff53f628ecbb522012ad9c1aa3d3165"
+      }
+    },
+    "sha256": "1e5f5a4e4e741848625a442a5408b2bd3d739b035ce21d0f99126172c30c07a7",
+    "sourcePositiveControls": {
+      "customInterfacePresentInSourceSettings": true,
+      "sourceAllowedEventObserved": true,
+      "sourceLogCanariesObserved": 5
+    }
+  },
+  "fixtureSHA256": "e30c1cf5b8b4849273289eaf1ab277d5fa5b0cc8f2d8737e4a2e212d0932af47",
+  "hardware": "Apple M3",
+  "macOS": "27.2",
+  "sourceCommit": "3e7461cb8bba3488607bc6391343acdcf3ee5dbe",
+  "staticEngineSHA256": "975d01c934f48b323aff3359b0b98e0637800f16cdef7f350ebbc3451e02affb",
+  "store": {
+    "afterReopenFollowingClear": {
+      "alerts": 0,
+      "apps": 0,
+      "baseline": 0,
+      "flows": 0,
+      "identity_cache": 0,
+      "minute_stats": 0,
+      "nonSchemaMetadata": 0,
+      "tracker_lists": 0,
+      "trust_rules": 0
+    },
+    "afterReplayAtZeroDays": {
+      "alerts": 0,
+      "apps": 1,
+      "baseline": 0,
+      "flows": 0,
+      "identity_cache": 0,
+      "minute_stats": 0,
+      "nonSchemaMetadata": 2,
+      "tracker_lists": 0,
+      "trust_rules": 0
+    },
+    "beforeClear": {
+      "alerts": 1,
+      "apps": 1,
+      "baseline": 1,
+      "flows": 1,
+      "identity_cache": 1,
+      "minute_stats": 1,
+      "nonSchemaMetadata": 4,
+      "tracker_lists": 1,
+      "trust_rules": 1
+    },
+    "beforeRetentionZero": {
+      "alerts": 0,
+      "apps": 1,
+      "baseline": 0,
+      "flows": 1,
+      "identity_cache": 0,
+      "minute_stats": 1,
+      "nonSchemaMetadata": 1,
+      "tracker_lists": 0,
+      "trust_rules": 0
+    },
+    "immediatelyAfterClear": {
+      "alerts": 0,
+      "apps": 0,
+      "baseline": 0,
+      "flows": 0,
+      "identity_cache": 0,
+      "minute_stats": 0,
+      "nonSchemaMetadata": 0,
+      "tracker_lists": 0,
+      "trust_rules": 0
+    },
+    "immediatelyAfterRetentionZero": {
+      "alerts": 0,
+      "apps": 1,
+      "baseline": 0,
+      "flows": 0,
+      "identity_cache": 0,
+      "minute_stats": 0,
+      "nonSchemaMetadata": 2,
+      "tracker_lists": 0,
+      "trust_rules": 0
+    },
+    "packetsReplayedAtZeroDays": 5,
+    "positiveControls": {
+      "enginePacketsBeforeExport": 5,
+      "fixtureHostnameInHistory": true,
+      "fixtureRemoteIPv4InHistory": true,
+      "tablesSeededDirectly": [
+        "alerts",
+        "trust_rules",
+        "baseline",
+        "identity_cache",
+        "tracker_lists"
+      ]
+    },
+    "retentionDaysAfterRestart": 0
+  },
+  "swiftExporterSourceSHA256": "b40725ad3246fbcc73ab1c705abaaa4927fe2899b6c327853cf24d287ceb9fe3",
+  "xcode": [
+    "Xcode 16.2",
+    "Build version 16C5032a"
+  ]
+}

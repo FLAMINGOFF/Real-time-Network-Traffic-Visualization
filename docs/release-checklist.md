@@ -54,3 +54,10 @@ The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Tr
 
 - [x] Downloaded the public 0.0.2 ZIP and checksum manifest, verified ZIP SHA-256 `709cb17ee55085ceede10c87e9f5168fe5947d5981f66b3af46302a9453fbe67`, installed in `/Applications/NetGlobe.app`, compared the installed files to the extracted archive and verified the Universal binary and ad-hoc signature.
 - [ ] Cold-cache process launch to first presented drawable ≤ 1.5 s. On the M3, the installed public application took **2,890 / 2,043 / 3,398 ms**. All three exceeded the budget. Each run used a fresh process after a successful disk-cache purge. Reproduce with `python3 scripts/measure-presentation.py launch /Applications/NetGlobe.app --purge-cache --samples 3`. The historical local candidate has a different digest. [Raw times, public archive and installed executable hashes](measurements/m3-macos27-20261202/public-0.0.2-cold-launch.json)
+
+## Isolated privacy checks, 2 December 2026
+
+- [x] In a fresh temporary store, zero-day retention removed recorded flow and minute history immediately. The setting survived restart and five subsequent replay packets produced no history.
+- [x] The clear-data engine command used by Preferences emptied all eight seeded recording tables and all four non-schema metadata entries. Counts remained zero after reopening.
+- [x] The production diagnostics exporter wrote four expected ZIP members. Five synthetic source-log canaries covering IPv4, IPv6, hostname, interface and credential had zero matches in the archive. The allowed event and packet counter survived. [Method, raw counts and synthetic ZIP](measurements/m3-macos27-20261202/privacy/README.md)
+- [ ] Verify Cancel and Confirm through Preferences on a clean account and check the removal of a deliberately saved test credential from Keychain.
