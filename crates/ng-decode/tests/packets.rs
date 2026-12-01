@@ -59,6 +59,37 @@ fn pktap_v1_v2_and_vlan_preserve_process_metadata() {
     assert!(parse_pktap(&bad).is_err());
 }
 #[test]
+fn ppp_tunnel_ip_survives_address_control_and_protocol_compression() {
+    let ipv4 = datagram(b"tunnel");
+    for prefix in [
+        &[0xff, 3, 0, 0x21][..],
+        &[0, 0x21],
+        &[0x21],
+        &[0xff, 3, 0x21],
+    ] {
+        let frame = [prefix, &ipv4].concat();
+        let packet = Decoder::default().decode(9, &frame, 1).unwrap();
+        assert_eq!(packet.payload, b"tunnel");
+    }
+    let mut ipv6 = vec![0; 48];
+    ipv6[0] = 0x60;
+    ipv6[4..6].copy_from_slice(&8u16.to_be_bytes());
+    ipv6[6] = 17;
+    ipv6[44..46].copy_from_slice(&8u16.to_be_bytes());
+    let frame = [&[0, 0x57][..], &ipv6].concat();
+    assert!(
+        Decoder::default()
+            .decode(9, &frame, 1)
+            .unwrap()
+            .src
+            .is_ipv6()
+    );
+    assert!(matches!(
+        Decoder::default().decode(9, &[0xc0, 0x21], 1),
+        Err(DecodeError::Unsupported)
+    ));
+}
+#[test]
 fn lengths_and_fragment_ranges_are_bounded() {
     let mut ip = datagram(&[1; 16]);
     ip[2..4].copy_from_slice(&36u16.to_be_bytes());

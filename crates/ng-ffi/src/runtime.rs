@@ -42,6 +42,8 @@ pub(crate) struct Config {
 
 struct Shared {
     config: Config,
+    #[cfg(all(test, target_os = "macos"))]
+    terminal_measurement: std::sync::OnceLock<Mutex<terminal::measurement::Meter>>,
     #[cfg(target_os = "macos")]
     capture: Mutex<ng_proto::CaptureConfig>,
     engine: Mutex<Engine>,
@@ -225,6 +227,8 @@ impl NgEngine {
         };
         Ok(Self {
             shared: Arc::new(Shared {
+                #[cfg(all(test, target_os = "macos"))]
+                terminal_measurement: Default::default(),
                 home: Mutex::new(home),
                 #[cfg(target_os = "macos")]
                 capture,

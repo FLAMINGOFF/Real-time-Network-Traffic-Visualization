@@ -1,0 +1,94 @@
+{
+  "dateLocal": "2026-12-02",
+  "hardware": "Apple M3",
+  "macOS": "27.2",
+  "tcpdump": [
+    "tcpdump version 4.99.1 -- Apple version 161",
+    "libpcap version 1.10.1"
+  ],
+  "command": "/usr/sbin/tcpdump -n -p -U -c 5 -i SELECTOR -s 128 -w - host TEST_ADDRESS and tcp port 443",
+  "generator": "/usr/bin/curl forced to the selected IPv4 address of the Apple connectivity test HTTPS endpoint; child PID compared in memory",
+  "unprivilegedResult": "ioctl(SIOCIFCREATE): Operation not permitted",
+  "experiments": [
+    {
+      "selector": "pktap,all",
+      "exit": 0,
+      "testRequests": 31,
+      "magic": "0a0d0d0a",
+      "byteCount": 1348,
+      "format": "pcapng",
+      "blockCounts": {
+        "0x0a0d0d0a": 1,
+        "0x1": 1,
+        "0x6": 5,
+        "0x80000001": 2
+      },
+      "interfaceLinkTypes": [
+        1
+      ],
+      "interfaceClasses": [
+        "en"
+      ],
+      "processRecords": [
+        {
+          "matchesGeneratorPid": false,
+          "hasCurlName": false
+        },
+        {
+          "matchesGeneratorPid": true,
+          "hasCurlName": true
+        }
+      ],
+      "epbOptionCounts": {
+        "0x2": 5,
+        "0x8002": 5,
+        "0x8005": 5,
+        "0x8004": 5,
+        "0x8001": 2,
+        "0x8003": 2,
+        "0x800a": 1
+      },
+      "complete": true
+    },
+    {
+      "selector": "pktap",
+      "exit": 0,
+      "testRequests": 7,
+      "magic": "0a0d0d0a",
+      "byteCount": 1348,
+      "format": "pcapng",
+      "blockCounts": {
+        "0x0a0d0d0a": 1,
+        "0x1": 1,
+        "0x6": 5,
+        "0x80000001": 2
+      },
+      "interfaceLinkTypes": [
+        1
+      ],
+      "interfaceClasses": [
+        "en"
+      ],
+      "processRecords": [
+        {
+          "matchesGeneratorPid": false,
+          "hasCurlName": false
+        },
+        {
+          "matchesGeneratorPid": true,
+          "hasCurlName": true
+        }
+      ],
+      "epbOptionCounts": {
+        "0x2": 5,
+        "0x8002": 5,
+        "0x8005": 5,
+        "0x8004": 5,
+        "0x8001": 2,
+        "0x8003": 2,
+        "0x800a": 1
+      },
+      "complete": true
+    }
+  ]
+}

@@ -71,14 +71,14 @@ impl PacketProcessor {
             local_addrs: Vec::new(),
         }
     }
-    pub fn process(
+    pub fn process<'a>(
         &mut self,
-        dlt: u32,
-        frame: &[u8],
+        link: impl Into<ng_decode::CaptureLink<'a>>,
+        frame: &'a [u8],
         ts_us: u64,
         iface: u16,
     ) -> Option<PacketRecord> {
-        let p = match self.decoder.decode_if(dlt, frame, ts_us, |tap, ip| {
+        let p = match self.decoder.decode_if(link, frame, ts_us, |tap, ip| {
             self.loopback_copies.keep(tap, ip, ts_us)
         }) {
             Ok(Some(p)) => p,

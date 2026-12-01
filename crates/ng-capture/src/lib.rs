@@ -10,3 +10,19 @@ pub use window::PacketProcessor;
 mod sys;
 #[cfg(target_os = "macos")]
 pub use sys::{LiveCapture, interfaces};
+
+/// Name-based fallback when only the packet-tap interface name is available.
+pub fn interface_kind(name: &str) -> ng_proto::IfaceKind {
+    use ng_proto::IfaceKind;
+    if name.starts_with("lo") {
+        IfaceKind::Loopback
+    } else if name.starts_with("utun") || name.starts_with("ipsec") || name.starts_with("ppp") {
+        IfaceKind::Tunnel
+    } else if name.starts_with("bridge") {
+        IfaceKind::Bridge
+    } else if name.starts_with("en") {
+        IfaceKind::Ethernet
+    } else {
+        IfaceKind::Other
+    }
+}

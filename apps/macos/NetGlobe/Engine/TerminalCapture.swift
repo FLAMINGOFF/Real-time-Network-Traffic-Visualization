@@ -29,7 +29,7 @@ struct TerminalCapture: Equatable, Sendable {
     // user's shell opens the FIFO. Quote every character in the session path.
     let path = "'" + pipe.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     return "/bin/test -p " + path
-      + " && /usr/bin/sudo /usr/sbin/tcpdump -n -p -U -i pktap -y RAW -s \(ng_capture_default_snaplen()) -w -"
+      + " && /usr/bin/sudo /usr/sbin/tcpdump -n -p -U -i pktap,all -s \(ng_capture_default_snaplen()) -w -"
       + " | { /usr/bin/printf N; /bin/cat; } > " + path
   }
 

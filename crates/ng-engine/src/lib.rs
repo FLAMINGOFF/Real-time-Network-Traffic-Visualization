@@ -671,9 +671,9 @@ impl Engine {
         }
     }
     pub fn ingest(&mut self, packet: Packet) {
-        self.ingest_named(&packet, &packet.comm);
+        self.ingest_named(&packet, &packet.comm, |_| {});
     }
-    fn ingest_named(&mut self, packet: &Packet, comm: &str) {
+    fn ingest_named(&mut self, packet: &Packet, comm: &str, attributed: impl FnOnce(&FlowRow)) {
         let now = packet.ts_us;
         if self.packets == 0 {
             self.start = now;
@@ -786,6 +786,7 @@ impl Engine {
             }
         }
         f.account(p, now, out);
+        attributed(&f.row);
         if p.proto == 17
             && out
             && !f.parse_done

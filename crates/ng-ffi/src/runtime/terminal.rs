@@ -1,8 +1,10 @@
-//! Consume the system tcpdump's classic RAW pcap stream as the GUI user.
+//! Consume the foreground system tcpdump stream as the GUI user.
 use super::Shared;
 use ng_capture::PacketProcessor;
-use ng_decode::PcapReader;
+use ng_decode::{ApplePcapNg, CaptureLink, PCAPNG_SECTION, PcapReader};
 use ng_engine::Packet;
+use ng_proto::IfaceKind;
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufReader, Read};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
@@ -63,6 +65,47 @@ impl Read for Pipe<'_> {
     }
 }
 
+#[derive(Default)]
+struct Interfaces {
+    by_name: HashMap<String, u16>,
+    spare: u16,
+}
+
+impl Interfaces {
+    fn refresh(&mut self, current: &[ng_proto::InterfaceInfo]) {
+        self.by_name = current.iter().map(|i| (i.name.clone(), i.idx)).collect();
+        self.spare = u16::MAX;
+    }
+
+    fn resolve(&mut self, name: &str) -> (u16, Option<(IfaceKind, String)>) {
+        if let Some(&idx) = self.by_name.get(name) {
+            return (idx, None);
+        }
+        if name.is_empty() || self.by_name.len() >= 4096 {
+            return (0, None);
+        }
+        // A tunnel may appear and disappear between two getifaddrs snapshots.
+        while self.spare != 0 && self.by_name.values().any(|&idx| idx == self.spare) {
+            self.spare -= 1;
+        }
+        if self.spare == 0 {
+            return (0, None);
+        }
+        let idx = self.spare;
+        self.spare -= 1;
+        self.by_name.insert(name.to_owned(), idx);
+        (
+            idx,
+            Some((ng_capture::interface_kind(name), name.to_owned())),
+        )
+    }
+}
+
+enum Stream<R> {
+    Classic(PcapReader<R>),
+    Apple(ApplePcapNg<R>),
+}
+
 fn consume(shared: &Shared, stop: &AtomicBool) -> io::Result<()> {
     let pipe = Pipe::open(Path::new(&shared.config.arg), stop)?;
     let mut input = BufReader::new(pipe);
@@ -73,17 +116,42 @@ fn consume(shared: &Shared, stop: &AtomicBool) -> io::Result<()> {
     if start != [b'N'] {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    let mut reader = PcapReader::new(input)?;
-    if !matches!(reader.dlt, 0 | 12 | 14 | 101) {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
+    let mut magic = [0; 4];
+    input.read_exact(&mut magic)?;
+    let input = io::Cursor::new(magic).chain(input);
+    let mut stream = if magic == PCAPNG_SECTION {
+        Stream::Apple(ApplePcapNg::new(input)?)
+    } else {
+        let reader = PcapReader::new(input)?;
+        if !matches!(reader.dlt, 0 | 1 | 9 | 12 | 14 | 101 | 108 | 149 | 258) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Stream::Classic(reader)
+    };
+    let mut devices = Interfaces::default();
     shared.set_status(1, "running");
     let mut cfg = shared.capture.lock().unwrap().clone();
     let mut processor = PacketProcessor::new(cfg.clone());
     let mut refresh = Instant::now();
     while !stop.load(Ordering::Acquire) {
-        let Some(frame) = reader.next_packet()? else {
-            break;
+        let classic;
+        let (tap, data, ts) = match &mut stream {
+            Stream::Classic(reader) => {
+                let Some(frame) = reader.next_packet()? else {
+                    break;
+                };
+                classic = frame;
+                let Ok(tap) = CaptureLink::Inline(reader.dlt).metadata(&classic.data) else {
+                    continue;
+                };
+                (tap, classic.data.as_slice(), classic.ts_us)
+            }
+            Stream::Apple(reader) => {
+                let Some(packet) = reader.next_packet()? else {
+                    break;
+                };
+                (packet.tap, packet.data, packet.ts_us)
+            }
         };
         if refresh <= Instant::now() {
             let next = shared.capture.lock().unwrap().clone();
@@ -92,6 +160,7 @@ fn consume(shared: &Shared, stop: &AtomicBool) -> io::Result<()> {
                 processor = PacketProcessor::new(cfg.clone());
             }
             let interfaces = ng_capture::interfaces()?;
+            devices.refresh(&interfaces);
             processor.local_addrs = interfaces
                 .iter()
                 .flat_map(|i| i.addrs.iter().map(|ip| ip.addr()))
@@ -107,13 +176,35 @@ fn consume(shared: &Shared, stop: &AtomicBool) -> io::Result<()> {
             refresh =
                 Instant::now() + Duration::from_millis(u64::from(cfg.socket_table_interval_ms));
         }
-        if let Some(record) = processor.process(reader.dlt, &frame.data, frame.ts_us, 0) {
-            shared.engine.lock().unwrap().ingest_terminal(Packet {
-                record,
-                ts_us: frame.ts_us,
-                new_interface: None,
-                comm: String::new(),
-            });
+        if let ng_proto::InterfaceSelection::Only(names) = &cfg.interfaces
+            && !names.iter().any(|name| name == tap.iface)
+        {
+            continue;
+        }
+        if let Some(mut record) = processor.process(CaptureLink::Metadata(tap), data, ts, 0) {
+            let (iface, new_interface) = devices.resolve(tap.iface);
+            record.iface = iface;
+            let name = if record.flags & ng_proto::PKT_PROC_DELEGATED != 0 && record.epid > 0 {
+                tap.ecomm
+            } else {
+                tap.comm
+            };
+            #[cfg(test)]
+            let tcp_bytes = if record.proto == 6 { record.ip_len } else { 0 };
+            shared.engine.lock().unwrap().ingest_terminal(
+                Packet {
+                    record,
+                    ts_us: ts,
+                    new_interface,
+                    comm: name.to_owned(),
+                },
+                |_row| {
+                    #[cfg(test)]
+                    if let Some(meter) = shared.terminal_measurement.get() {
+                        meter.lock().unwrap().packet(ts, tcp_bytes, tap.iface, _row);
+                    }
+                },
+            );
         }
     }
     Ok(())
@@ -133,3 +224,6 @@ pub(super) fn run(shared: &Shared, stop: &AtomicBool) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(super) mod measurement;

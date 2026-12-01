@@ -968,6 +968,18 @@ impl NgFrame {
                 .iter()
                 .all(|e| string(e.label) && e.pos.iter().all(|v| v.is_finite()))
     }
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn vpn_globe_arcs(&self) -> usize {
+        self.arcs
+            .iter()
+            .filter(|arc| {
+                arc.flags & NG_ARC_VIA_VPN != 0
+                    && self.nodes.get(arc.node_index as usize).is_some_and(|node| {
+                        matches!(node.kind, NG_NODE_CITY | NG_NODE_COUNTRY | NG_NODE_GRID)
+                    })
+            })
+            .count()
+    }
     pub fn view(&self) -> NgFrameView {
         NgFrameView {
             header: &self.header,
