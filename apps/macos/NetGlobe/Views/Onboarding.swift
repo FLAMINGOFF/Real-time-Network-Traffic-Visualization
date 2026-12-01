@@ -112,7 +112,13 @@ struct Onboarding: View {
           if let issue = model.issue { Text(verbatim: issue).textSelection(.enabled) }
         } else {
           Button("Set up local capture") { model.requestCapture() }
-            .disabled(!model.helper.packaged || model.helper.status == .requiresApproval)
+            .disabled(
+              !model.helper.canAuthenticate || !model.helper.packaged
+                || model.helper.status == .requiresApproval)
+        }
+        Button("Capture with Terminal…") {
+          model.startTerminalCapture()
+          if case .terminal = model.source { finish() }
         }
         Button("Use synthetic demo") {
           model.activate(.demo("demo"))

@@ -4,13 +4,14 @@ enum TrafficSource: Equatable, Sendable {
   case demo(String)
   case replay(URL)
   case helper
+  case terminal(TerminalCapture)
   #if DEBUG
     case devHelper
   #endif
 
   var localCapture: Bool {
     switch self {
-    case .helper: true
+    case .helper, .terminal: true
     #if DEBUG
       case .devHelper: true
     #endif
@@ -23,6 +24,7 @@ enum TrafficSource: Equatable, Sendable {
     case .demo: String(localized: "Synthetic demo")
     case .replay: String(localized: "PCAP replay")
     case .helper: String(localized: "Local capture")
+    case .terminal: String(localized: "Terminal capture")
     #if DEBUG
       case .devHelper: String(localized: "Development capture helper")
     #endif

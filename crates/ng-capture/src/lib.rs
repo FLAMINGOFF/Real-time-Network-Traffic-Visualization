@@ -9,4 +9,4 @@ pub use window::PacketProcessor;
 #[allow(unsafe_code)]
 mod sys;
 #[cfg(target_os = "macos")]
-pub use sys::LiveCapture;
+pub use sys::{LiveCapture, interfaces};

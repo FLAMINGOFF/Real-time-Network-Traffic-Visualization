@@ -22,6 +22,9 @@ struct MainWindow: View {
 
   var body: some View {
     VStack(spacing: 0) {
+      if case .terminal(let session) = model.source {
+        TerminalCaptureControls(model: model, session: session).padding(10)
+      }
       if let message = model.issue {
         HStack {
           Image(systemName: "exclamationmark.triangle")
@@ -61,9 +64,15 @@ struct MainWindow: View {
           Button("Demo with alerts") { model.activate(.demo("alerts")) }
           Button("Open capture…") { model.chooseReplay() }
           Divider()
+          Button("Capture with Terminal…") { model.startTerminalCapture() }
+            .accessibilityIdentifier("startTerminalCapture")
           Button("Local capture") {
             model.helper.refresh()
-            if model.helper.status == .enabled { model.activate(.helper) } else { openSettings() }
+            if model.helper.canAuthenticate && model.helper.status == .enabled {
+              model.activate(.helper)
+            } else {
+              openSettings()
+            }
           }
           #if DEBUG
             Button("Development capture helper") { model.activate(.devHelper) }

@@ -158,3 +158,10 @@ jobs:
       - run: |
           sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
           make e2e-capture
+      - name: Compare generated loopback flow with kernel byte counters
+        run: |
+          python3 scripts/ci/loopback-accounting.py target/debug/netglobe
+      - name: Verify the unprivileged GUI capture engine with system tcpdump
+        env:
+          NETGLOBE_CI_SUDO_TCPDUMP: "1"
+        run: cargo test --locked -p ng-ffi system_tcpdump_stream_matches_the_controlled_socket_before_eof -- --ignored

@@ -89,21 +89,24 @@ actor EngineClient {
     }
   }
 
-  func open(_ source: TrafficSource) throws {
+  func open(_ source: TrafficSource, dataDirectory: URL? = nil) throws {
     #if os(macOS)
       EngineLogging.install()
     #endif
     close()
-    let directory = try FileManager.default.url(
-      for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
-    )
-    .appendingPathComponent("NetGlobe")
+    let directory =
+      try dataDirectory
+      ?? FileManager.default.url(
+        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+      )
+      .appendingPathComponent("NetGlobe")
     let kind: UInt32
     let argument: String
     switch source {
     case .demo(let name): (kind, argument) = (2, name)
     case .replay(let url): (kind, argument) = (3, url.path)
     case .helper: (kind, argument) = (0, "")
+    case .terminal(let capture): (kind, argument) = (UInt32(NG_SOURCE_TERMINAL), capture.pipe.path)
     #if DEBUG
       case .devHelper: (kind, argument) = (1, "")
     #endif

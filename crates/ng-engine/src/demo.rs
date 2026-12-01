@@ -22,6 +22,10 @@ const APPS: [&str; 4] = ["Demo Browser", "Demo Music", "Demo Sync", "Demo Analyt
 
 impl Engine {
     pub fn demo_tick_profile(&mut self, now_us: u64, scenario: &str) {
+        // Demo profiles can update counters directly between ordinary engine ticks.
+        if matches!(scenario, "stress-5k" | "alerts") {
+            self.block_wake_us.fill(0);
+        }
         if scenario == "stress-5k" {
             self.stress_tick(now_us);
             return;
@@ -122,13 +126,7 @@ impl Engine {
             for (index, key) in self.stress_keys[base..base + PATHS].iter().enumerate() {
                 let f = self.flows.get_mut(key).unwrap();
                 let up = 32 + (index as u64 + self.demo_seq) % 128;
-                f.row.bytes_up += up;
-                f.row.bytes_down += 3 * up;
-                f.row.pkts_up += 1;
-                f.row.pkts_down += 1;
-                f.row.last_seen_us = now;
-                f.row.up_bps = up as f64;
-                f.row.down_bps = 3. * up as f64;
+                f.row.update_demo_counters(up, now);
                 self.total_up += up;
                 self.total_down += 3 * up;
             }

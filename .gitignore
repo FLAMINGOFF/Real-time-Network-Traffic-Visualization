@@ -1,6 +1,7 @@
 /target/
 **/target/
 /build/
+__pycache__/
 DerivedData/
 *.xcodeproj/
 *.xcworkspace/

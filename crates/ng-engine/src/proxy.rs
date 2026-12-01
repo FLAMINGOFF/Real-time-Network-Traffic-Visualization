@@ -96,6 +96,7 @@ impl Engine {
                     inner.exec_path.clone(),
                     inner.background,
                     inner.apple,
+                    inner.monitor_process,
                 );
                 let outer = self.flows.get_mut(&key).expect("indexed outer flow");
                 outer.row.proxy_app = Some(outer.row.app.clone());
@@ -114,6 +115,7 @@ impl Engine {
                 outer.exec_path = inherited.7;
                 outer.background = inherited.8;
                 outer.apple = inherited.9;
+                outer.monitor_process = inherited.10;
                 outer.row.confidence = if candidates.len() == 1 { 60 } else { 50 };
                 let inner = self.flows.get_mut(inner_key).expect("indexed proxy flow");
                 inner.row.linked_flow_id = Some(outer_id);

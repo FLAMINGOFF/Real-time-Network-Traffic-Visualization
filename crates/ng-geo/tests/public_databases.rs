@@ -42,3 +42,19 @@ fn official_public_databases_resolve_city_asn_and_offline_country() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn an_unsupported_import_or_failed_download_preserves_the_local_city_database() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/geo");
+    let root = std::env::temp_dir().join(format!("netglobe-geo-import-{}", std::process::id()));
+    ng_geo::import_mmdb(&fixtures.join("GeoIP2-City-Test.mmdb"), &root).unwrap();
+    let path = root.join("GeoLite2-City.mmdb");
+    let original = fs::read(&path).unwrap();
+    assert!(ng_geo::import_mmdb(&fixtures.join("GeoIP2-Country-Test.mmdb"), &root).is_err());
+    ng_geo::record_update_failure(&root, "GeoLite2-City", u64::MAX).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let db = GeoDb::open(&root, None).unwrap();
+    assert_eq!(db.status(), [true, false, false]);
+    assert_eq!(db.details(Some(&root))["city"]["source"], "import");
+    fs::remove_dir_all(root).unwrap();
+}

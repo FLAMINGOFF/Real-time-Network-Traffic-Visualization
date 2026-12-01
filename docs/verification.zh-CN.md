@@ -1,16 +1,16 @@
 # 设计文档验收记录
 
-源码包含 M0 到 M7 涉及的各个模块。发布清单仍有开放条目，当前版本是开发构建。下面的结果只适用于所列输入、设备和测试。
+0.0.1 已在 GitHub Releases 发布。本表按需求记录主线开发、自动化验证与仍需人工验收的项目，测量结果以所列输入和设备为准。
 
 | 设计需求 | 可以复核的实现或结果 | 尚需实测 |
 | --- | --- | --- |
-| FR-01 ～ FR-05 抓包、计数、归属、命名 | macOS 运行器捕获受控 curl 流量，校验进程、双向字节及 TLS SNI。回放覆盖 TCP、DNS、HTTP、IPv6 分片、ECH、QUIC v1/v2 和代理。 | Wi-Fi、以太网、桥接和 VPN 的实机接口字节误差，以及多应用真实流量的 98% 归属率。 |
-| FR-06、FR-26 定位与 RTT | MaxMind 公开测试库验证本地查询，国家库使用国家级坐标。测试覆盖握手 RTT、定位误差和 VPN 排除条件。 | 实际账号下载、长时间更新，以及真实 anycast 端点的判断质量。 |
-| FR-07 ～ FR-13 地球、星图与检查器 | SwiftUI 窗口、Metal 渲染、搜索、拾取、按应用筛选、进程与连接检查器均有源码。Rust 测试验证 10 万流、5,000 条路径、帧上限及稳定标识。 | 参考 Mac 的视觉核对、拾取、10 万行滚动流畅度与持续帧率。 |
-| FR-14 ～ FR-19 检测、告警与历史 | 规则回放覆盖 15 个信号。起步列表含 300 个域名。测试验证代理归属、NAT 去重、SQLite 保留期限、历史导出和信任设置。 | 独立标注的误报数据，以及系统通知授权、操作按钮与长时间真实使用。 |
-| FR-20 ～ FR-24 演示、CLI、导出、语言与无障碍 | 支持演示与 pcap 回放，提供终端实时视图、JSON/CSV 导出、中英文界面、减弱动态效果和替代配色。 | VoiceOver 人工操作、各显示器缩放比例和不同语言的完整窗口检查。 |
-| FR-25 抓包服务 | 开发服务支持独立 socket，生产流程使用 SMAppService 注册、双向校验签名、修复及卸载。自动化覆盖协议与多客户端连接。 | Developer ID 签名构建在干净用户中的系统审批、升级、更换、禁用及卸载。 |
-| M6、M7 性能与分发 | 包含性能探针、基准、双架构打包、许可证汇总、签名、公证、DMG 和 Homebrew 模板。 | 参考 Mac 性能硬指标、三个连续夜间绿灯、macOS 14 实机冒烟、macOS 27 干净账户的签名服务安装与升级、签名公证与正式分发。 |
+| FR-01 ～ FR-05 抓包、计数、归属、命名 | macOS 运行器捕获受控 curl 流量，校验进程、双向字节及 TLS SNI。在本地 M3 上生成 4,096 个 UDP 回环数据报，NetGlobe 与 netstat 的输入和输出计数均为 4,308,992 字节。回放覆盖 TCP、DNS、HTTP、IPv6 分片、ECH、QUIC v1/v2 和代理。 [回环计数](../scripts/ci/loopback-accounting.py) · [协议向量](../crates/ng-parse/tests/protocols.rs) · [回放用例](../crates/ng-engine/tests/replay.rs) | Wi-Fi、以太网、桥接和 VPN 的实机接口字节误差，以及多应用真实流量的 98% 归属率。 |
+| FR-06、FR-26 定位与 RTT | MaxMind 公开测试库验证本地查询，国家库使用国家级坐标。测试覆盖握手 RTT、定位误差和 VPN 排除条件。 [公开数据库测试](../crates/ng-geo/tests/public_databases.rs) | 实际账号下载、长时间更新，以及真实 anycast 端点的判断质量。 |
+| FR-07 ～ FR-13 地球、星图与检查器 | SwiftUI 窗口、Metal 渲染、搜索、拾取、按应用筛选、进程与连接检查器均有源码。Rust 测试验证 10 万流、5,000 条路径、帧上限及稳定标识。 [帧验证](../crates/ng-ffi/src/frame_tests.rs) · [原生渲染测试](../apps/macos/NetGlobeTests/RenderSnapshotTests.swift) | 参考 Mac 的视觉核对、拾取、10 万行滚动流畅度与持续帧率。 |
+| FR-14 ～ FR-19 检测、告警与历史 | 规则回放覆盖 15 个信号。起步列表含 300 个域名。测试验证代理归属、NAT 去重、SQLite 保留期限、历史导出和信任设置。 [规则用例](../crates/ng-engine/src/rule_tests.rs) · [告警生命周期](../crates/ng-engine/tests/alert_events.rs) | 独立标注的误报数据，以及系统通知授权、操作按钮与长时间真实使用。 |
+| FR-20 ～ FR-24 演示、CLI、导出、语言与无障碍 | 支持演示与 pcap 回放，提供终端实时视图、JSON/CSV 导出、中英文界面、减弱动态效果和替代配色。 [首次启动与导航](../apps/macos/NetGlobeUITests/LaunchTests.swift) · [回放夹具登记](../fixtures/SOURCES.md) | VoiceOver 人工操作、各显示器缩放比例和不同语言的完整窗口检查。 |
+| FR-25 抓包服务 | 公开版后续修订通过终端按次授权，让普通权限的 GUI 读取系统抓包进程的输出。独立签名服务保留双向认证。 [会话传输测试](../crates/ng-ffi/src/runtime/terminal/tests.rs) · [原生客户端测试](../apps/macos/NetGlobeTests/EngineClientTests.swift) | 干净账户从下载到首次授权、停止、再次启动和升级的完整操作。 |
+| M6、M7 性能与分发 | 包含性能探针、基准和两种架构的打包校验。0.0.1 已发布应用 ZIP、CLI 压缩包及 SHA-256。 [测量记录](perf.md) · [发布工作流](../.github/workflows/release.yml) | 参考 Mac 全部性能指标、连续三天的夜间任务、macOS 14 实机冒烟，以及干净账户下载后的 Gatekeeper 放行与实时捕获。 |
 
 在仓库根目录运行 `cargo test -p ng-engine --test replay` 验证语义，运行 `cargo test -p ng-ffi --lib replay_matches_golden` 核对每秒帧与归属。回放样本分为一组真实、受控、脱敏的本机 curl 连接和十组合成场景。各自的生成方式、基准数据和用途见[夹具来源登记](../fixtures/SOURCES.md)。
 
@@ -24,4 +24,10 @@ macOS 26.7.2 的 arm64 虚拟机在本机回环分别接收约 1 和 5 Gbit/s �
 
 同一候选代码在 GitHub 的 macOS 26.7.2 arm64 运行器上，连续测量 720 次得出常驻引擎 tick p99 为 8.97 ms。1 Gbit/s 回环抓包运行 60 秒，内核丢包为零，助手占单核 CPU 的 11.76%。5 Gbit/s 时，内核报告 533 次丢包。[原始测量与运行器配置](measurements/macos26-46412611357/) · [GitHub Actions](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46412611357)
 
-截至 2026 年 11 月 30 日，仓库的公开发行列表为空，设计指定的公开 Homebrew tap 尚不可访问。主仓库已提供其初始说明、安装测试工作流与两种软件包模板。[仓库 Actions](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions) · [发布验收清单](release-checklist.md)
+0.0.1 的下载文件对应提交 `b559113`。该版图形界面支持演示和回放，实时捕获可通过 CLI 使用。当前审计修订的验收按后续提交单独记录。[0.0.1 发布页](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/tag/0.0.1) · [发布验收清单](release-checklist.md)
+
+## 2026 年 12 月 1 日 · 回环接口字节计数
+
+在 Apple M3（macOS 27.2）上，测试将 4,096 个 1,024 字节的 UDP 数据报从一个临时回环端口发送到另一个端口。系统抓包过滤器只放行该地址和端口对。NetGlobe 通过 CLI 回放同一批真实数据报，得到 4,308,992 个 IP 字节。同期 `netstat -ibn -I lo0` 的输入、输出增量分别为 4,308,992 和 4,308,992 字节。两个方向各自误差均为 0%。这次计数依赖回环接口的 IP 层语义，物理接口和 VPN 需单独测量。
+
+在安静的 Mac 上运行 `cargo build --locked -p ng-cli`，然后运行 `python3 scripts/ci/loopback-accounting.py target/debug/netglobe`。测试输出 NetGlobe 字节数、内核双向增量和误差，任一方向超过 1% 时返回失败。需要读取本机 BPF 的权限。[测试脚本](../scripts/ci/loopback-accounting.py)

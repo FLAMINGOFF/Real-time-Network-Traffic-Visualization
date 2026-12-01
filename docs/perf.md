@@ -13,6 +13,28 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. Reference-machine measurements are pending.
 
+## Reproduce the synthetic measurements
+
+Use two checkouts and the same Rust toolchain. Run the builds before timing, then compare the binaries on an otherwise quiet Mac.
+
+```sh
+python3 scripts/measure-cpu.py build /path/to/baseline build/perf/baseline
+python3 scripts/measure-cpu.py build /path/to/candidate build/perf/candidate
+python3 scripts/measure-cpu.py compare build/perf/baseline build/perf/candidate build/perf/comparison.json
+```
+
+The comparison runs baseline, candidate, candidate, baseline. Each fresh process maintains 100,000 UDP flows for 720 individually timed calls to `advance`. Each call follows 1,000 rotating packet updates. The frame benchmarks use the actual publisher and update 5,000 of 100,000 resident flows between timed publications. For each Criterion workload the JSON records the iteration count and elapsed nanoseconds for each sample. Divide elapsed time by iterations for a sample mean. The report also records source and binary hashes and system-wide swap-in counters.
+
+On a Mac with an active display and the project build tools installed, run the following from the checkout. The display test opens a 1600×1000-pixel stress window for nine seconds, polls new synthetic engine frames, and switches between globe and stars every two seconds. The renderer requests High quality with labels and bloom. The output includes actual drawable timestamps, GPU command-buffer execution times, main-thread draw times and first-presentation age for each observed engine sequence. The draw timer includes drawable acquisition. Interval percentiles include missed refreshes. The synthetic timing starts at engine production. A capture-to-screen acceptance test also needs a timestamp from the capture source.
+
+```sh
+python3 scripts/measure-presentation.py display
+python3 scripts/measure-presentation.py summarize build/presented-stress.json
+python3 scripts/measure-presentation.py launch /path/to/NetGlobe.app --samples 3
+```
+
+The launch command starts a fresh app process in normal demo mode and measures from immediately before spawn through the first presented scene. It leaves the filesystem cache uncontrolled. The cold-launch acceptance row above requires the installed signed release candidate with its approved helper.
+
 ## Hosted macOS candidate, 30 November 2026
 
 GitHub Actions measured commit `cf1ad1bc8ee423defd5d798c0378fd29753174e3` on a 3-vCPU, 7 GiB arm64 VirtualMac2,1 with macOS 26.7.2 and Xcode 26.3. The SHA-256 of the original engine and capture artifact is `8f370792fc6be74bf939728f91273fcadc7217c3d5c71daa326947ff6507ad07`. [Workflow](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46412611357) · [Runner configuration](measurements/macos26-46412611357/configuration.txt)

@@ -8,7 +8,6 @@ Makefile text eol=lf
 *.mmdb binary
 *.pcap binary
 *.pcapng binary
-/NetGlobe-M0.zip export-ignore
-/NetGlobe-development.zip export-ignore
-/NetGlobe-development.zip.sha256 export-ignore
 fuzz/corpus/** binary
+# Preserve the upstream license text verbatim.
+/packaging/MPL-2.0.txt whitespace=-blank-at-eol

@@ -219,3 +219,22 @@ fn slow_sender_gaps_are_visible_without_stalling_other_clients() {
         HelperMsg::PacketBatch(PacketBatch { seq: 2, .. })
     ));
 }
+
+#[test]
+fn production_service_refuses_unsigned_local_peer_before_hello() {
+    let (mut client, server) = UnixStream::pair().unwrap();
+    let (events, received) = mpsc::sync_channel(1);
+    let error = accept::<queue::Queue>(server, 1, false, events)
+        .err()
+        .expect("test executable must not pass production authentication");
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert!(matches!(
+        read_helper(&mut client).unwrap(),
+        HelperMsg::Error(ErrorMsg {
+            code: 1,
+            fatal: true,
+            ..
+        })
+    ));
+    assert!(received.try_recv().is_err());
+}

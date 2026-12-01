@@ -6,6 +6,14 @@ NetGlobe visualizes outbound and inbound connections by application on a Metal g
 
 ![NetGlobe on macOS, showing six simulated connections and their applications](docs/measurements/m3-macos27-20261130/demo-window.jpg)
 
+## Install on macOS
+
+Download the **Universal Mac app ZIP**, the **Universal CLI tar.gz** and **SHA256SUMS.txt** from the [latest GitHub Release](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/latest). Both binaries support Apple silicon and Intel Macs running macOS 14 or later. In the download directory, run `shasum -a 256 -c SHA256SUMS.txt` before opening the packages.
+
+Unzip the app, drag **NetGlobe.app** to Applications and open it. If macOS blocks the ad-hoc signed, unnotarized app, check the checksum and choose **Open Anyway** for NetGlobe in **System Settings → Privacy & Security** after the first launch attempt. [Apple’s instructions](https://support.apple.com/en-us/102445)
+
+Demo and local pcap replay run without administrator privileges. The 0.0.2 app adds **Capture with Terminal…** for live traffic. Copy its one-session command into Terminal and press Control-C to finish. The app stays under your user account. Version 0.0.1 users can capture live traffic with the CLI. Extract the archive and run `sudo ./netglobe watch --json --seconds 10` from its directory, or try `./netglobe watch --demo --json --seconds 5` for demo data.
+
 ## Run the development build
 
 Build on a Mac with Xcode 26, Homebrew and rustup. The application targets macOS 14 and later. Start in the directory containing this Makefile. If you downloaded a source archive, extract it first.
@@ -13,8 +21,6 @@ Build on a Mac with Xcode 26, Homebrew and rustup. The application targets macOS
 ```sh
 make run
 ```
-
-The signed release will use `brew install --cask flamingoff/tap/netglobe` for the app and `brew install flamingoff/tap/netglobe-cli` for the CLI once the Homebrew packages are published.
 
 For country locations in live traffic, run `make dbip` before `make app` to bundle the offline country database. You can also import your own MaxMind City database in Settings. Endpoints without location data appear as Unknown.
 
@@ -30,8 +36,6 @@ For a development capture from a terminal on a Mac, build as your normal user an
 cargo build --locked -p ng-cli
 sudo ./target/debug/netglobe watch --json --seconds 10
 ```
-
-The GUI's installed capture helper uses macOS Service Management and mutual code-signature verification. Production installation requires a consistently signed app and helper. A local source build is sufficient for demo and replay.
 
 To exercise live GUI capture in Debug, run `make dev-helper` in one terminal and launch the Debug app from a second terminal with `open build/DerivedData/Build/Products/Debug/NetGlobe.app --args -NGSource devHelper`. Choose the development helper in the source selector if the app is already running. Stop the foreground helper with Control-C when finished.
 

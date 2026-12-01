@@ -47,6 +47,11 @@ final class Workspace {
   private var generation = 0
 
   var status: String {
+    if case .terminal = source {
+      if frame.sequence == 0 || frame.sourceState == 0 {
+        return String(localized: "Waiting for Terminal")
+      }
+    }
     if connecting { return String(localized: "Connecting") }
     if frame.sequence == 0 { return String(localized: "No data") }
     switch frame.sourceState {
@@ -67,7 +72,8 @@ final class Workspace {
     started = true
     helper.refresh()
     var initial: TrafficSource =
-      UserDefaults.standard.bool(forKey: "capture.preferLocal") && helper.status == .enabled
+      UserDefaults.standard.bool(forKey: "capture.preferLocal") && helper.canAuthenticate
+        && helper.status == .enabled
       ? .helper : .demo("demo")
     #if DEBUG
       let defaults = UserDefaults.standard
@@ -100,7 +106,15 @@ final class Workspace {
     activate(initial)
   }
 
+  func startTerminalCapture() {
+    do { activate(.terminal(try TerminalCapture())) } catch { issue = error.localizedDescription }
+  }
+
   func requestCapture() {
+    guard helper.canAuthenticate else {
+      startTerminalCapture()
+      return
+    }
     helper.refresh()
     if helper.status == .enabled {
       activate(.helper)
@@ -134,6 +148,7 @@ final class Workspace {
   func activate(_ next: TrafficSource, retry: Int = 0) {
     presentation.reset(live: next.localCapture)
     awaitingApproval = false
+    if case .terminal(let old) = source, source != next { old.remove() }
     UserDefaults.standard.set(next == .helper, forKey: "capture.preferLocal")
     generation += 1
     let token = generation
@@ -200,6 +215,11 @@ final class Workspace {
           let snapshot = await client.frame(after: frame.sequence)
           guard generation == token else { return }
           if let snapshot {
+            if case .terminal(let session) = next, snapshot.sourceState != 0,
+              frame.sequence == 0 || frame.sourceState != snapshot.sourceState
+            {
+              session.remove()
+            }
             frame = snapshot
             let hidden = Set(snapshot.apps.filter(\.hidden).map(\.id))
             if hiddenApps != hidden { hiddenApps = hidden }
@@ -320,6 +340,7 @@ final class Workspace {
   func shutdown() async {
     log.info("engine.stop")
     presence.stop()
+    if case .terminal(let capture) = source { capture.remove() }
     generation += 1
     poller?.cancel()
     maintenance?.cancel()

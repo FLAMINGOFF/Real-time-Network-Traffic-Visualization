@@ -157,7 +157,7 @@ impl Handle {
         }
     }
 }
-fn interfaces() -> io::Result<Vec<InterfaceInfo>> {
+pub fn interfaces() -> io::Result<Vec<InterfaceInfo>> {
     let mut first = ptr::null_mut();
     let mut map = BTreeMap::new();
     // SAFETY: The list and nested addresses are OS-owned until freeifaddrs. sa_family determines the concrete sockaddr.

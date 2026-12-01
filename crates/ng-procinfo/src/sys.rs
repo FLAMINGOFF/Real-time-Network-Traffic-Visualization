@@ -108,21 +108,24 @@ pub fn snapshot() -> io::Result<(Vec<SocketEntry>, Vec<ProcInfoEntry>)> {
     }
     Ok((entries, infos))
 }
+pub fn signing_team() -> Option<&'static str> {
+    let team = option_env!("NG_TEAM_ID")?;
+    (team.len() == 10
+        && team
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()))
+    .then_some(team)
+}
 fn authenticate(stream: &UnixStream, server_peer: bool, dev: bool) -> io::Result<()> {
     let rule = if dev && cfg!(debug_assertions) {
         None
     } else {
-        let team = option_env!("NG_TEAM_ID").unwrap_or("");
-        if team.len() != 10
-            || !team
-                .bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-        {
-            return Err(io::Error::new(
+        let team = signing_team().ok_or_else(|| {
+            io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "missing build signing team",
-            ));
-        }
+            )
+        })?;
         let id = if server_peer {
             "io.github.flamingoff.netglobe.helper"
         } else {
@@ -242,5 +245,23 @@ fn hello(stream: &mut UnixStream, dev: bool, client_version: &str) -> io::Result
     match read_helper(stream)? {
         HelperMsg::HelloAck(ack) => Ok(ack),
         _ => Err(io::ErrorKind::PermissionDenied.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn production_authentication_rejects_an_unsigned_same_user_peer() {
+        let (client, server) = UnixStream::pair().unwrap();
+        assert_eq!(
+            authenticate_client(&client, false).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            authenticate(&server, true, false).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
     }
 }

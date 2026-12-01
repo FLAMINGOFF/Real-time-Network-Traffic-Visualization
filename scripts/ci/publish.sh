@@ -1,38 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "${VERSION:?}" "${GH_TOKEN:?}" "${RUNNER_TEMP:?}"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-[[ "$(gh api user --jq .login)" == FLAMINGOFF ]]
-repo=FLAMINGOFF/Real-time-Network-Traffic-Visualization
-tap=FLAMINGOFF/homebrew-tap
-dist=$PWD/build/dist
-dmg=NetGlobe-$VERSION.dmg
-source=netglobe-$VERSION.tar.gz
-(cd "$dist" && sha256sum -c "$dmg.sha256" "$source.sha256")
-gh auth setup-git
-checkout=$(mktemp -d "$RUNNER_TEMP/netglobe-tap.XXXXXXXX")
-git clone --branch main --depth 1 "https://github.com/$tap.git" "$checkout"
-mkdir -p "$checkout/Casks" "$checkout/Formula"
-sed -e "s/{{VERSION}}/$VERSION/g" -e "s/{{DMG_SHA256}}/$(cut -d' ' -f1 "$dist/$dmg.sha256")/g" \
-  packaging/homebrew/netglobe.rb.tmpl > "$checkout/Casks/netglobe.rb"
-sed -e "s/{{VERSION}}/$VERSION/g" -e "s/{{SRC_SHA256}}/$(cut -d' ' -f1 "$dist/$source.sha256")/g" \
-  packaging/homebrew/netglobe-cli.rb.tmpl > "$checkout/Formula/netglobe-cli.rb"
-ruby -c "$checkout/Casks/netglobe.rb"
-ruby -c "$checkout/Formula/netglobe-cli.rb"
-if gh release view "v$VERSION" --repo "$repo" >/dev/null 2>&1; then
-  # A retry after a failed tap push must verify the original immutable assets.
-  existing=$(mktemp -d "$RUNNER_TEMP/netglobe-assets.XXXXXXXX")
-  gh release download "v$VERSION" --repo "$repo" --dir "$existing"
-  for asset in "$dmg" "$dmg.sha256" "$source" "$source.sha256"; do
-    cmp "$dist/$asset" "$existing/$asset"
+: "${VERSION:?}" "${GITHUB_REPOSITORY:?}" "${GH_TOKEN:?}"
+[[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && "${GITHUB_REF:-}" == "refs/tags/$VERSION" ]]
+cd build/dist
+app=NetGlobe-$VERSION-macOS-universal.zip
+cli=netglobe-cli-$VERSION-macos-universal.tar.gz
+files=("$app" "$cli" SHA256SUMS.txt)
+diff -u SHA256SUMS.txt <(shasum -a 256 "$app" "$cli")
+# Limit writes to this repository, even if the CLI has a different default.
+export GH_REPO="$GITHUB_REPOSITORY"
+read_release() {
+  gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" |
+    jq -c --arg tag "$VERSION" '[.[][] | select(.tag_name == $tag)] | if length > 1 then error("duplicate releases for tag") else .[0] end'
+}
+verify_tag() {
+  [[ "$(gh api "repos/$GH_REPO/commits/$VERSION" --jq .sha)" == "$(git rev-parse HEAD)" ]] ||
+    { echo "Remote tag does not identify the checked-out source" >&2; return 1; }
+}
+verify_tag
+info=$(read_release)
+if [[ "$info" == null ]]; then
+  gh release create "$VERSION" --verify-tag --draft --title "NetGlobe $VERSION" --notes-file notes.md
+  info=$(read_release)
+fi
+jq -e '.prerelease == false' <<< "$info" >/dev/null
+verify_files() {
+  local doc=$1 require_all=$2 file hash state
+  jq -e --arg a "$app" --arg c "$cli" '[.assets[].name] - [$a,$c,"SHA256SUMS.txt"] == []' <<< "$doc" >/dev/null
+  for file in "${files[@]}"; do
+    hash="sha256:$(shasum -a 256 "$file" | cut -d' ' -f1)"
+    state=$(jq -r --arg f "$file" '[.assets[] | select(.name == $f)] | if length == 0 then "missing" elif length == 1 then (.[0] | if .state == "uploaded" then .digest // "no digest" else "incomplete" end) else error("duplicate asset") end' <<< "$doc")
+    if [[ "$state" == missing && "$require_all" == false ]]; then
+      continue
+    fi
+    [[ "$state" == "$hash" ]] || { echo "$file differs from the verified artifact or is missing" >&2; return 1; }
   done
-else
-  gh release create "v$VERSION" --repo "$repo" --verify-tag --title "NetGlobe $VERSION" \
-    --notes-file "$dist/notes.md" "$dist/$dmg" "$dist/$dmg.sha256" "$dist/$source" "$dist/$source.sha256"
+}
+if jq -e '.draft == false' <<< "$info" >/dev/null; then
+  verify_files "$info" true
+  echo "Published assets already match $VERSION"
+  exit 0
 fi
-git -C "$checkout" add Casks/netglobe.rb Formula/netglobe-cli.rb
-if ! git -C "$checkout" diff --cached --quiet; then
-  git -C "$checkout" -c user.name=FLAMINGOFF -c user.email=117170753+FLAMINGOFF@users.noreply.github.com \
-    commit -m "netglobe $VERSION" -m "Update cask and formula to $VERSION."
-  git -C "$checkout" push origin HEAD:main
-fi
+[[ "$(jq -r .name <<< "$info")" == "NetGlobe $VERSION" && "$(jq -r .body <<< "$info")" == "$(cat notes.md)" ]] ||
+  { echo "The existing draft belongs to a different candidate" >&2; exit 1; }
+verify_files "$info" false
+for file in "${files[@]}"; do
+  if ! jq -e --arg f "$file" '.assets | any(.name == $f)' <<< "$info" >/dev/null; then
+    jq -e '.draft == true' <<< "$(read_release)" >/dev/null
+    gh release upload "$VERSION" "$file"
+  fi
+done
+verify_files "$(read_release)" true
+verify_tag
+gh release edit "$VERSION" --draft=false

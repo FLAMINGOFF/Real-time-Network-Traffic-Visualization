@@ -1,4 +1,10 @@
-# Helper protocol v1
+# Capture transports
+
+**Terminal capture** runs the GUI as the logged-in user. Choose **Capture with Terminal…**, copy the displayed command into Terminal, and approve macOS's administrator prompt. The system tcpdump captures the default PKTAP interfaces (excluding loopback and tunnels) without promiscuous mode and writes 256-byte snapshots in classic RAW-IP pcap to standard output. The user's shell relays that anonymous pipe into a fresh FIFO (0600) inside a private session directory (0700). Only the system tcpdump runs through sudo. The GUI ingests records as they arrive, uses the existing payload limits and derives process attribution from the socket table visible to the current user. Short-lived connections or sockets belonging to another account can show an unknown process.
+
+The relay first writes a single ASCII `N` marker. The GUI waits for the pcap header, then reports running, and unlinks the private FIFO after connecting. Control-C in Terminal ends tcpdump. A clean end of the stream stops the session, while a truncated stream or unsupported format reports an error. **Start a new session** generates a new path and command. Cancelling in the GUI drops its reader. Use Control-C in Terminal to stop a producer that is idle. Capture runs without installing a service or changing BPF device permissions.
+
+## Signed helper protocol v1
 
 Before uninstalling a registered service, the signed app opens a dedicated connection, authenticates both peers, exchanges Hello and HelloAck, and sends shutdown reason 2. It waits up to five seconds for the stopping notification or socket closure. An absent service can be unregistered immediately.
 

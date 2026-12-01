@@ -23,6 +23,7 @@ pub const NG_SOURCE_HELPER: u32 = 0;
 pub const NG_SOURCE_DEV_HELPER: u32 = 1;
 pub const NG_SOURCE_SYNTHETIC: u32 = 2;
 pub const NG_SOURCE_PCAP_FILE: u32 = 3;
+pub const NG_SOURCE_TERMINAL: u32 = 4;
 pub const NG_CFG_REPLAY_REALTIME: u32 = 1;
 pub const NG_CFG_IN_MEMORY_STORE: u32 = 2;
 pub const NG_OK: i32 = 0;
@@ -60,4 +61,11 @@ pub struct NgBuf {
     pub ptr: *mut u8,
     pub len: usize,
     pub cap: usize,
+}
+
+fn live_source(kind: u32) -> bool {
+    matches!(
+        kind,
+        NG_SOURCE_HELPER | NG_SOURCE_DEV_HELPER | NG_SOURCE_TERMINAL
+    )
 }

@@ -20,6 +20,8 @@ Each flow exposes its security score, privacy score, risk level and contributing
 | `EXEC_FROM_TEMP` | The executable runs under a temporary directory, mounted volume, user Downloads or Library/Caches | 20 |
 | `NEW_APP` | A new application first appears after learning and its first day has not elapsed | 10 |
 
+On macOS, the running monitor and a live bundled helper verified against the running app’s sealed code are exempt from the unsigned and ad hoc signals only. NetGlobe checks live process identity locally. A process name, bundle identifier or replay sidecar cannot grant this exemption. Invalid signatures, changed signers and behavioral signals are evaluated as usual.
+
 The ordinary security probability is `1 − product(1 − weight/100)`. Apple, App Store and Developer ID identity factors scale that probability. Invalid signatures and changed signers contribute independently. Privacy scoring stays separate. Standard low, medium and high thresholds are 25, 45 and 70. Low sensitivity uses 35, 55 and 80. High sensitivity uses 15, 35 and 60.
 
 Country modifiers cover browser bundle IDs, major CDN ASNs and uncertain locations. A watchlist match overrides the browser and CDN discounts. The baseline records country, ASN, domain, port, and direct-IP observations. The engine recomputes global rarity daily using bytes received and sent during the preceding seven completed UTC days. It compares each country's share of all traffic against one percent and counts distinct applications that contacted that country. Four distinct applications are sufficient to disqualify a country. Days older than the window expire even when a destination remains active.

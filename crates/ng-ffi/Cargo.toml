@@ -21,6 +21,9 @@ arc-swap = { workspace = true }
 xxhash-rust = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
+ng-capture.workspace = true
+ng-decode.workspace = true
 ng-procinfo.workspace = true
 
 [dev-dependencies]

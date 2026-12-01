@@ -4,6 +4,10 @@ NetGlobe examines connections locally. The capture service reads packet headers,
 
 NetGlobe 在本机分析连接。抓包服务读取包头、字节数和有限长度的握手数据，应用据此推断协议和目标名称，再用本地数据库查询地理位置。网络加密、代理、共享地址和进程退出都会影响推断结果。
 
+In a terminal-authorized session, the system capture command streams packets through a private local FIFO to the app. The FIFO transfers bytes in memory. NetGlobe removes the session path when capture ends. The same flow-history and export settings apply.
+
+按次在终端授权时，系统抓包程序通过当前用户专用的本机管道把数据送给应用。管道在内存中传输数据，结束会话后应用会清理管道。连接摘要和导出仍遵循下表中的设置。
+
 | Information | Where it goes |
 | --- | --- |
 | Headers and handshake fragments | In-memory capture and analysis buffers. The explicit CLI developer recording command writes a pcap and process sidecar to the requested local path. A recording can contain sensitive network traffic. |

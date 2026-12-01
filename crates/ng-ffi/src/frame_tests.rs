@@ -104,6 +104,7 @@ fn changing_table_order_and_sparse_churn_match_ordered_frames_byte_for_byte() {
         })
         .collect();
     let (mut reference, mut table) = (FrameBuilder::default(), FrameBuilder::default());
+    let mut revisions = std::collections::HashMap::new();
     for tick in 0..12u64 {
         let now = 5_000_000 + tick * 1_000_000;
         let hide = if tick % 3 == 0 {
@@ -111,10 +112,11 @@ fn changing_table_order_and_sparse_churn_match_ordered_frames_byte_for_byte() {
         } else {
             HashSet::new()
         };
-        let search = if tick % 3 == 1 { "changed" } else { "" };
+        let search = if tick >= 8 { "changed" } else { "" };
         let filter = (&hide, None, search, true, (tick % 3) as u8);
         for r in rows.iter_mut().skip((tick % 5) as usize).step_by(5) {
             r.last_seen_us = now;
+            revisions.insert(r.flow_id, tick + 1);
             r.bytes_up += 31;
             r.up_bps *= 1.1;
             r.registrable = Some(format!("changed-{}.example", r.flow_id % 3));
@@ -136,10 +138,16 @@ fn changing_table_order_and_sparse_churn_match_ordered_frames_byte_for_byte() {
         table.windows.reserve(count);
         table
             .route_hints
-            .resize(count.next_power_of_two(), u32::MAX);
+            .resize(count.next_power_of_two(), RouteHint::default());
         rows.rotate_left((17 * tick as usize + 7) % count);
-        let sorted = in_flow_order(range, rows.iter().rev());
-        let changed = table.build(sorted.into_iter().flatten(), header(now), filter);
+        let sorted = in_flow_order(range, rows.iter().rev(), |r| r.flow_id);
+        let inputs = sorted.into_iter().flatten().map(|r| {
+            (
+                r,
+                (r.flow_id, revisions.get(&r.flow_id).copied().unwrap_or(0)),
+            )
+        });
+        let changed = table.build_with_revision(inputs, header(now), filter);
         assert_eq!(
             super::replay_golden::byte_hash(&changed),
             super::replay_golden::byte_hash(&ordered),

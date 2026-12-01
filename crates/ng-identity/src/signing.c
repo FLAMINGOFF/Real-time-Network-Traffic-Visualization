@@ -44,3 +44,36 @@ int ng_read_signing(const char *path, char *team, size_t capacity) {
     CFRelease(code);
     return result;
 }
+
+// Confirm that this running process satisfies the embedded helper's requirement
+// and that the running application's signature seals that nested executable.
+bool ng_matches_embedded_helper(int pid, const char *path) {
+    SecCodeRef self = NULL, guest = NULL;
+    SecStaticCodeRef bundle = NULL, helper = NULL;
+    SecRequirementRef requirement = NULL;
+    CFNumberRef number = CFNumberCreate(NULL, kCFNumberIntType, &pid);
+    const void *key = kSecGuestAttributePid, *value = number;
+    CFDictionaryRef attrs = number ? CFDictionaryCreate(NULL, &key, &value, 1,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks) : NULL;
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL,
+        (const UInt8 *)path, strlen(path), false);
+    bool ok = attrs && url
+        && SecCodeCopySelf(kSecCSDefaultFlags, &self) == errSecSuccess
+        && SecCodeCheckValidity(self, kSecCSNoNetworkAccess, NULL) == errSecSuccess
+        && SecCodeCopyStaticCode(self, kSecCSDefaultFlags, &bundle) == errSecSuccess
+        && SecStaticCodeCheckValidity(bundle, kSecCSNoNetworkAccess | kSecCSCheckNestedCode,
+                                      NULL) == errSecSuccess
+        && SecStaticCodeCreateWithPath(url, kSecCSDefaultFlags, &helper) == errSecSuccess
+        && SecCodeCopyDesignatedRequirement(helper, kSecCSDefaultFlags, &requirement) == errSecSuccess
+        && SecCodeCopyGuestWithAttributes(NULL, attrs, kSecCSDefaultFlags, &guest) == errSecSuccess
+        && SecCodeCheckValidity(guest, kSecCSNoNetworkAccess, requirement) == errSecSuccess;
+    if (guest) CFRelease(guest);
+    if (requirement) CFRelease(requirement);
+    if (helper) CFRelease(helper);
+    if (bundle) CFRelease(bundle);
+    if (self) CFRelease(self);
+    if (url) CFRelease(url);
+    if (attrs) CFRelease(attrs);
+    if (number) CFRelease(number);
+    return ok;
+}

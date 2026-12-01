@@ -89,7 +89,7 @@ impl Engine {
     }
     fn sorted_ids(&self, args: &Value) -> Vec<u64> {
         let matches = crate::query::flow_filter(&args["filter"]);
-        let rows = self.flows.values().map(|f| &f.row).filter(|r| matches(r));
+        let rows = self.flows.values().map(|f| &*f.row).filter(|r| matches(r));
         let desc = args["sort"]["desc"].as_bool().unwrap_or(false);
         match args["sort"]["key"].as_str() {
             Some("rate") => ordered(rows, |r| r.up_bps + r.down_bps, f64::total_cmp, desc),
@@ -138,7 +138,7 @@ impl Engine {
                 self.by_id
                     .get(id)
                     .and_then(|k| self.flows.get(k))
-                    .map(|f| &f.row)
+                    .map(|f| &*f.row)
                     .or_else(|| s.retired.get(id).map(Arc::as_ref))
                     .expect("snapshot row is live or retained")
             })

@@ -851,6 +851,23 @@
         }
       }
     },
+    "Capture with Terminal…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture with Terminal…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过终端捕获…"
+          }
+        }
+      }
+    },
     "Category": {
       "extractionState": "manual",
       "localizations": {
@@ -1187,6 +1204,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "坐标"
+          }
+        }
+      }
+    },
+    "Copy command": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy command"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制命令"
           }
         }
       }
@@ -1561,6 +1595,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已启用"
+          }
+        }
+      }
+    },
+    "End session": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束会话"
           }
         }
       }
@@ -3333,6 +3384,23 @@
         }
       }
     },
+    "Paste this command into Terminal and approve the macOS administrator prompt. Press Control-C in Terminal to stop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste this command into Terminal and approve the macOS administrator prompt. Press Control-C in Terminal to stop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将此命令粘贴到终端，并按 macOS 提示授权。在终端按 Control-C 可停止捕获。"
+          }
+        }
+      }
+    },
     "Path": {
       "extractionState": "manual",
       "localizations": {
@@ -4200,6 +4268,23 @@
         }
       }
     },
+    "Start a new session": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始新会话"
+          }
+        }
+      }
+    },
     "Start local capture": {
       "extractionState": "manual",
       "localizations": {
@@ -4315,6 +4400,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "团队标识"
+          }
+        }
+      }
+    },
+    "Terminal capture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal capture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端捕获"
+          }
+        }
+      }
+    },
+    "Terminal capture ended.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal capture ended."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端捕获已结束。"
+          }
+        }
+      }
+    },
+    "Terminal capture uses the macOS default interfaces, which exclude loopback and tunnels.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal capture uses the macOS default interfaces, which exclude loopback and tunnels."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端捕获使用 macOS 默认网络接口，不含回环和隧道接口。"
+          }
+        }
+      }
+    },
+    "Terminal capture is running. Press Control-C in Terminal to stop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal capture is running. Press Control-C in Terminal to stop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端捕获正在运行。在终端按 Control-C 可停止捕获。"
+          }
+        }
+      }
+    },
+    "The capture stream could not be read. Check the command and authorization in Terminal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture stream could not be read. Check the command and authorization in Terminal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取捕获数据流。请检查终端中的命令和授权结果。"
           }
         }
       }
@@ -4999,6 +5169,23 @@
         }
       }
     },
+    "Use Terminal capture with this build": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Terminal capture with this build"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本请使用终端捕获"
+          }
+        }
+      }
+    },
     "Use local capture on a Mac you own or have permission to administer.": {
       "extractionState": "manual",
       "localizations": {
@@ -5012,6 +5199,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "请仅在您拥有或获授权管理的 Mac 上使用本机抓包。"
+          }
+        }
+      }
+    },
+    "Use macOS tcpdump for this session. Application names depend on sockets visible to your account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use macOS tcpdump for this session. Application names depend on sockets visible to your account."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次会话使用 macOS 自带的 tcpdump。能否识别应用取决于当前账户可查看的套接字。"
           }
         }
       }
@@ -5148,6 +5352,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已显示"
+          }
+        }
+      }
+    },
+    "Waiting for Terminal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Terminal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待终端"
           }
         }
       }

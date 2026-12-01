@@ -17,6 +17,8 @@
 
 #define NG_SOURCE_PCAP_FILE 3
 
+#define NG_SOURCE_TERMINAL 4
+
 #define NG_CFG_REPLAY_REALTIME 1
 
 #define NG_CFG_IN_MEMORY_STORE 2
@@ -348,6 +350,11 @@ typedef struct {
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
+
+/**
+ * Whether this build was configured with a signing team for authenticated helper IPC.
+ */
+bool ng_helper_team_configured(void);
 
 uint32_t ng_abi_version(void);
 

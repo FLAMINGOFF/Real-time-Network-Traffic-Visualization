@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod terminal;
 use crate::location::Home;
 use crate::{
     layout::NgFrameHeader,
@@ -77,6 +79,7 @@ fn source_name(kind: u32) -> &'static str {
         NG_SOURCE_SYNTHETIC => "synthetic",
         NG_SOURCE_PCAP_FILE => "pcap",
         NG_SOURCE_DEV_HELPER => "devHelper",
+        NG_SOURCE_TERMINAL => "terminal",
         _ => "helper",
     }
 }
@@ -144,12 +147,12 @@ impl Shared {
                 | (u32::from(
                     !engine.has_location_database() && self.config.kind != NG_SOURCE_SYNTHETIC,
                 ) << 3)
-                | (u32::from(self.config.kind >= NG_SOURCE_SYNTHETIC) << 6)
+                | (u32::from(!live_source(self.config.kind)) << 6)
                 | (u32::from(engine.store_state().0) << 7),
             ..Default::default()
         };
         let frame = self.frame_builder.lock().unwrap().publish(engine, header);
-        if self.config.kind < NG_SOURCE_SYNTHETIC {
+        if live_source(self.config.kind) {
             engine.record_frame_publication(time);
         }
         self.frame.store(Some(frame));
@@ -191,7 +194,7 @@ impl NgEngine {
         if sink.is_some() {
             engine.enable_alert_events();
         }
-        if config.kind < NG_SOURCE_SYNTHETIC && config.flags & NG_CFG_IN_MEMORY_STORE == 0 {
+        if live_source(config.kind) && config.flags & NG_CFG_IN_MEMORY_STORE == 0 {
             if !config.data.is_dir() {
                 let mut builder = std::fs::DirBuilder::new();
                 builder.recursive(true);
@@ -215,6 +218,11 @@ impl NgEngine {
             configure_capture(&mut capture, &settings["result"]);
             Mutex::new(capture)
         };
+        let initial_state = if config.kind == NG_SOURCE_TERMINAL {
+            0
+        } else {
+            7
+        };
         Ok(Self {
             shared: Arc::new(Shared {
                 home: Mutex::new(home),
@@ -225,7 +233,7 @@ impl NgEngine {
                 frame: ArcSwapOption::empty(),
                 frame_builder: Mutex::new(FrameBuilder::default()),
                 seq: 0.into(),
-                source_state: 7.into(),
+                source_state: initial_state.into(),
                 capture_gap_until: 0.into(),
                 failed: false.into(),
                 sink,
@@ -244,7 +252,7 @@ impl NgEngine {
             return NG_E_PANIC;
         }
         #[cfg(not(target_os = "macos"))]
-        if self.shared.config.kind < NG_SOURCE_SYNTHETIC {
+        if live_source(self.shared.config.kind) {
             return NG_E_UNSUPPORTED;
         }
         let (tx, rx) = mpsc::sync_channel(1024);
@@ -286,15 +294,19 @@ impl NgEngine {
         #[allow(unused_mut)]
         let mut threads = vec![worker, event_thread];
         #[cfg(target_os = "macos")]
-        if self.shared.config.kind < NG_SOURCE_SYNTHETIC {
+        if live_source(self.shared.config.kind) {
             let shared = self.shared.clone();
             let cancelled = stop.clone();
             let sender = tx.clone();
             match thread::Builder::new()
-                .name("engine-helper".into())
+                .name("engine-capture".into())
                 .spawn(move || {
                     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        helper_loop(&shared, &cancelled, &sender)
+                        if shared.config.kind == NG_SOURCE_TERMINAL {
+                            terminal::run(&shared, &cancelled);
+                        } else {
+                            helper_loop(&shared, &cancelled, &sender);
+                        }
                     }))
                     .is_err()
                     {
@@ -703,7 +715,7 @@ fn core(
                 stop.store(true, Ordering::Release);
                 events.emit(
                     "engine.state",
-                    json!({"state":"failed","reason":"panic","thread":"engine-helper"}),
+                    json!({"state":"failed","reason":"panic","thread":"engine-capture"}),
                 );
                 return;
             }

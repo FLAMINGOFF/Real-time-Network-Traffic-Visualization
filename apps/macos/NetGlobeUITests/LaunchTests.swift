@@ -57,4 +57,31 @@ final class LaunchTests: XCTestCase {
     app.typeKey("4", modifierFlags: .command)
     XCTAssertTrue(app.staticTexts["Alerts"].firstMatch.waitForExistence(timeout: 5))
   }
+
+  @MainActor
+  func testOnboardingShowsAndCancelsAPrivateTerminalSession() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let app = XCUIApplication()
+    app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
+    app.launchArguments = [
+      "-onboarding.completed", "NO", "-capture.preferLocal", "NO", "-NGResetState", "NO",
+      "-AppleLanguages", "(en)",
+    ]
+    app.launch()
+    defer { app.terminate() }
+    app.buttons["onboardingContinue"].click()
+    app.buttons["Capture with Terminal…"].click()
+    let command = app.staticTexts["terminalCaptureCommand"]
+    XCTAssertTrue(command.waitForExistence(timeout: 10))
+    let text = try XCTUnwrap(
+      [command.label, command.value as? String].compactMap { $0 }
+        .first { $0.hasPrefix("/bin/test -p ") })
+    XCTAssertTrue(text.contains("/usr/bin/sudo /usr/sbin/tcpdump"))
+    XCTAssertTrue(text.contains("/netglobe-capture."))
+    XCTAssertTrue(app.buttons["Copy command"].exists)
+    app.buttons["Cancel"].click()
+    XCTAssertFalse(command.exists)
+  }
 }

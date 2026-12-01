@@ -5,7 +5,7 @@
 #[allow(unsafe_code)]
 mod signing;
 #[cfg(target_os = "macos")]
-pub use signing::SignatureCache;
+pub use signing::{SignatureCache, is_monitor_process};
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -39,6 +39,9 @@ pub struct Process {
     pub signing: Signing,
     pub team_id: Option<String>,
     pub cs_flags: Option<u32>,
+    /// Derived from the running monitor on this Mac, never from a replay sidecar.
+    #[serde(skip)]
+    pub monitor_process: bool,
 }
 #[derive(Debug, Clone)]
 pub struct Identity {
@@ -50,6 +53,7 @@ pub struct Identity {
     pub signing: Signing,
     pub team_id: Option<String>,
     pub exec_path: Option<String>,
+    pub monitor_process: bool,
 }
 
 fn outer_bundle(path: &str) -> Option<PathBuf> {
@@ -157,6 +161,7 @@ pub fn resolve(pid: i32, table: &HashMap<i32, Process>, comm: &str) -> Identity 
         parent = ancestor.ppid;
     }
     let signing = match p.cs_flags {
+        _ if p.signing == Signing::Invalid => Signing::Invalid,
         Some(flags) if flags & 0x2000_0000 != 0 && flags & 1 == 0 => Signing::Invalid,
         Some(flags) if flags & 1 != 0 && flags & 0x0400_0000 != 0 => Signing::Apple,
         Some(flags) if flags & 2 != 0 => Signing::AdHoc,
@@ -171,12 +176,34 @@ pub fn resolve(pid: i32, table: &HashMap<i32, Process>, comm: &str) -> Identity 
         signing,
         team_id: p.team_id.clone(),
         exec_path: p.path.clone(),
+        monitor_process: p.pid == pid && p.monitor_process,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn responsible_process_does_not_delegate_its_monitor_exemption() {
+        let monitor = Process {
+            pid: 10,
+            monitor_process: true,
+            signing: Signing::Invalid,
+            cs_flags: Some(3),
+            ..Default::default()
+        };
+        let service = Process {
+            pid: 11,
+            responsible_pid: Some(10),
+            path: Some("/System/Library/WebKit".into()),
+            ..Default::default()
+        };
+        let table = HashMap::from([(10, monitor), (11, service)]);
+        assert!(resolve(10, &table, "").monitor_process);
+        assert_eq!(resolve(10, &table, "").signing, Signing::Invalid);
+        assert!(!resolve(11, &table, "").monitor_process);
+    }
+
     #[test]
     fn responsible_webkit_and_terminal_child_group_differently() {
         let mut table = HashMap::new();

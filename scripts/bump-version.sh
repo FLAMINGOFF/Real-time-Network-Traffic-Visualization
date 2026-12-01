@@ -16,7 +16,8 @@ manifest = Path("Cargo.toml")
 project = Path("apps/macos/project.yml")
 changelog = Path("CHANGELOG.md")
 lock = Path("Cargo.lock")
-original = {p: p.read_bytes() for p in (manifest, project, changelog, lock)}
+fuzz_lock = Path("fuzz/Cargo.lock")
+original = {p: p.read_bytes() for p in (manifest, project, changelog, lock, fuzz_lock)}
 
 def read(path):
     return original[path].decode("utf-8")
@@ -51,7 +52,9 @@ try:
     for path, content in updated.items():
         path.write_bytes(content.encode("utf-8"))
     # Refresh only the changed path packages, preserving all pinned registry versions.
-    subprocess.run(["cargo", "metadata", "--offline", "--format-version=1"], stdout=subprocess.DEVNULL, check=True)
+    for workspace in (manifest, Path("fuzz/Cargo.toml")):
+        subprocess.run(["cargo", "metadata", "--offline", "--format-version=1", "--manifest-path", workspace],
+                       stdout=subprocess.DEVNULL, check=True)
 except BaseException:
     for path, content in original.items():
         path.write_bytes(content)

@@ -440,11 +440,11 @@ dependencies = [
 
 [[package]]
 name = "ng-decode"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "ng-engine"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "indexmap",
  "ng-decode",
@@ -460,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "ng-geo"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "flate2",
  "maxminddb",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "ng-identity"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "cc",
  "plist",
@@ -480,7 +480,7 @@ dependencies = [
 
 [[package]]
 name = "ng-intel"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "psl",
  "serde",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "ng-parse"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -498,7 +498,7 @@ dependencies = [
 
 [[package]]
 name = "ng-proto"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ipnet",
  "postcard",

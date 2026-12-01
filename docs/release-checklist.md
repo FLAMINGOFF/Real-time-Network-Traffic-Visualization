@@ -11,25 +11,25 @@ The [bootstrap run](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visu
 - [ ] Capture native rendering references and review the globe, star map, transition, accessibility and stress scenes on the reference configuration. Verify subsequent pixel comparisons against the reviewed baseline.
 - [ ] Record three consecutive passing nightly runs including fuzzing, sanitizers, benchmark changes and advisories.
 
-## Signed candidate
+## GitHub release candidate
 
-Initialize the public `FLAMINGOFF/homebrew-tap` repository with the README and the hidden `.github/workflows/tests.yml` from `packaging/homebrew/tap/`. The release workflow renders both Ruby package definitions from `packaging/homebrew/*.rb.tmpl` using verified distribution hashes.
+The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/tag/0.0.1) ships Universal app and CLI archives and a shared checksum file. Use the checklist below for each new candidate.
 
-- [ ] Configure the signing environment with a Developer ID Application identity, its matching Team ID and the App Store Connect notary credentials. Keep signing secrets outside source control.
-- [ ] Set the three-part version in Cargo and Xcode with `scripts/bump-version.sh`. Review the changelog and merge the version change into main.
-- [ ] Run the release workflow manually on main with dry run enabled. Download the candidate and verify both supplied hashes. Confirm the local third-party notices and DB-IP attribution.
-- [ ] Run `scripts/sign.sh --verify /path/to/NetGlobe.app` with the expected `NG_TEAM_ID`. Require a Universal main executable and helper, hardened runtime and a valid launch daemon manifest.
-- [ ] Validate app and DMG with `xcrun stapler validate`. Confirm Gatekeeper assesses the DMG for opening and the extracted app for execution as a notarized Developer ID build.
+- [ ] Set a new three-part version in Cargo and Xcode with `scripts/bump-version.sh X.Y.Z`. Review the changelog and merge into main.
+- [ ] Run **Actions → Release → Run workflow** on main. The manual run builds and verifies a candidate. Inspect the `netglobe-distribution` artifact, including its bilingual notes.
+- [ ] Verify both archives with `shasum -a 256 -c SHA256SUMS.txt`. Unzip the app, run `bash scripts/sign.sh --verify /path/to/NetGlobe.app` and verify the extracted CLI. Check arm64 and x86_64 slices, macOS 14 deployment targets, app/helper/CLI versions and signatures.
+- [ ] Check that the app bundles its DB-IP country database and attribution. Both archives must include the project license, dependency notices, Rust standard-library notices and the Public Suffix List source rules and MPL 2.0 license.
+- [ ] Download through a browser on a clean Mac account to exercise first-launch Gatekeeper behavior. Where macOS requires approval, verify the digest, open the app once and follow the **Open Anyway** prompt for that application in **Privacy & Security**. [Apple guidance](https://support.apple.com/en-us/102445)
 
 ## System and hardware
 
-- [ ] On clean user accounts on macOS 14, 15, 26 and available newer supported systems, copy the app to Applications, launch offline and use demo before installing the helper.
-- [ ] Register the service, approve it in System Settings and run local capture. Test simultaneous clients, sleep/wake, interface changes, helper repair and a version upgrade. Record whether the OS prompts again.
-- [ ] Verify retention, hostname controls, list import, interrupted DB downloads, clear-data confirmation, JSON/CSV exports and the removal of saved credentials. Confirm that the production helper rejects an unsigned client.
+- [ ] On clean user accounts on macOS 14, 15, 26 and available newer supported systems, copy the app to Applications, launch offline and use demo and pcap replay as an ordinary user.
+- [ ] Exercise terminal-authorized GUI capture, reject the authorization prompt, end a capture and start a new session. Check sleep/wake, interface changes and upgrade behavior on the same Mac.
+- [ ] Verify retention, hostname controls, list import, interrupted DB downloads, clear-data confirmation, JSON/CSV exports and the removal of saved credentials. Check permission denial and the separation between the capture command and user interface.
 - [ ] Run the measurements in [the performance plan](perf.md) on the reference Mac. Attach model, power state, raw traces and counters for the same candidate.
-- [ ] Install the release candidate and CLI through the tap. Run Homebrew style, audit and installation tests on the tap. Remove the helper before uninstall and verify cleanup with a new login.
 
 ## Publication
 
-- [ ] After candidate acceptance push an annotated version tag pointing at the approved main commit. The release environment owner reviews and approves publication.
-- [ ] Verify the GitHub Release contains the stapled DMG, source tarball and both checksums. Confirm that the published tap references the exact version and SHA-256 of each asset.
+- [ ] Tag the reviewed main commit with the exact Cargo version (for example, `git tag -a X.Y.Z <commit> -m "NetGlobe X.Y.Z"` and `git push origin refs/tags/X.Y.Z`). Numeric tags trigger publication to this repository. Manual workflow runs generate candidates.
+- [ ] Confirm that the public release carries the app ZIP, CLI tar.gz and `SHA256SUMS.txt`, and that their SHA-256 values match the verified job. Download and check both packages from the public links.
+- [ ] If publishing is interrupted, rerun the failed publishing job with the same build artifact. Existing asset digests are checked before a missing file is added to the draft. A published release with different assets requires a new version.
