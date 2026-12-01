@@ -15,15 +15,15 @@ Store the Instruments trace and raw measurement files with the milestone verific
 
 ## Foreground presentation on Apple M3, 1 December 2026
 
-The native app rebuilt from PR commit `27d85cb` presented all 724 submitted frames and returned a GPU timestamp for each. It used High quality, 4× MSAA, bloom and labels on a 1600×1000 drawable. The M3 was on AC power with Low Power Mode off and nominal thermal state. The app stayed frontmost and its stress engine retained 100,000 active flows and 5,000 routes throughout. The table reports system presentation intervals and complete main-thread draw times. [Original samples](measurements/m3-macos27-20261201/foreground-27d85cb/samples.json) · [Percentiles and foreground evidence](measurements/m3-macos27-20261201/foreground-27d85cb/summary.json) · [Git and signed build identity](measurements/m3-macos27-20261201/foreground-27d85cb/build.json)
+Commit `3f8a67f` assigns stable curve slots to places as their traffic rankings change. An independently rebuilt app ran the 100,000-flow stress workload on the M3 at 60 Hz with a 1600×1000 drawable. Each of 720 completed GPU draws recorded a four-sample scene texture, two bloom layers, enabled labels, 5,000 installed globe routes and 3,000 installed star links. Every draw produced a system presentation timestamp. The window remained active, visible and frontmost for all 113 updates. Low Power Mode was off and the thermal state was nominal. [Raw frames](measurements/m3-macos27-20261201/foreground-3f8a67f/samples.json) · [Workload and percentiles](measurements/m3-macos27-20261201/foreground-3f8a67f/summary.json) · [Source and signed binary hashes](measurements/m3-macos27-20261201/foreground-3f8a67f/build.json)
 
 | Scene | Frames | Main draw p95 | GPU p95 | Presented interval p99 |
 |---|---:|---:|---:|---:|
-| Globe | 232 | 1.17 ms | 11.28 ms | 16.66700 ms |
-| Star map | 349 | 1.51 ms | 3.68 ms | 16.66700 ms |
-| Transition | 143 | 0.75 ms | 11.38 ms | 16.66692 ms |
+| Globe | 229 | 1.19 ms | 11.16 ms | 16.66704 ms |
+| Star map | 349 | 1.44 ms | 4.96 ms | 16.66712 ms |
+| Transition | 142 | 0.74 ms | 11.90 ms | 16.66704 ms |
 
-The 2 ms main-thread and 16.7 ms presentation budgets passed in all three scenes. The star map met the 8 ms GPU budget. The globe and transition still exceeded it. The following earlier run captures the renderer before vectorized glyph outlines.
+All three scenes met the 2 ms main-thread and 16.7 ms presentation budgets. The globe and transition exceeded the 8 ms GPU budget. The previous 724-frame run on `27d85cb` measured GPU p95 at 11.28 ms for the globe, 3.68 ms for the star map and 11.38 ms for transitions. [Previous frames](measurements/m3-macos27-20261201/foreground-27d85cb/samples.json) · [Previous percentiles](measurements/m3-macos27-20261201/foreground-27d85cb/summary.json) · [Previous build](measurements/m3-macos27-20261201/foreground-27d85cb/build.json)
 
 A Release-optimized AppKit window ran the production Metal surface and Rust engine for 12 seconds. High quality used 4× MSAA, both bloom layers and labels on a 1600×1000 drawable at 60 Hz. All 114 workload updates reported 100,000 flows, 5,000 routes and an active, visible, key window belonging to the frontmost process. All 723 submitted frames produced a GPU completion and a drawable presentation timestamp. This experiment used the scalar glyph-outline filter. [Raw timestamps](measurements/m3-macos27-20261201/foreground-stencil/samples.json) · [Distributions and foreground checks](measurements/m3-macos27-20261201/foreground-stencil/summary.json) · [Source and binary hashes](measurements/m3-macos27-20261201/foreground-stencil/inputs.json)
 
