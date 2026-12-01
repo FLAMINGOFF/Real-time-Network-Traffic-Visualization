@@ -51,6 +51,26 @@ final class RenderSnapshotTests: XCTestCase {
     return f
   }
 
+  func testTrafficRankingDoesNotInvalidateGlobeCurveSlots() {
+    func geometry(_ frame: TrafficFrame) -> SceneGeometry {
+      SceneGeometry(
+        frame: frame, hidden: [], focused: nil, selection: nil, alternate: false,
+        search: "", homeOverride: nil)
+    }
+    var frame = fixture(stress: false)
+    let first = geometry(frame)
+    frame.places.reverse()
+    frame.routes.reverse()
+    let next = geometry(frame)
+    XCTAssertEqual(first.globeCurves, next.globeCurves)
+    let firstSlots = first.routes.prefix(first.globeRouteCount).map { $0.rates.z }
+    XCTAssertEqual(
+      next.routes.prefix(next.globeRouteCount).map { $0.rates.z }, Array(firstSlots.reversed()))
+    XCTAssertEqual(next.arcs.map(\.selection), frame.routes.map { .route($0.id) })
+    XCTAssertEqual(
+      next.targets.filter { !$0.star }.map(\.selection), frame.places.map { .place($0.id) })
+  }
+
   @MainActor
   private func surface() throws -> GlobeSurface {
     guard let gpu = MTLCreateSystemDefaultDevice() else {

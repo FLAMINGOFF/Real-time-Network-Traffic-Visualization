@@ -95,8 +95,13 @@ struct SceneGeometry {
           matchesSearch: search.isEmpty || app.name.localizedCaseInsensitiveContains(search))
         return (app.id, style)
       })
+    // Traffic ranking can reorder unchanged places at every tick. Give their curves
+    // stable GPU slots while keeping the producer's route and node painter order.
+    let byID = frame.places.indices.sorted { frame.places[$0].id < frame.places[$1].id }
     let places = Dictionary(
-      uniqueKeysWithValues: frame.places.indices.lazy.map { (frame.places[$0].id, $0) })
+      uniqueKeysWithValues: byID.enumerated().map { slot, index in
+        (frame.places[index].id, (index: index, slot: slot))
+      })
     let stars = Dictionary(
       uniqueKeysWithValues: frame.stars.indices.lazy.map { (frame.stars[$0].id, $0) })
     let home = (homeOverride ?? frame.home).sphere * 1.003
@@ -143,8 +148,9 @@ struct SceneGeometry {
           anchorEnd: star ? SIMD4(anchor, 0) : arcBasis))
     }
     for route in frame.routes {
-      guard let app = apps[route.app], let placeIndex = places[route.place]
+      guard let app = apps[route.app], let place = places[route.place]
       else { continue }
+      let placeIndex = place.index
       let p = frame.places[placeIndex]
       let end: ArcEnd
       if let cached = arcEnds[placeIndex] {
@@ -165,7 +171,7 @@ struct SceneGeometry {
           nodePosition: sphere * (p.kind == 5 ? 1.25 : (p.kind == 3 ? 1.05 : 1.006)),
           basis: SIMD4(simd_normalize(tangent), acos(d)))
         arcEnds[placeIndex] = end
-        globeCurves[placeIndex] = GlobeCurve(
+        globeCurves[place.slot] = GlobeCurve(
           start: SIMD4(homeDirection, homeLength), tangent: end.basis,
           endRadius: SIMD4(radius, 0, 0, 0))
       }
@@ -174,7 +180,7 @@ struct SceneGeometry {
       appendRoute(
         home, position, app: app, risk: route.risk, up: route.up, down: route.down,
         label: label, selected: selection == .route(route.id), star: false,
-        arcBasis: end.basis, curveIndex: placeIndex)
+        arcBasis: end.basis, curveIndex: place.slot)
       arcs.append(PickArc(start: home, end: position, selection: .route(route.id), label: label))
     }
     globeRouteCount = routes.count
