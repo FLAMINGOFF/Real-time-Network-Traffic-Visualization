@@ -75,6 +75,26 @@ final class GlobeSurface: MTKView {
   }
   // The performance XCTest attaches this observer only for its own visible window.
   var timingObserver: (@MainActor @Sendable (TimingEvent) -> Void)?
+  #if DEBUG
+    struct RenderWorkload: Codable, Equatable {
+      let sceneSamples, bloomLayers, configuredArcSegments: Int
+      let labelsEnabled: Bool
+      let installedGlobeRoutes, installedStarLinks: Int
+    }
+
+    // The benchmark reads this synchronously on the draw event, after encode and
+    // before the main actor can install a newer scene or resize the attachments.
+    var benchmarkWorkload: RenderWorkload? {
+      guard let allocation = post?.benchmarkAllocation, let scene, routeBuffer != nil else {
+        return nil
+      }
+      return RenderWorkload(
+        sceneSamples: allocation.samples, bloomLayers: allocation.bloomLayers,
+        configuredArcSegments: arcSegments, labelsEnabled: drawLabels && labelRenderer != nil,
+        installedGlobeRoutes: scene.globeRouteCount,
+        installedStarLinks: scene.routes.count - scene.globeRouteCount)
+    }
+  #endif
   private var measuredDraw: UInt64 = 0
   private let drawableQueue = DispatchQueue(
     label: "io.github.flamingoff.netglobe.drawable", qos: .userInteractive)
@@ -560,6 +580,9 @@ final class GlobeSurface: MTKView {
         Task { @MainActor in observer(.presented(id, time)) }
       }
       command.addCompletedHandler { @Sendable command in
+        #if DEBUG
+          guard command.status == .completed else { return }
+        #endif
         let time = command.gpuEndTime - command.gpuStartTime
         Task { @MainActor in observer(.gpu(id, time)) }
       }

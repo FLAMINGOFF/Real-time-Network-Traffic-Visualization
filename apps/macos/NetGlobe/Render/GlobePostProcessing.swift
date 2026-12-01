@@ -12,6 +12,13 @@ import MetalPerformanceShaders
   private var layers: [(bright: MTLTexture, blurred: MTLTexture, radius: Int)] = []
   private var previousSize = SIMD4<Int>.zero
 
+  #if DEBUG
+    var benchmarkAllocation: (samples: Int, bloomLayers: Int)? {
+      guard let target = multisampled ?? scene else { return nil }
+      return (target.sampleCount, layers.count)
+    }
+  #endif
+
   init(device: MTLDevice, library: MTLLibrary) throws {
     self.device = device
     guard let function = library.makeFunction(name: "extractHighlights") else {

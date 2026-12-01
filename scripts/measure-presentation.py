@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure the actual drawable of the synthetic macOS test window or time a process launch."""
 import argparse
+from collections import Counter
 import json
 import math
 import os
@@ -20,7 +21,17 @@ def percentiles(values):
                                 for p in (50, 95, 99) if values}}
 
 
+# The segment value names the configured globe curve resolution. Modes can draw a
+# different subset of the installed routes and links over the transition.
+HIGH_WORKLOAD = {
+    "sceneSamples": 4, "bloomLayers": 2, "configuredArcSegments": 64, "labelsEnabled": True,
+    "installedGlobeRoutes": 5_000, "installedStarLinks": 3_000,
+}
+
+
 def summarize(data):
+    if "samples" not in data and {"modes", "submittedDraws", "presentedDrawables", "completedGpuSamples"} <= data.keys():
+        return data  # A saved summary, including versions predating per-draw workload evidence.
     modes = {}
     shown = sorted((r for r in data["samples"] if "presented" in r), key=lambda r: r["presented"])
     def mode(row):
@@ -45,7 +56,12 @@ def summarize(data):
             metrics["engineToDisplay"].append(row["syntheticAgeMs"])
             first[row["sequence"]] = row["syntheticAgeMs"]
     update = {"sceneUpdate": percentiles(data["sceneUpdateMs"])} if "sceneUpdateMs" in data else {}
+    groups = Counter(
+        tuple(row["workload"].get(field) for field in HIGH_WORKLOAD)
+        for row in data["samples"] if row.get("gpuMs", 0) > 0 and row.get("workload") is not None)
+    observed = [{"draws": count, **dict(zip(HIGH_WORKLOAD, values))} for values, count in groups.items()]
     return {**{k:v for k,v in data.items() if k not in ("samples", "sceneUpdateMs")}, **update,
+            "completedWorkloads": observed,
             "submittedDraws": len(data["samples"]), "presentedDrawables": len(shown),
             "completedGpuSamples": sum("gpuMs" in row for row in data["samples"]),
             "engineToDisplay": percentiles(first.values()),
@@ -58,6 +74,11 @@ def check_display_budgets(summary):
     counts = (summary["submittedDraws"], summary["presentedDrawables"], summary["completedGpuSamples"])
     if len(set(counts)) != 1 or not counts[0]:
         problems.append(f"incomplete draw/presentation/GPU samples: {counts}")
+    matching = sum(group["draws"] for group in summary.get("completedWorkloads", [])
+                   if all(type(group.get(key)) is type(value) and group[key] == value
+                          for key, value in HIGH_WORKLOAD.items()))
+    if matching != counts[0] or not matching:
+        problems.append(f"expected effective High workload on every draw: {matching}/{counts[0]} verified")
     if (summary["drawableWidth"], summary["drawableHeight"]) != (1600, 1000):
         problems.append("expected a 1600×1000 drawable")
     if summary["lowPowerMode"] or summary["thermalState"] >= 2:

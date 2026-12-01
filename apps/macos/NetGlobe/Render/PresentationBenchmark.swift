@@ -5,6 +5,10 @@
   @MainActor enum PresentationBenchmark {
     struct BenchmarkError: Error, CustomStringConvertible { let description: String }
 
+    static let expectedWorkload = GlobeSurface.RenderWorkload(
+      sceneSamples: 4, bloomLayers: 2, configuredArcSegments: 64, labelsEnabled: true,
+      installedGlobeRoutes: 5_000, installedStarLinks: 3_000)
+
     static var ownApplicationIsFrontmost: Bool {
       NSWorkspace.shared.frontmostApplication?.processIdentifier
         == ProcessInfo.processInfo.processIdentifier
@@ -90,7 +94,7 @@
         var frame = TrafficFrame()
         for _ in 0..<300 {
           if let next = await engine.frame(after: 0), next.active == 100_000,
-            next.routes.count == 5000
+            next.routes.count == 5_000, next.links.count == 3_000
           {
             frame = next
             break
@@ -120,14 +124,15 @@
           paused: false, reduced: false, autoRotate: false, alternate: false, reset: 1,
           home: nil, quality: "high", bloom: true, labels: true)
         var foregroundDraws = 0
-        renderer.timingObserver = { event in
+        renderer.timingObserver = { [weak renderer] event in
           switch event {
           case .draw(let id, let seq, let blend, let seconds, let acquisition):
             if NSApp.isActive && window.isKeyWindow && window.occlusionState.contains(.visible) {
               foregroundDraws += 1
             }
             draws[id] = DrawSample(
-              id: id, sequence: seq, blend: blend, drawMs: seconds * 1000,
+              id: id, sequence: seq, blend: blend, workload: renderer?.benchmarkWorkload,
+              drawMs: seconds * 1000,
               acquisitionMs: acquisition * 1000)
           case .gpu(let id, let seconds):
             if seconds > 0 { gpu[id] = seconds * 1000 }
@@ -182,6 +187,7 @@
         let samples = draws.keys.sorted().map { id in
           var row = draws[id]!
           row.gpuMs = gpu[id]
+          if row.gpuMs == nil { row.workload = nil }
           row.presented = presents[id].map { $0 - started }
           if let shown = presents[id], let time = producer[row.sequence], time > 0 {
             row.syntheticAgeMs = ((shown + wallMinusMedia) - Double(time) / 1_000_000) * 1000
@@ -214,6 +220,10 @@
           throw BenchmarkError(
             description: "Foreground or workload precondition failed; raw samples preserved.")
         }
+        guard !samples.isEmpty, samples.allSatisfy({ $0.workload == expectedWorkload }) else {
+          throw BenchmarkError(
+            description: "Incomplete High workload on a draw. Raw samples preserved.")
+        }
         return raw
       } catch {
         await engine.close()
@@ -224,6 +234,7 @@
   struct DrawSample: Codable {
     let id, sequence: UInt64
     let blend: Float
+    var workload: GlobeSurface.RenderWorkload?
     let drawMs, acquisitionMs: Double
     var gpuMs, presented, syntheticAgeMs: Double?
   }
