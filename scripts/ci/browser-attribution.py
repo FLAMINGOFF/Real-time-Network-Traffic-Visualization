@@ -175,14 +175,42 @@ def verified_app(folder):
     return copy
 
 
-def verified_identity(owner, browser, app):
-    root = app.resolve()
-    executable = path_for(owner)
+def location_category(path):
+    # Only report known locations; a proc_pidpath result can include a private path.
+    path = path.resolve()
+    if "AppTranslocation" in path.parts:
+        return "AppTranslocation"
+    if path.is_relative_to("/System/Volumes/Data"):
+        return "Data volume"
+    if path.is_relative_to("/Applications"):
+        return "/Applications"
+    if path.is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        return "$TMPDIR"
+    return "other location"
+
+
+def verify_executable_paths(app, browser, owner):
+    # APFS firmlinks can give the same file distinct, fully resolved paths.
+    try:
+        browser_matches = browser.samefile(app / EXECUTABLE)
+        owner_in_app = any(parent.samefile(app) for parent in owner.parents)
+    except OSError:
+        raise RuntimeError("could not inspect the live Chrome executable paths") from None
     require(
-        executable.is_relative_to(root)
-        and path_for(browser) == (root / EXECUTABLE).resolve(),
-        "socket owner or browser executable is outside the verified Chrome bundle",
+        browser_matches,
+        f"browser executable ({location_category(browser)}) differs from the "
+        f"verified Chrome executable ({location_category(app)})",
     )
+    require(
+        owner_in_app,
+        f"socket owner ({location_category(owner)}) is outside the "
+        f"verified Chrome bundle ({location_category(app)})",
+    )
+
+
+def verified_identity(owner, browser, app):
+    executable = path_for(owner)
+    verify_executable_paths(app, path_for(browser), executable)
     argv = run("/bin/ps", "-ww", "-p", str(owner), "-o", "command=").stdout.decode()
     require(
         "--type=utility" in argv
