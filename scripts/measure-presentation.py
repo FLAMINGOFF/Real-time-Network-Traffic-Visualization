@@ -85,10 +85,16 @@ def display(xctestrun, configuration):
         marker.unlink()
 
 
-def launch(app, samples):
+def launch(app, samples, purge_cache=False):
     exe = app.resolve() / "Contents/MacOS/NetGlobe"
+    if purge_cache and app.resolve().parent != Path("/Applications"):
+        raise ValueError("Install the verified public app in /Applications before purging the disk cache")
     results = []
     for attempt in range(samples):
+        if purge_cache:
+            subprocess.run(["/usr/bin/osascript", "-e",
+                            'do shell script "/usr/sbin/purge" with administrator privileges'],
+                           check=True, stdout=subprocess.DEVNULL)
         wall = time.time()
         proc = subprocess.Popen([exe, "-capture.preferLocal", "NO", "-onboarding.completed", "YES",
                                  "-NGSource", "synthetic:demo"],
@@ -120,7 +126,8 @@ def launch(app, samples):
         if len(results) <= attempt:
             raise RuntimeError("No first drawable timestamp was reported")
     return {"workload": "normal synthetic demo, process spawn to first presented scene",
-            "filesystemCache": "uncontrolled", "samplesMs": results, **percentiles(results)}
+            "filesystemCache": "/usr/sbin/purge before each launch" if purge_cache else "uncontrolled",
+            "samplesMs": results, **percentiles(results)}
 
 
 if __name__ == "__main__":
@@ -133,6 +140,8 @@ if __name__ == "__main__":
     summ.add_argument("raw", type=Path)
     cold = sub.add_parser("launch")
     cold.add_argument("app", type=Path)
+    cold.add_argument("--purge-cache", action="store_true",
+                      help="request macOS disk-cache purge before each launch of the installed app")
     cold.add_argument("--samples", type=int, choices=range(1, 21), default=3)
     args = parser.parse_args()
     if args.command == "display":
@@ -140,4 +149,4 @@ if __name__ == "__main__":
     elif args.command == "summarize":
         print(json.dumps(summarize(json.loads(args.raw.read_text())), indent=2))
     else:
-        print(json.dumps(launch(args.app, args.samples), indent=2))
+        print(json.dumps(launch(args.app, args.samples, args.purge_cache), indent=2))

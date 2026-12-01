@@ -49,3 +49,8 @@ The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Tr
 | `NetGlobe-0.0.2-macOS-universal.zip` | 11,343,123 | `709cb17ee55085ceede10c87e9f5168fe5947d5981f66b3af46302a9453fbe67` |
 | `netglobe-cli-0.0.2-macos-universal.tar.gz` | 6,693,326 | `04404032713e90d1c002376ed1aac3926abc6c3151a963d2773b459bf53eb940` |
 | `SHA256SUMS.txt` | 209 | `52c713a2e71ddf22ad57cbdcf12450e8e603b4dcfae43aee95633e514597ddb2` |
+
+## Public 0.0.2 cold-launch verification, 2 December 2026
+
+- [x] Downloaded the public 0.0.2 ZIP and checksum manifest, verified ZIP SHA-256 `709cb17ee55085ceede10c87e9f5168fe5947d5981f66b3af46302a9453fbe67`, installed in `/Applications/NetGlobe.app`, compared the installed files to the extracted archive and verified the Universal binary and ad-hoc signature.
+- [ ] Cold-cache process launch to first presented drawable ≤ 1.5 s. On the M3, the installed public application took **2,890 / 2,043 / 3,398 ms**. All three exceeded the budget. Each run used a fresh process after a successful disk-cache purge. Reproduce with `python3 scripts/measure-presentation.py launch /Applications/NetGlobe.app --purge-cache --samples 3`. The historical local candidate has a different digest. [Raw times, public archive and installed executable hashes](measurements/m3-macos27-20261202/public-0.0.2-cold-launch.json)
