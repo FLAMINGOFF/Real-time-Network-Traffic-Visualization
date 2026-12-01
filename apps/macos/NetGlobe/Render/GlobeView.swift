@@ -286,7 +286,10 @@ final class GlobeSurface: MTKView {
         }
         return try device.makeRenderPipelineState(descriptor: p)
       }
-      if device.supportsTextureSampleCount(4),
+      // The reverse pipelines use separate depth32Float and stencil8 attachments.
+      let supportsRouteStencil =
+        device.supportsFamily(.apple7) && device.supportsTextureSampleCount(4)
+      if supportsRouteStencil,
         let shader = library.makeFunction(name: "shadeGlobeMaterials"),
         let shade = try? device.makeComputePipelineState(function: shader),
         let forward = try? pipeline(
@@ -321,7 +324,7 @@ final class GlobeSurface: MTKView {
       depth.isDepthWriteEnabled = false
       overlayDepth = device.makeDepthStencilState(descriptor: depth)
       // Keep the ordinary depth, sample count and pipelines for every ineligible scene.
-      if device.supportsFamily(.apple7), device.supportsTextureSampleCount(4) {
+      if supportsRouteStencil {
         let face = MTLStencilDescriptor()
         face.stencilCompareFunction = .greater  // reference > stored coverage count
         face.depthStencilPassOperation = .incrementClamp
