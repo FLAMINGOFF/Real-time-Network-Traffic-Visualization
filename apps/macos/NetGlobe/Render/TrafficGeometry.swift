@@ -33,6 +33,16 @@ struct RenderRoute {
   var anchorStart = SIMD4<Float>.zero
   var anchorEnd = SIMD4<Float>.zero
 }
+// Layouts shared with Globe.metal. The stroke array follows the public route draw order.
+struct GlobeMaterialStroke {
+  let width: Float
+  let curve: UInt32
+  let row: UInt32
+}
+struct GlobeMaterial: Hashable {
+  let color: SIMD4<Float>
+  let directions: UInt32
+}
 struct GlobeCurve: Equatable {
   var start = SIMD4<Float>.zero
   var tangent = SIMD4<Float>.zero
@@ -58,6 +68,11 @@ struct PickArc {
 }
 
 struct SceneGeometry {
+  static let denseRouteThreshold = 2_500
+  private static let maximumMaterialRows = 256
+  private(set) var materialStrokes: [GlobeMaterialStroke] = []
+  private(set) var globeMaterials: [GlobeMaterial] = []
+  private(set) var globeTailEstimate: SIMD4<Float>?
   var routes: [RenderRoute] = []
   private(set) var globeAlphaFloor: Float = 1
   private(set) var linkAlphaFloor: Float = 1
@@ -184,6 +199,7 @@ struct SceneGeometry {
       arcs.append(PickArc(start: home, end: position, selection: .route(route.id), label: label))
     }
     globeRouteCount = routes.count
+    prepareGlobeMaterials()
     nodes.append(
       RenderNode(
         position: SIMD4(home, 12), color: SIMD4(Palette.linear(Palette.components(0x5CE1E6)), 1),
@@ -245,6 +261,50 @@ struct SceneGeometry {
       return $0.label < $1.label
     }
   }
+
+  // Build from the filtered globe routes, before star links are appended. Scene construction
+  // already runs on the geometry producer for live traffic ticks.
+  private mutating func prepareGlobeMaterials() {
+    guard globeRouteCount >= Self.denseRouteThreshold else { return }
+    var rows: [GlobeMaterial: UInt32] = [:]
+    var completeTable = true
+    var colorSum = SIMD3<Float>.zero
+    materialStrokes.reserveCapacity(globeRouteCount)
+    for route in routes {
+      colorSum += SIMD3(route.color.x, route.color.y, route.color.z)
+      guard completeTable else { continue }
+      // Match the two step(.001, rate) flags in the ribbon vertex shader.
+      let directions: UInt32 =
+        (route.rates.x >= 0.001 ? 1 : 0) | (route.rates.y >= 0.001 ? 2 : 0)
+      let material = GlobeMaterial(color: route.color, directions: directions)
+      let row: UInt32
+      if let existing = rows[material] {
+        row = existing
+      } else {
+        guard globeMaterials.count < Self.maximumMaterialRows else {
+          completeTable = false
+          materialStrokes.removeAll()
+          globeMaterials.removeAll()
+          continue
+        }
+        row = UInt32(globeMaterials.count)
+        globeMaterials.append(material)
+        rows[material] = row
+      }
+      materialStrokes.append(
+        GlobeMaterialStroke(width: route.start.w, curve: UInt32(route.rates.z), row: row))
+    }
+    guard globeAlphaFloor == 1 else { return }
+    let mean = colorSum / Float(globeRouteCount)
+    // Approximate the unresolved layers with one premultiplied representative stroke. The
+    // pulse and opacity are empirical, including for samples with exactly the cutoff count.
+    let representativePulse: Float = 0.134
+    let representativeOpacity: Float = 0.65
+    let highlight = SIMD3<Float>(1.55, 1.82, 2)
+    let color = mean * (1 - 0.86 * representativePulse) + highlight * 0.86 * representativePulse
+    globeTailEstimate = SIMD4(color * representativeOpacity, representativeOpacity)
+  }
+
 }
 
 struct OrbitCamera {

@@ -71,6 +71,49 @@ final class RenderSnapshotTests: XCTestCase {
       next.targets.filter { !$0.star }.map(\.selection), frame.places.map { .place($0.id) })
   }
 
+  func testDenseGlobeMaterialTablePreservesStrokeOrderUpTo256Rows() {
+    var frame = fixture(stress: true)
+    frame.apps = (1...257).map { id in
+      AppRow(
+        id: UInt32(id), name: "App \(id)", group: "", iconPath: "", color: 0, up: 1, down: 1,
+        flows: 1, risk: 0, spark: [], star: .zero, customColor: UInt32(0x102000 + id))
+    }
+    // Each app supplies one distinct material. Rates on either side of the shader's cutoff
+    // cover both single directions, both enabled and neither enabled.
+    frame.routes = frame.routes.enumerated().map { index, route in
+      let id = index % frame.apps.count + 1
+      return Route(
+        id: route.id, app: UInt32(id), place: route.place, up: id & 1 == 0 ? 0.001 : 0.0009,
+        down: id & 2 == 0 ? 0.001 : 0.0009, flows: 1, risk: 0)
+    }
+    func geometry(hiding hidden: Set<UInt32>) -> SceneGeometry {
+      SceneGeometry(
+        frame: frame, hidden: hidden, focused: nil, selection: nil, alternate: false,
+        search: "", homeOverride: nil)
+    }
+
+    let supported = geometry(hiding: [257])
+    XCTAssertEqual(supported.globeMaterials.count, 256)
+    XCTAssertEqual(supported.materialStrokes.count, supported.globeRouteCount)
+    guard supported.globeMaterials.count == 256 else { return }
+    let pairs = zip(supported.materialStrokes, supported.routes.prefix(supported.globeRouteCount))
+    for (index, pair) in pairs.enumerated() {
+      let (stroke, route) = pair
+      XCTAssertEqual(Int(stroke.row), index % 256)
+      XCTAssertEqual(stroke.width, route.start.w)
+      XCTAssertEqual(stroke.curve, UInt32(route.rates.z))
+      let material = supported.globeMaterials[index % 256]
+      XCTAssertEqual(material.color, route.color)
+      let directions: UInt32 = (route.rates.x >= 0.001 ? 1 : 0) | (route.rates.y >= 0.001 ? 2 : 0)
+      XCTAssertEqual(material.directions, directions)
+    }
+
+    let overflow = geometry(hiding: [])
+    XCTAssertEqual(overflow.globeRouteCount, frame.routes.count)
+    XCTAssertTrue(overflow.materialStrokes.isEmpty)
+    XCTAssertTrue(overflow.globeMaterials.isEmpty)
+  }
+
   @MainActor
   private func surface() throws -> GlobeSurface {
     guard let gpu = MTLCreateSystemDefaultDevice() else {
