@@ -652,10 +652,15 @@ final class GlobeSurface: MTKView {
       let x = min(1, max(0, t))
       return x * x * (3 - 2 * x)
     }
+    // Metal rounds 0.66 to this exact binary16 value. A half ULP bound on each
+    // conversion keeps the limit conservative on hosts without Swift Float16.
+    let opaqueFloor = 0.66015625
+    let roundingBound = 1.0 / 2048.0
     func alpha(_ fade: Float, style: Float) -> Double {
-      // Vertex and fragment store binary16 separately. Allow float fast-math in smoothstep.
       let safe = (blend == 0 || blend == 1) ? fade : max(0, fade - 0.00001)
-      return Double(Float16(safe * style) * Float16(0.66))
+      let opacity = Double(safe * style)
+      if opacity == 1 { return opaqueFloor }
+      return max(0, (opacity - roundingBound) * opaqueFloor - roundingBound)
     }
     var floor = 1.0
     if globe {
@@ -667,7 +672,6 @@ final class GlobeSurface: MTKView {
         floor, alpha(reduced ? blend : smooth(2 * blend - 1), style: scene.linkAlphaFloor))
     }
     guard floor > 0 else { return 0 }
-    let opaqueFloor = Double(Float16(0.66))
     if floor >= opaqueFloor { return reverseBaseLayers }
     let target = Double(reverseBaseLayers) * log1p(-opaqueFloor)
     let needed = ceil(target / log1p(-floor))
