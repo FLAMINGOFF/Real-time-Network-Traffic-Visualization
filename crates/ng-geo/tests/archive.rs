@@ -37,7 +37,7 @@ fn archive(db: &[u8], mode: &str) -> Vec<u8> {
 #[test]
 fn valid_archive_installs_database_and_attribution_with_expiry_guard() {
     let reader = maxminddb::Reader::from_source(ASN).unwrap();
-    let epoch = reader.metadata.build_epoch;
+    let epoch = reader.metadata().build_epoch;
     let data = archive(ASN, "ok");
     assert_eq!(
         validate_archive(&data[..], "GeoLite2-ASN", epoch).unwrap(),

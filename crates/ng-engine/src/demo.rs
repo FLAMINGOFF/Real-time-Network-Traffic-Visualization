@@ -52,6 +52,7 @@ impl Engine {
         let now = now.max(self.now);
         if self.stress_keys.len() != FLOWS {
             self.flows.clear();
+            self.rows_in_id_order = true;
             self.by_id.clear();
             self.apps.clear();
             self.procs.clear();

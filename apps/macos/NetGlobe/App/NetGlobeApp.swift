@@ -34,6 +34,16 @@ struct NetGlobeApp: App {
   @Environment(\.openWindow) private var openWindow
   @AppStorage("ui.menuBar") private var menuBar = true
 
+  private var menuBarInsertion: Binding<Bool> {
+    // AppKit reports status-item visibility while SwiftUI updates the scene.
+    // Writing the same preference schedules another update of that scene.
+    Binding(
+      get: { menuBar },
+      set: { inserted in
+        if menuBar != inserted { menuBar = inserted }
+      })
+  }
+
   var body: some Scene {
     Window("NetGlobe", id: "main") {
       MainWindow(model: model)
@@ -69,7 +79,7 @@ struct NetGlobeApp: App {
     Settings { Preferences(model: model) }
     Window("Diagnostics", id: "diagnostics") { DiagnosticsView(model: model) }
       .defaultSize(width: 520, height: 540)
-    MenuBarExtra(isInserted: $menuBar) {
+    MenuBarExtra(isInserted: menuBarInsertion) {
       Text(verbatim: model.source.title + " · " + model.status)
       Text(
         verbatim: "↑ " + Rate.string(Double(model.frame.up)) + "   ↓ "

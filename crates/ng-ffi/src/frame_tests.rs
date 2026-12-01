@@ -354,6 +354,54 @@ fn caps_preserve_risky_arcs_stable_order_and_valid_references() {
 }
 
 #[test]
+fn historical_views_keep_exact_live_sparklines_with_filters_and_expiry() {
+    let src = base();
+    let mut rows: Vec<_> = (1..=31)
+        .map(|id| {
+            let mut r = src.clone();
+            r.flow_id = id;
+            r.app_id = (id % 3) as u32;
+            r.city = Some(format!("City {}", id % 5));
+            r.registrable = Some(format!("service-{}.example", id % 7));
+            r.bytes_up = id * 100;
+            r.up_bps = 1.17_f64.powi(id as i32);
+            r
+        })
+        .collect();
+    let hidden = HashSet::from([1]);
+    let (mut live, mut history) = (FrameBuilder::default(), FrameBuilder::default());
+    for tick in 0..8 {
+        let now = 5_000_000 + tick * 1_000_000;
+        for r in &mut rows {
+            r.ended = r.flow_id % 4 == 0;
+            if !r.ended {
+                r.last_seen_us = now;
+                r.bytes_up += r.flow_id;
+                r.up_bps *= 1.03;
+            }
+        }
+        let mut filter = (&hidden, Some(0), "example", true, NG_WINDOW_LIVE);
+        let live_frame = live.build(rows.iter(), header(now), filter);
+        filter.4 = if tick % 2 == 0 {
+            NG_WINDOW_5M
+        } else {
+            NG_WINDOW_1H
+        };
+        let history_frame = history.build(rows.iter(), header(now), filter);
+        assert_eq!(history_frame.header.time_window, filter.4);
+        assert_eq!(history_frame.apps.len(), live_frame.apps.len());
+        for app in history_frame.apps {
+            let expected = live_frame
+                .apps
+                .iter()
+                .find(|s| s.app_id == app.app_id)
+                .unwrap();
+            assert_eq!(app.spark, expected.spark);
+        }
+    }
+}
+
+#[test]
 fn minute_windows_count_deltas_across_retirement_and_expiry() {
     let hide = HashSet::new();
     let mut r = base();

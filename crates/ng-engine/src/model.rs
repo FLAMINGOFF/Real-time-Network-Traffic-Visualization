@@ -38,10 +38,19 @@ pub(crate) fn key_for(p: &PacketRecord, local: &std::collections::HashSet<IpAddr
     )
 }
 
+// Keep the fields updated together on each tick at the start of the row.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[repr(C)]
 pub struct FlowRow {
     pub flow_id: u64,
+    pub bytes_up: u64,
+    pub bytes_down: u64,
+    pub up_bps: f64,
+    pub down_bps: f64,
+    pub last_seen_us: u64,
+    pub first_seen_us: u64,
+    pub nat_copy: bool,
     pub app_id: u32,
     pub app: String,
     pub group_key: String,
@@ -51,12 +60,8 @@ pub struct FlowRow {
     pub local_port: u16,
     pub remote_ip: IpAddr,
     pub remote_port: u16,
-    pub bytes_up: u64,
-    pub bytes_down: u64,
     pub pkts_up: u64,
     pub pkts_down: u64,
-    pub up_bps: f64,
-    pub down_bps: f64,
     pub host: Option<String>,
     pub name_source: String,
     pub ech: bool,
@@ -72,8 +77,6 @@ pub struct FlowRow {
     pub score: u8,
     pub privacy_score: u8,
     pub reasons: Vec<String>,
-    pub first_seen_us: u64,
-    pub last_seen_us: u64,
     pub ended: bool,
     pub confidence: u8,
     pub pid: i32,
@@ -87,7 +90,6 @@ pub struct FlowRow {
     pub country_level: bool,
     pub dbip: bool,
     pub path: String,
-    pub nat_copy: bool,
     pub iface: Option<String>,
     pub proxy_app: Option<String>,
     pub proxy_app_id: Option<u32>,
@@ -98,13 +100,19 @@ pub struct FlowRow {
     pub organization: Option<String>,
     pub team_id: Option<String>,
 }
+#[repr(C)]
 pub(crate) struct Flow {
+    pub idle_timeout_us: u64,
+    rate_idle: bool,
+    pub closed_at: Option<u64>,
+    pub last_tick: u64,
+    pub last_up: u64,
+    pub last_down: u64,
     pub row: FlowRow,
     pub syn: Option<(u32, u64, bool)>,
     pub fin: u8,
-    pub closed_at: Option<u64>,
-    pub handshake: Option<Reassembly>,
-    pub quic: Option<ng_parse::QuicInitial>,
+    pub handshake: Option<Box<Reassembly>>,
+    pub quic: Option<Box<ng_parse::QuicInitial>>,
     pub base_seq: Option<u32>,
     pub parse_done: bool,
     pub tls_seen: bool,
@@ -117,9 +125,6 @@ pub(crate) struct Flow {
     pub exec_path: Option<String>,
     pub baseline_bytes: u64,
     pub baseline_at: Option<u64>,
-    pub last_tick: u64,
-    pub last_up: u64,
-    pub last_down: u64,
 }
 impl Flow {
     pub fn new(id: u64, key: Key, now: u64, geo: ng_geo::GeoInfo) -> Self {
@@ -131,7 +136,14 @@ impl Flow {
             _ => "OTHER",
         }
         .to_owned();
+        let idle_timeout_us = match key.proto {
+            6 => 600_000_000,
+            17 if key.local.port() == 53 || key.remote.port() == 53 => 10_000_000,
+            _ => 60_000_000,
+        };
         Self {
+            idle_timeout_us,
+            rate_idle: false,
             row: FlowRow {
                 flow_id: id,
                 app_id: 0,
@@ -318,7 +330,14 @@ impl Flow {
         }
     }
     pub fn rates(&mut self, now: u64, previous: u64, common: (f64, f64)) {
-        let (dt, alpha) = if self.last_tick == previous {
+        // An idle flow already has zero rates. Leave its row untouched until
+        // traffic returns, then resume from the most recent engine tick.
+        let r = &mut self.row;
+        let unchanged = r.bytes_up == self.last_up && r.bytes_down == self.last_down;
+        if self.rate_idle && unchanged && r.up_bps == 0. && r.down_bps == 0. {
+            return;
+        }
+        let (dt, alpha) = if self.rate_idle || self.last_tick == previous {
             common
         } else {
             rate_step(now.saturating_sub(self.last_tick))
@@ -326,9 +345,15 @@ impl Flow {
         if dt <= 0. {
             return;
         }
-        let r = &mut self.row;
-        r.up_bps += alpha * ((r.bytes_up - self.last_up) as f64 / dt - r.up_bps);
-        r.down_bps += alpha * ((r.bytes_down - self.last_down) as f64 / dt - r.down_bps);
+        if unchanged {
+            r.up_bps += alpha * (0. - r.up_bps);
+            r.down_bps += alpha * (0. - r.down_bps);
+        } else {
+            r.up_bps += alpha * ((r.bytes_up - self.last_up) as f64 / dt - r.up_bps);
+            r.down_bps += alpha * ((r.bytes_down - self.last_down) as f64 / dt - r.down_bps);
+            self.last_up = r.bytes_up;
+            self.last_down = r.bytes_down;
+        }
         if now.saturating_sub(r.last_seen_us) > 3_000_000 {
             if r.up_bps < 1. {
                 r.up_bps = 0.;
@@ -337,9 +362,8 @@ impl Flow {
                 r.down_bps = 0.;
             }
         }
+        self.rate_idle = r.up_bps == 0. && r.down_bps == 0.;
         self.last_tick = now;
-        self.last_up = r.bytes_up;
-        self.last_down = r.bytes_down;
     }
 }
 

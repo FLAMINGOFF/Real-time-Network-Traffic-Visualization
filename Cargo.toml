@@ -27,7 +27,7 @@ postcard = { version = "1", default-features = false, features = ["use-std"] }
 ipnet = { version = "2", features = ["serde"] }
 libc = "0.2"
 cc = "1"
-maxminddb = "0.27"
+maxminddb = "0.33"
 psl = "2"
 plist = "1"
 rusqlite = { version = "0.41", features = ["bundled"] }
@@ -38,6 +38,7 @@ hkdf = "0.12"
 sha2 = "0.10"
 flate2 = "1"
 foldhash = "0.2"
+indexmap = "2"
 tar = "0.4"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 base64 = "0.22"

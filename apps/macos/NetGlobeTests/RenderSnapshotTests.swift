@@ -94,9 +94,6 @@ final class RenderSnapshotTests: XCTestCase {
       let output = build.appendingPathComponent("snapshots")
       if capture {
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-      } else if !FileManager.default.fileExists(atPath: expected.path) {
-        throw XCTSkip(
-          "Reference images await capture and manual review on the macOS 26 arm64 runner.")
       }
       for (name, blend, quality, alternate, reduced, contrast, stress) in scenes {
         renderer.update(

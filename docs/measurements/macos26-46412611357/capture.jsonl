@@ -1,0 +1,2 @@
+{"target": "1G", "seconds": 60, "receivedBitsPerSecond": 999944206.19173, "psRecv": 1140200, "psDrop": 0, "psIfDrop": 0, "clientDrops": 0, "recordsDropped": 0, "helperCpuPercent": 11.755427270509797, "rssBytes": 22282240}
+{"target": "5G", "seconds": 60, "receivedBitsPerSecond": 4999876662.055607, "psRecv": 5602174, "psDrop": 533, "psIfDrop": 0, "clientDrops": 0, "recordsDropped": 0, "helperCpuPercent": 41.580054938876486, "rssBytes": 26902528}

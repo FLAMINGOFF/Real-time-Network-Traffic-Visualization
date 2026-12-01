@@ -271,6 +271,16 @@ pub(crate) fn evaluate(f: &mut Flow, policy: &Policy<'_>) {
     } else {
         0
     };
-    r.risk = level(r.score, policy.sensitivity).into();
-    r.reasons = signals.into_iter().map(|(id, _)| id.to_string()).collect();
+    let risk = level(r.score, policy.sensitivity);
+    if r.risk != risk {
+        risk.clone_into(&mut r.risk);
+    }
+    if !r
+        .reasons
+        .iter()
+        .map(String::as_str)
+        .eq(signals.iter().map(|&(id, _)| id))
+    {
+        r.reasons = signals.into_iter().map(|(id, _)| id.to_string()).collect();
+    }
 }

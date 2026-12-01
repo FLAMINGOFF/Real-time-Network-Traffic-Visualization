@@ -1,0 +1,35 @@
+name: Validate native browser attribution
+on:
+  workflow_dispatch:
+  push:
+    branches: [v1-source, main]
+    paths: &browser-paths
+      - ".github/workflows/native-browser.yml"
+      - "scripts/ci/browser-attribution.py"
+      - "crates/ng-cli/examples/browser_attribution.rs"
+  pull_request:
+    branches: [main]
+    paths: *browser-paths
+permissions:
+  contents: read
+concurrency:
+  group: browser-attribution-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  chrome:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Build native process observation probe
+        run: cargo build --locked -p ng-cli --example browser_attribution
+      - name: Match an actual Chrome networking process to a private TLS connection
+        run: python3 scripts/ci/browser-attribution.py --probe target/debug/examples/browser_attribution --output build/browser-attribution/measurements.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: verified-browser-attribution
+          path: build/browser-attribution/measurements.json
+          if-no-files-found: error
+          retention-days: 14

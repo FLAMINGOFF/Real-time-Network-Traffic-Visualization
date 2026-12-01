@@ -18,6 +18,7 @@ mod source;
 mod store;
 mod trackers;
 
+use indexmap::IndexMap;
 use model::{Flow, Key, key_for};
 use ng_geo::GeoDb;
 use ng_identity::Process;
@@ -55,7 +56,8 @@ struct AppAppearance {
     hidden: bool,
 }
 pub struct Engine {
-    flows: HashMap<Key, Flow>,
+    flows: IndexMap<Key, Flow>,
+    rows_in_id_order: bool,
     by_id: BTreeMap<u64, Key>,
     next_id: u64,
     apps: BTreeMap<String, u32>,
@@ -79,6 +81,7 @@ pub struct Engine {
     pending_dns: HashMap<DnsKey, (String, u64)>,
     dns_streams: HashMap<(SocketAddr, SocketAddr), (Reassembly, usize, u64)>,
     names: HashMap<IpAddr, (String, u64)>,
+    dns_answers_changed: bool,
     windows: usize,
     now: u64,
     start: u64,
@@ -140,7 +143,8 @@ impl Default for Engine {
 impl Engine {
     pub fn new() -> Self {
         Self {
-            flows: HashMap::new(),
+            flows: IndexMap::new(),
+            rows_in_id_order: true,
             by_id: BTreeMap::new(),
             next_id: 1,
             apps: BTreeMap::new(),
@@ -164,6 +168,7 @@ impl Engine {
             pending_dns: HashMap::new(),
             dns_streams: HashMap::new(),
             names: HashMap::new(),
+            dns_answers_changed: false,
             windows: 0,
             now: 0,
             start: 0,
@@ -443,7 +448,12 @@ impl Engine {
     }
     fn retire(&mut self, key: &Key) {
         self.resolve_pending(*key, false);
-        if let Some(mut f) = self.flows.remove(key) {
+        if let Some((index, _, mut f)) = self.flows.swap_remove_full(key) {
+            if self.flows.len() <= 1 {
+                self.rows_in_id_order = true;
+            } else if index < self.flows.len().saturating_sub(1) {
+                self.rows_in_id_order = false;
+            }
             self.save_tombstone(&f.row);
             if !f.row.nat_copy {
                 self.baseline.observe(&mut f, self.now);
@@ -463,6 +473,10 @@ impl Engine {
     }
     pub fn app_color(&self, app_id: u32) -> Option<u32> {
         self.colors.get(&app_id).copied()
+    }
+    /// Whether storage-order iteration also yields increasing flow IDs.
+    pub fn frame_rows_in_id_order(&self) -> bool {
+        self.rows_in_id_order
     }
     pub fn unordered_frame_rows(&self) -> impl Iterator<Item = &FlowRow> {
         let settled = self.pending_nat.is_empty();
@@ -630,6 +644,7 @@ impl Engine {
         for (ip, ttl) in msg.addresses {
             let ip = ng_geo::normalized(ip);
             if self.names.len() < 100_000 || self.names.contains_key(&ip) {
+                self.dns_answers_changed = true;
                 self.names.insert(
                     ip,
                     (
@@ -763,7 +778,7 @@ impl Engine {
             && (f.quic.is_some() || self.windows < MAX_WINDOWS)
         {
             if f.quic.is_none() {
-                f.quic = Some(ng_parse::QuicInitial::default());
+                f.quic = Some(Box::default());
                 self.windows += 1;
             }
             match f.quic.as_mut().unwrap().push(bytes) {
@@ -798,7 +813,9 @@ impl Engine {
             && !bytes.is_empty()
         {
             if f.handshake.is_none() && self.windows < MAX_WINDOWS {
-                f.handshake = Some(f.base_seq.map(Reassembly::starting_at).unwrap_or_default());
+                f.handshake = Some(Box::new(
+                    f.base_seq.map(Reassembly::starting_at).unwrap_or_default(),
+                ));
                 self.windows += 1;
             }
             let window = f
@@ -897,17 +914,18 @@ impl Engine {
             self.correlate_proxies(now);
         }
         let mut retired = vec![];
-        // Active flow IDs usually occupy a dense range. Scatter the two
-        // counters by ID so a one-second sample can sum them deterministically.
-        let mut dense =
-            sample
-                .then(|| self.frame_id_range())
-                .flatten()
-                .and_then(|(first, last, count)| {
-                    let span = last.saturating_sub(first).saturating_add(1);
-                    (span <= 2 * count as u64).then(|| (first, vec![[0.0; 2]; span as usize]))
-                });
+        // After a swap removal, scatter dense IDs or sort sparse ones so the
+        // activity sample still adds floating-point rates in ascending ID order.
+        let ordered = self.rows_in_id_order;
+        let mut dense = (sample && !ordered)
+            .then(|| self.frame_id_range())
+            .flatten()
+            .and_then(|(first, last, count)| {
+                let span = last.saturating_sub(first).saturating_add(1);
+                (span <= 2 * count as u64).then(|| (first, vec![[0.0; 2]; span as usize]))
+            });
         let mut sparse = Vec::new();
+        let mut ordered_total = [0.0; 2];
         if self.rare_day != Some(now / DAY) {
             self.rare_day = Some(now / DAY);
             self.rare = self.baseline.rare_countries(now);
@@ -926,14 +944,31 @@ impl Engine {
             .collect();
         // Evaluate at most 2,000 flows each tick. Keep alert ordering stable when
         // the round-robin cursor wraps to the first flow.
-        let mut evaluation = Vec::with_capacity(self.by_id.len().min(2_000));
-        let tail = self.by_id.range(self.eval_cursor.saturating_add(1)..);
-        let head = self.by_id.range(..=self.eval_cursor);
-        for (&id, &key) in tail.chain(head).take(2_000) {
-            self.eval_cursor = id;
-            evaluation.push((id, key));
+        let limit = self.flows.len().min(2_000);
+        let mut evaluation = Vec::with_capacity(limit);
+        if ordered && limit != 0 {
+            let start = self
+                .flows
+                .partition_point(|_, f| f.row.flow_id <= self.eval_cursor);
+            let tail = (self.flows.len() - start).min(limit);
+            let wrapped = limit - tail;
+            let last = if wrapped == 0 {
+                start + tail - 1
+            } else {
+                wrapped - 1
+            };
+            self.eval_cursor = self.flows.get_index(last).unwrap().1.row.flow_id;
+            evaluation.extend(0..wrapped);
+            evaluation.extend(start..start + tail);
+        } else {
+            let tail = self.by_id.range(self.eval_cursor.saturating_add(1)..);
+            let head = self.by_id.range(..=self.eval_cursor);
+            for (&id, key) in tail.chain(head).take(limit) {
+                self.eval_cursor = id;
+                evaluation.push(self.flows.get_index_of(key).expect("indexed flow"));
+            }
+            evaluation.sort_unstable_by_key(|&i| self.flows.get_index(i).unwrap().1.row.flow_id);
         }
-        evaluation.sort_unstable_by_key(|&(id, _)| id);
         let policy = rules::Policy {
             lists: &self.lists,
             trust: &self.trust,
@@ -955,49 +990,44 @@ impl Engine {
         };
         // Maintain all flows in storage order to avoid a second socket hash
         // and a random write per entry in a 100,000-flow table.
+        let refresh_names = std::mem::take(&mut self.dns_answers_changed);
         for (key, f) in &mut self.flows {
             f.rates(now, previous, rate_step);
             if sample && !f.row.nat_copy {
                 let rates = [f.row.up_bps, f.row.down_bps];
-                if let Some((first, slots)) = &mut dense {
+                if ordered {
+                    ordered_total[0] += rates[0];
+                    ordered_total[1] += rates[1];
+                } else if let Some((first, slots)) = &mut dense {
                     slots[(f.row.flow_id - *first) as usize] = rates;
                 } else {
                     sparse.push((f.row.flow_id, rates));
                 }
             }
             let idle = now.saturating_sub(f.row.last_seen_us);
-            if now.saturating_sub(f.row.first_seen_us) > 2_000_000 && f.handshake.take().is_some() {
-                self.windows -= 1;
-                f.parse_done = true;
+            if self.windows != 0 && now.saturating_sub(f.row.first_seen_us) > 2_000_000 {
+                let released = usize::from(f.handshake.take().is_some())
+                    + usize::from(f.quic.take().is_some());
+                self.windows -= released;
+                f.parse_done |= released != 0;
             }
-            if now.saturating_sub(f.row.first_seen_us) > 2_000_000 && f.quic.take().is_some() {
-                self.windows -= 1;
-                f.parse_done = true;
-            }
-            if !self.names.is_empty()
+            if refresh_names
                 && f.row.name_source == "none"
                 && let Some((name, expiry)) = self.names.get(&key.remote.ip())
                 && *expiry >= now
             {
                 f.name(name.clone(), "dns");
             }
-            let timeout = if key.proto == 6 {
-                600_000_000
-            } else if key.proto == 17 && (key.local.port() == 53 || key.remote.port() == 53) {
-                10_000_000
-            } else {
-                60_000_000
-            };
-            if idle >= timeout
+            if idle >= f.idle_timeout_us
                 || f.closed_at
                     .is_some_and(|t| now.saturating_sub(t) >= 5_000_000)
             {
                 retired.push((f.row.flow_id, *key));
             }
         }
-        for (_, key) in evaluation {
-            let f = self.flows.get_mut(&key).expect("indexed flow");
-            if !f.row.nat_copy && !self.pending_nat.contains_key(&key) {
+        for i in evaluation {
+            let (key, f) = self.flows.get_index_mut(i).expect("indexed flow");
+            if !f.row.nat_copy && !self.pending_nat.contains_key(key) {
                 f.check_rtt(self.home);
                 rules::evaluate(f, &policy);
                 for (category, score) in
@@ -1093,7 +1123,9 @@ impl Engine {
         if sample {
             // Floating-point sums keep the same order on all runs and CPUs.
             let add = |[up, down]: [f64; 2], [a, b]: [f64; 2]| [up + a, down + b];
-            let total = if let Some((_, slots)) = dense {
+            let total = if ordered {
+                ordered_total
+            } else if let Some((_, slots)) = dense {
                 slots.into_iter().fold([0.0; 2], add)
             } else {
                 sparse.sort_unstable_by_key(|&(id, _)| id);

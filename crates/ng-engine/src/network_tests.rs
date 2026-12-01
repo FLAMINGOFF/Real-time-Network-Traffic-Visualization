@@ -3,6 +3,94 @@ use ng_proto::{Dir, PacketRecord, SocketEntry, TcpMeta};
 use std::net::SocketAddr;
 
 #[test]
+fn resumed_rates_use_the_last_engine_tick_after_an_idle_period() {
+    let mut e = Engine::new();
+    let ends = ("192.0.2.1:51005", "203.0.113.1:443");
+    e.ingest(packet(1_000_000, ends, 7, None, true, b""));
+    e.advance(2_000_000);
+    e.advance(8_000_000);
+    assert_eq!(e.frame_rows().next().unwrap().up_bps, 0.);
+    e.advance(9_000_000);
+    e.advance(10_000_000);
+    e.ingest(packet(10_050_000, ends, 7, None, true, b""));
+    e.advance(10_100_000);
+    let expected = (1. - (-0.1_f64).exp()) * (40. / 0.1);
+    assert!((e.frame_rows().next().unwrap().up_bps - expected).abs() < 1e-10);
+}
+
+#[test]
+fn rule_evaluation_wraps_in_id_order_after_a_slot_moves() {
+    let mut engine = Engine::new();
+    for port in 1..=2003 {
+        let mut p = packet(
+            1_000_000,
+            ("192.0.2.1:52345", "203.0.113.1:443"),
+            12,
+            None,
+            true,
+            b"",
+        );
+        p.record.dport = port;
+        engine.ingest(p);
+    }
+    engine.advance(1_100_000);
+    assert_eq!(engine.eval_cursor, 2000);
+    engine.advance(1_200_000);
+    assert_eq!(engine.eval_cursor, 1997);
+    let key = engine.by_id[&2];
+    engine.retire(&key);
+    engine.advance(1_300_000);
+    // The remaining six tail IDs and the first 1,994 live IDs were evaluated.
+    assert_eq!(engine.eval_cursor, 1995);
+}
+
+#[test]
+fn sampled_rates_follow_flow_ids_across_swapped_and_sparse_slots() {
+    for last_id in [5, 1000] {
+        let mut engine = Engine::new();
+        for i in 1..=5 {
+            if i == 5 {
+                engine.next_id = last_id;
+            }
+            let mut p = packet(
+                1_000_000,
+                ("192.0.2.1:52345", "203.0.113.1:443"),
+                12,
+                None,
+                true,
+                b"",
+            );
+            p.record.dport = i;
+            engine.ingest(p);
+        }
+        assert!(engine.frame_rows_in_id_order());
+        let second = engine.by_id[&2];
+        engine.retire(&second);
+        assert!(!engine.frame_rows_in_id_order());
+        // The large counter makes floating-point addition order observable.
+        let slot = engine.by_id[&last_id];
+        engine.flows.get_mut(&slot).unwrap().row.bytes_up = 1 << 59;
+        engine.advance(2_000_000);
+        let sorted_sum: f64 = engine.frame_rows().map(|r| r.up_bps).sum();
+        assert_eq!(
+            engine.activity.back().unwrap()["up"].as_f64(),
+            Some(sorted_sum)
+        );
+
+        // A sample includes the rates of flows which expire during that tick.
+        // Retirement may restore the table's order before the sample is emitted.
+        engine.flows.get_mut(&slot).unwrap().row.bytes_down = 59_000;
+        engine.advance(61_000_000);
+        assert!(engine.frame_rows_in_id_order());
+        assert!(engine.flows.is_empty());
+        assert_eq!(
+            engine.activity.back().unwrap()["down"].as_f64(),
+            Some(1000.)
+        );
+    }
+}
+
+#[test]
 fn flow_pages_keep_sort_ties_filter_rows_and_return_complete_retired_records() {
     use serde_json::{Value, json};
     let mut engine = Engine::new();
@@ -289,6 +377,15 @@ fn dns_requires_matching_transaction_after_warmup_and_reassembles_tcp() {
                 e.ingest(packet(time, ends, 3, None, out, &data));
             }
         };
+        // Existing unnamed connections pick up a later DNS response on the next tick.
+        e.ingest(packet(
+            11_000_000,
+            ("192.0.2.1:51501", "93.184.216.34:80"),
+            3,
+            Some(10),
+            true,
+            b"",
+        ));
         send(&mut e, 12_000_000, dns(true, 5), false);
         assert!(e.names.is_empty());
         send(&mut e, 13_000_000, dns(false, 9), true);
@@ -308,6 +405,9 @@ fn dns_requires_matching_transaction_after_warmup_and_reassembles_tcp() {
             .unwrap();
         assert_eq!(row.host.as_deref(), Some("fixture.example"));
         assert_eq!(row.name_source, "dns");
+        e.advance(15_000_000);
+        let existing = e.frame_rows().find(|r| r.remote_port == 80).unwrap();
+        assert_eq!(existing.host.as_deref(), Some("fixture.example"));
     }
 }
 #[test]

@@ -56,6 +56,46 @@ struct Traffic {
     app_flags: u8,
 }
 impl Traffic {
+    fn from_row(
+        row: &FlowRow,
+        place: PlaceKey<'_>,
+        search: &str,
+        up: f32,
+        down: f32,
+        count: u32,
+    ) -> Self {
+        let mut flags = flag(aggregate::matches(row, search), NG_ARC_SEARCH_MATCH);
+        if row.privacy_score > 0 && row.reasons.iter().any(|r| r == "TRACKER_DOMAIN") {
+            flags |= NG_ARC_TRACKER;
+        }
+        flags |= match row.path.as_str() {
+            "vpn" | "tunFakeIp" => NG_ARC_VIA_VPN,
+            "proxy" | "privateRelay" => NG_ARC_VIA_PROXY,
+            _ => 0,
+        };
+        if matches!(place, PlaceKey::Unknown | PlaceKey::LocalProxy { .. })
+            || row.location_uncertain
+        {
+            flags |= NG_ARC_LOCATION_UNCERTAIN;
+        }
+        Self {
+            up,
+            down,
+            count,
+            risk: rank(&row.risk),
+            privacy: match row.privacy_score {
+                70.. => 3,
+                45.. => 2,
+                25.. => 1,
+                _ => 0,
+            },
+            first: Some(row.first_seen_us),
+            last: row.last_seen_us,
+            node_flags: flag(row.dbip, NG_NODE_DBIP) | flag(row.anycast, NG_NODE_ANYCAST),
+            app_flags: flag(row.reasons.iter().any(|r| r == "NEW_APP"), NG_APP_NEW_APP),
+            flags,
+        }
+    }
     fn add(&mut self, other: Self) {
         self.up += other.up;
         self.down += other.down;
@@ -236,6 +276,7 @@ impl<'a> Groups<'a> {
         header: &mut NgFrameHeader,
         filter: FrameFilter<'_>,
         hints: &mut [u32],
+        geometry: bool,
     ) -> Self {
         let mut g = Self::default();
         // A busy endpoint often has many simultaneous sockets. Sum once per
@@ -267,46 +308,10 @@ impl<'a> Groups<'a> {
             if !show_lan && place == PlaceKey::Lan {
                 continue;
             }
-            if let Some(id) = row.proxy_app_id {
+            if geometry && let Some(id) = row.proxy_app_id {
                 g.proxy_apps.insert(id);
             }
             let app = row.app_id;
-            let mut flags = flag(aggregate::matches(row, search), NG_ARC_SEARCH_MATCH);
-            if row.privacy_score > 0 && row.reasons.iter().any(|r| r == "TRACKER_DOMAIN") {
-                flags |= NG_ARC_TRACKER;
-            }
-            flags |= match row.path.as_str() {
-                "vpn" | "tunFakeIp" => NG_ARC_VIA_VPN,
-                "proxy" | "privateRelay" => NG_ARC_VIA_PROXY,
-                _ => 0,
-            };
-            if matches!(place, PlaceKey::Unknown | PlaceKey::LocalProxy { .. })
-                || row.location_uncertain
-            {
-                flags |= NG_ARC_LOCATION_UNCERTAIN;
-            }
-            let t = Traffic {
-                up,
-                down,
-                count,
-                risk: rank(&row.risk),
-                privacy: match row.privacy_score {
-                    70.. => 3,
-                    45.. => 2,
-                    25.. => 1,
-                    _ => 0,
-                },
-                first: Some(row.first_seen_us),
-                last: row.last_seen_us,
-                node_flags: flag(row.dbip, NG_NODE_DBIP) | flag(row.anycast, NG_NODE_ANYCAST),
-                app_flags: flag(row.reasons.iter().any(|r| r == "NEW_APP"), NG_APP_NEW_APP),
-                flags,
-            };
-
-            header.total_up_bps += t.up;
-            header.total_down_bps += t.down;
-            header.flows_active = header.flows_active.saturating_add(t.count);
-            header.max_risk = header.max_risk.max(t.risk);
             let service = ServiceKey::from_row(row);
             // Validate a previous slot against this tick's live keys before
             // using it. Changes to domain, geo, proxy or application identity
@@ -343,7 +348,20 @@ impl<'a> Groups<'a> {
                 }
                 slot
             });
-            routes[slot].traffic.add(t);
+            let totals = &mut routes[slot].traffic;
+            if geometry {
+                let t = Traffic::from_row(row, place, search, up, down, count);
+                header.total_up_bps += t.up;
+                header.total_down_bps += t.down;
+                header.flows_active = header.flows_active.saturating_add(t.count);
+                header.max_risk = header.max_risk.max(t.risk);
+                totals.add(t);
+            } else {
+                // Windowed views still show the current application sparklines.
+                // Keep the same grouping and summation order as the live view.
+                totals.up += up;
+                totals.down += down;
+            }
         }
         routes.sort_unstable_by_key(|route| route.id);
         for Route {
@@ -362,7 +380,7 @@ impl<'a> Groups<'a> {
                 })
                 .t
                 .add(t);
-            if hide.contains(&app) || focus.is_some_and(|x| app != x) {
+            if !geometry || hide.contains(&app) || focus.is_some_and(|x| app != x) {
                 continue;
             }
             let coords = place.coords(row, [header.home_lat, header.home_lon]);
@@ -454,8 +472,13 @@ impl FrameBuilder {
                 self.route_hints.resize(n, u32::MAX);
             }
         }
-        let ordered = in_flow_order(range, engine.unordered_frame_rows());
-        let mut frame = self.build(ordered.into_iter().flatten(), header, engine.frame_filter());
+        let rows = engine.unordered_frame_rows();
+        let mut frame = if engine.frame_rows_in_id_order() {
+            self.build(rows, header, engine.frame_filter())
+        } else {
+            let ordered = in_flow_order(range, rows);
+            self.build(ordered.into_iter().flatten(), header, engine.frame_filter())
+        };
         for app in &mut frame.apps {
             if let Some(rgb) = engine.app_color(app.app_id) {
                 app.flags |= NG_APP_COLOR_OVERRIDE;
@@ -500,6 +523,7 @@ impl FrameBuilder {
             &mut live_header,
             live_filter,
             &mut self.route_hints,
+            filter.4 == NG_WINDOW_LIVE,
         );
         self.windows.end();
         for (&id, a) in &live.apps {
@@ -522,6 +546,7 @@ impl FrameBuilder {
                 &mut header,
                 filter,
                 &mut [],
+                true,
             )
         };
         let NgFrame {
@@ -543,54 +568,66 @@ impl FrameBuilder {
             data: strings,
             refs: HashMap::new(),
         };
-        let mut candidates: Vec<_> = g
+        let mut retained: Vec<_> = g
             .arcs
             .into_iter()
             .map(|((app, node), t)| (app, node, pair_id(app, node), t))
             .collect();
-        let selected = |(app, node, id, _): &(u32, u64, u64, Traffic)| match selection {
-            Selection::App(a) => *app == a,
-            Selection::Node(n) => *node == n,
-            Selection::Arc(a) => *id == a,
-            Selection::Flow(_) => self.flow_arc == Some(*id),
-            Selection::None => false,
-        };
-        candidates.sort_unstable_by(|a, b| {
-            selected(b)
-                .cmp(&selected(a))
-                .then_with(|| b.3.priority(a.3))
-                .then(a.2.cmp(&b.2))
-        });
         let mut needed_apps = HashSet::new();
         let mut needed_nodes = HashSet::new();
-        let mut retained = Vec::new();
-        for (app, node, id, t) in candidates {
-            if retained.len() == ARCS
-                || (needed_apps.len() == APPS && !needed_apps.contains(&app))
-                || (needed_nodes.len() == NODES && !needed_nodes.contains(&node))
-            {
-                header.hidden_arc_count += 1;
-                continue;
-            }
-            needed_apps.insert(app);
-            needed_nodes.insert(node);
-            retained.push((app, node, id, t));
+        // If all groups fit, the final draw sort below is sufficient. Only
+        // rank candidates by selection and risk when some might be excluded.
+        let capped = retained.len() > ARCS || g.apps.len() > APPS || g.nodes.len() > NODES;
+        if capped {
+            let selected = |(app, node, id, _): &(u32, u64, u64, Traffic)| match selection {
+                Selection::App(a) => *app == a,
+                Selection::Node(n) => *node == n,
+                Selection::Arc(a) => *id == a,
+                Selection::Flow(_) => self.flow_arc == Some(*id),
+                Selection::None => false,
+            };
+            retained.sort_unstable_by(|a, b| {
+                selected(b)
+                    .cmp(&selected(a))
+                    .then_with(|| b.3.priority(a.3))
+                    .then(a.2.cmp(&b.2))
+            });
+            let mut n = 0;
+            retained.retain(|(app, node, _, _)| {
+                if n == ARCS
+                    || (needed_apps.len() == APPS && !needed_apps.contains(app))
+                    || (needed_nodes.len() == NODES && !needed_nodes.contains(node))
+                {
+                    header.hidden_arc_count += 1;
+                    return false;
+                }
+                needed_apps.insert(*app);
+                needed_nodes.insert(*node);
+                n += 1;
+                true
+            });
         }
-        header.hidden_node_count = (g.nodes.len() - needed_nodes.len()) as u32;
+        header.hidden_node_count = if capped {
+            (g.nodes.len() - needed_nodes.len()) as u32
+        } else {
+            0
+        };
         let mut app_list: Vec<_> = g.apps.into_iter().collect();
         app_list.sort_unstable_by(|a, b| b.1.t.rate().total_cmp(&a.1.t.rate()).then(a.0.cmp(&b.0)));
-        for (id, _) in &app_list {
-            if needed_apps.len() == APPS {
-                break;
+        if capped {
+            for (id, _) in &app_list {
+                if needed_apps.len() == APPS {
+                    break;
+                }
+                needed_apps.insert(*id);
             }
-            needed_apps.insert(*id);
         }
         let mut app_indices = HashMap::new();
         let mut hashes = Vec::new();
         apps.extend(
             app_list
                 .into_iter()
-                .filter(|(id, _)| needed_apps.contains(id))
+                .filter(|(id, _)| !capped || needed_apps.contains(id))
                 .enumerate()
                 .map(|(slot, (id, a))| {
                     app_indices.insert(id, slot as u16);
@@ -656,7 +693,7 @@ impl FrameBuilder {
         let mut places: Vec<_> = g
             .nodes
             .into_iter()
-            .filter(|(id, _)| needed_nodes.contains(id))
+            .filter(|(id, _)| !capped || needed_nodes.contains(id))
             .collect();
         places.sort_unstable_by(|a, b| a.1.t.draw(b.1.t).then(a.0.cmp(&b.0)));
         let mut node_indices = HashMap::new();

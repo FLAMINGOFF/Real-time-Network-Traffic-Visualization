@@ -114,6 +114,7 @@ final class GlobeSurface: MTKView {
   }
 
   private func configure(_ device: MTLDevice?) {
+    isPaused = true
     colorPixelFormat = .bgra8Unorm_srgb
     depthStencilPixelFormat = .invalid
     clearColor = MTLClearColor(red: 0.01, green: 0.02, blue: 0.04, alpha: 1)
@@ -173,6 +174,36 @@ final class GlobeSurface: MTKView {
 
   override var acceptsFirstResponder: Bool { true }
 
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    let center = NotificationCenter.default
+    center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+    if let window {
+      center.addObserver(
+        self, selector: #selector(updateVisibility),
+        name: NSWindow.didChangeOcclusionStateNotification, object: window)
+    }
+    updateVisibility()
+  }
+
+  override func viewDidHide() {
+    super.viewDidHide()
+    updateVisibility()
+  }
+
+  override func viewDidUnhide() {
+    super.viewDidUnhide()
+    updateVisibility()
+  }
+
+  @objc private func updateVisibility() {
+    let visible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
+    if isPaused == visible {
+      lastDraw = ProcessInfo.processInfo.systemUptime
+      isPaused = !visible
+    }
+  }
+
   func update(
     frame: TrafficFrame, selection: Selection?, hidden: Set<UInt32>, focused: UInt32?,
     search: String, stars: Bool, paused: Bool, reduced: Bool, autoRotate: Bool,
@@ -199,8 +230,9 @@ final class GlobeSurface: MTKView {
     arcSegments = tier >= 3 ? 32 : (tier == 2 ? 48 : 64)
     samples = tier < 3 && pipelines[4] != nil ? 4 : 1
     bloomLevels = (contrast || !bloom || tier >= 3) ? 0 : (tier == 2 ? 1 : 2)
-    preferredFramesPerSecond =
+    let targetFPS =
       (paused || reduced) ? 20 : (tier >= 4 ? 30 : (tier == 0 && fast ? 120 : 60))
+    if preferredFramesPerSecond != targetFPS { preferredFramesPerSecond = targetFPS }
     if frame.sequence > 0 && resetKey != reset {
       resetKey = reset
       let origin = home ?? frame.home
@@ -280,7 +312,7 @@ final class GlobeSurface: MTKView {
     let frameForProbe = liveFrame.flatMap { probe?.needsDisplayTime($0) == true ? $0 : nil }
     if frameForProbe != nil || (AppSignposts.launch != nil && (key?.seq ?? 0) > 0) {
       let currentProbe = probe
-      drawable.addPresentedHandler { presented in
+      drawable.addPresentedHandler { @Sendable presented in
         let timestamp = presented.presentedTime
         guard timestamp > 0 else { return }
         Task { @MainActor in
@@ -296,7 +328,7 @@ final class GlobeSurface: MTKView {
     if automatic {
       gpuSampleCount += 1
       if gpuSampleCount % 4 == 0 {
-        command.addCompletedHandler { [weak self] completed in
+        command.addCompletedHandler { @Sendable [weak self] completed in
           let duration = completed.gpuEndTime - completed.gpuStartTime
           if duration > 0 { Task { @MainActor in self?.recordGPU(duration) } }
         }

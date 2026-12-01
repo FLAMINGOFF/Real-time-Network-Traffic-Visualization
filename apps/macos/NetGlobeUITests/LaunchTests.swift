@@ -44,10 +44,12 @@ final class LaunchTests: XCTestCase {
         format: "label CONTAINS %@ OR value CONTAINS %@", "Running", "Running")
       expectation(for: ready, evaluatedWith: badge)
       waitForExpectations(timeout: 12)
-      let dir = build.appendingPathComponent("snapshots")
-      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-      try app.windows.firstMatch.screenshot().pngRepresentation.write(
-        to: dir.appendingPathComponent("window.png"), options: .atomic)
+      let screenshot = XCTAttachment(
+        data: app.windows.firstMatch.screenshot().pngRepresentation,
+        uniformTypeIdentifier: "public.png")
+      screenshot.name = "netglobe-reference-window"
+      screenshot.lifetime = .keepAlways
+      add(screenshot)
     }
     app.typeKey("3", modifierFlags: .command)
     let table = app.descendants(matching: .any).matching(identifier: "connectionsTable").firstMatch
