@@ -251,7 +251,16 @@ impl Engine {
         }
     }
     /// The terminal stream has no helper batches; sample the packet clock directly.
-    pub fn ingest_terminal(&mut self, packet: Packet, attributed: impl FnOnce(&super::FlowRow)) {
+    pub fn ingest_terminal(&mut self, packet: Packet) {
+        self.ingest_terminal_observing(packet, |_| {});
+    }
+
+    /// Observe the same flow identity used to account for this packet.
+    pub fn ingest_terminal_observing(
+        &mut self,
+        packet: Packet,
+        attributed: impl FnOnce(&super::FlowRow),
+    ) {
         self.latency.push(packet.ts_us);
         self.ingest_named(&packet, &packet.comm, attributed);
     }

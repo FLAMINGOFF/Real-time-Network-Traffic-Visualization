@@ -22,6 +22,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new aggregate JSON result")
     parser.add_argument("--admin-prompt", action="store_true", help="use the macOS administrator dialog")
+    parser.add_argument("--root-client", action="store_true", help="launch loopback curl as root using noninteractive sudo")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("choose a new output path")
@@ -50,11 +51,21 @@ def main():
             try:
                 deadline = time.monotonic() + 150
                 while capture.poll() is None and time.monotonic() < deadline:
-                    with subprocess.Popen(["/usr/bin/curl", "--disable", "--noproxy", "*",
-                                           "--silent", "--max-time", "2", "--output", "/dev/null",
-                                           f"http://127.0.0.1:{port}/"]) as curl:
-                        children.append(curl.pid)
-                        curl.wait()
+                    curl = ["/usr/bin/curl", "--disable", "--noproxy", "*", "--silent",
+                            "--max-time", "2", "--output", "/dev/null", f"http://127.0.0.1:{port}/"]
+                    if args.root_client:
+                        # exec preserves the PID of this shell; sudo's process may have a different PID.
+                        shell = 'printf "%s %s\\n" "$$" "$(/usr/bin/id -u)"; exec "$@"'
+                        child = subprocess.run(["/usr/bin/sudo", "-n", "/bin/sh", "-c", shell,
+                                                "loopback-client", *curl], capture_output=True, check=True)
+                        pid, uid = map(int, child.stdout.split())
+                        if uid != 0:
+                            raise RuntimeError("the controlled child did not have root credentials")
+                        children.append(pid)
+                    else:
+                        with subprocess.Popen(curl) as child:
+                            children.append(child.pid)
+                            child.wait()
                     time.sleep(0.4)
                 if capture.poll() is None:
                     raise TimeoutError("timed out collecting the four controlled SYN observations")
@@ -79,6 +90,8 @@ def main():
     report = {"macOS": platform.mac_ver()[0], "arch": platform.machine(), "scope": "locally generated loopback TCP SYNs only",
               "format": "pcapng", "capturedStreamBytes": len(data), "requestedPacketCount": 4,
               "childProcessesHadExitedBeforeEngineStart": True, **observed}
+    if args.root_client:
+        report["independentlyVerifiedClientUid"] = 0
     with args.output.open("x") as output:
         json.dump(report, output, indent=2)
         output.write("\n")

@@ -191,7 +191,7 @@ fn consume(shared: &Shared, stop: &AtomicBool) -> io::Result<()> {
             };
             #[cfg(test)]
             let tcp_bytes = if record.proto == 6 { record.ip_len } else { 0 };
-            shared.engine.lock().unwrap().ingest_terminal(
+            shared.engine.lock().unwrap().ingest_terminal_observing(
                 Packet {
                     record,
                     ts_us: ts,
