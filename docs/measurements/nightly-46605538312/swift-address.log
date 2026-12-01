@@ -1,0 +1,8 @@
+2026-12-01T08:18:51.2627030Z rustup target add aarch64-apple-darwin x86_64-apple-darwin
+2026-12-01T08:21:08.9035900Z     /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild -project apps/macos/NetGlobe.xcodeproj -scheme NetGlobe -configuration Debug -derivedDataPath build/DerivedData -destination platform=macOS,arch=arm64 test -enableAddressSanitizer YES "-only-testing:NetGlobeTests"
+2026-12-01T08:22:57.7877320Z note: Disabling hardened runtime with ad-hoc codesigning. (in target 'NetGlobe' from project 'NetGlobe')
+2026-12-01T08:28:54.5103030Z 2026-12-01 08:28:54.509 xcodebuild[6571:26837] [MT] IDETestOperationsObserverDebug: 356.721 elapsed -- Testing started completed.
+2026-12-01T08:29:01.0627100Z 	NetGlobe (9843) encountered an error (The test runner hung before establishing connection.)
+2026-12-01T08:29:01.0636810Z ** TEST FAILED **
+2026-12-01T08:29:01.4536620Z make: *** [swift-test] Error 65
+2026-12-01T08:29:01.8949840Z ##[error]Process completed with exit code 2.
