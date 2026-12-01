@@ -77,16 +77,30 @@ final class RenderSnapshotTests: XCTestCase {
   @MainActor
   func testRenderReferenceScenes() throws {
     #if arch(arm64)
-      let renderer = try surface()
-      let scenes: [(String, Float, String, Bool, Bool, Bool, Bool)] = [
-        ("globe-high", 0, "high", false, false, false, false),
-        ("globe-low", 0, "low", false, false, false, false),
-        ("stars", 1, "high", false, false, false, false),
-        ("transition", 0.5, "high", false, false, false, false),
-        ("accessible-palette", 0, "high", true, false, false, false),
-        ("reduced-motion", 0, "high", false, true, false, false),
-        ("increased-contrast", 0, "high", false, false, true, false),
-        ("stress-5k", 0, "high", false, false, false, true),
+      struct Scene {
+        let name: String
+        var blend: Float = 0
+        var quality = "high"
+        var alternate = false
+        var reduced = false
+        var contrast = false
+        var stress = false
+        var freshRenderer = false
+      }
+      let sharedRenderer = try surface()
+      let scenes = [
+        Scene(name: "globe-high"),
+        Scene(name: "globe-low", quality: "low"),
+        Scene(name: "stars", blend: 1),
+        Scene(name: "transition", blend: 0.5),
+        Scene(name: "accessible-palette", alternate: true),
+        Scene(name: "reduced-motion", reduced: true),
+        Scene(name: "increased-contrast", contrast: true),
+        Scene(name: "stress-5k", stress: true),
+        // These original 4× references each started with a fresh camera and label layout.
+        Scene(name: "dense-transition-025", blend: 0.25, stress: true, freshRenderer: true),
+        Scene(name: "dense-transition-075", blend: 0.75, stress: true, freshRenderer: true),
+        Scene(name: "dense-stars", blend: 1, stress: true, freshRenderer: true),
       ]
       let references = Bundle(for: RenderSnapshotTests.self)
       let capture = FileManager.default.fileExists(
@@ -95,13 +109,20 @@ final class RenderSnapshotTests: XCTestCase {
       if capture {
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
       }
-      for (name, blend, quality, alternate, reduced, contrast, stress) in scenes {
+      for scene in scenes {
+        let name = scene.name
+        let renderer = scene.freshRenderer ? try surface() : sharedRenderer
+        let frame = fixture(stress: scene.stress)
+        if scene.stress {
+          XCTAssertEqual(frame.routes.count, 5_000, name)
+          XCTAssertEqual(frame.links.count, 3_000, name)
+        }
         renderer.update(
-          frame: fixture(stress: stress), selection: nil, hidden: [], focused: nil, search: "",
-          stars: blend == 1,
-          paused: true, reduced: reduced, autoRotate: false, alternate: alternate, reset: 1,
-          home: nil, quality: quality, contrast: contrast)
-        let image = try renderer.renderSnapshot(blend: blend, time: 12)
+          frame: frame, selection: nil, hidden: [], focused: nil, search: "",
+          stars: scene.blend == 1,
+          paused: true, reduced: scene.reduced, autoRotate: false, alternate: scene.alternate,
+          reset: 1, home: nil, quality: scene.quality, contrast: scene.contrast)
+        let image = try renderer.renderSnapshot(blend: scene.blend, time: 12)
         let png = try XCTUnwrap(
           NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
         if capture {
