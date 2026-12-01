@@ -1,0 +1,8 @@
+candidate
+Test Case '-[NetGlobeTests.RenderSnapshotTests testRenderReferenceScenes]' passed (0.592 seconds).
+
+control
+Test Case '-[NetGlobeTests.RenderSnapshotTests testRenderReferenceScenes]' passed (0.622 seconds).
+
+candidate
+Test Case '-[NetGlobeTests.AdaptiveGlobeStripTests testIndirectStripKeepsAllRoutesAndReversesEntirePainterOrder]' passed (0.012 seconds).

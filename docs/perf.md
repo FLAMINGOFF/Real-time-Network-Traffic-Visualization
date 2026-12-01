@@ -13,6 +13,20 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
 
+## Screen-space route detail on Apple M3, 2 December 2026
+
+Three independent foreground launches measured source `1685661` on an 8 GiB M3 running macOS 27.2. Every frame contained the 100,000-flow workload. Every completed draw reported 5,000 globe routes, 3,000 star links, four scene samples, two bloom layers, enabled labels and a configured 64-segment curve. The normal app window presented all 716, 721 and 718 submitted frames respectively at 1600 × 1000 on the 60 Hz display. Low Power Mode was off and the reported thermal state was nominal throughout.
+
+| Scene | GPU p95 in runs 1 / 2 / 3 (ms) | Main-thread draw p95 range (ms) | Display interval p99 range (ms, rounded) |
+| --- | --- | --- | --- |
+| Globe | 7.315 / 8.864 / 8.975 | 1.095–1.212 | 16.667–16.667 |
+| Star map | 3.218 / 4.286 / 3.473 | 0.903–0.941 | 16.667–16.667 |
+| Transition | 12.112 / 11.295 / 10.877 | 0.785–0.936 | 16.667–16.667 |
+
+All three star-map GPU measurements and all nine draw and display measurements met their budgets. Globe exceeded 8 ms in two runs and transition exceeded it in all three. The full rendering hashes were matched to the frozen source used to build the measured app. [Per-frame traces, build hashes and per-run percentiles](measurements/m3-macos27-20261202/adaptive-strips/summary.json)
+
+`RenderSnapshotTests.testRenderReferenceScenes` passed all 11 committed references with the existing two-channel-level outlier boundary, 0.5% outlier limit and 0.5 mean error limit. In the 5,000-route globe scene 3,249 of 1,600,000 pixels exceeded two channel levels, with mean absolute error 0.04830. `AdaptiveGlobeStripTests.testIndirectStripKeepsAllRoutesAndReversesEntirePainterOrder` verified both drawing orders across a 64-route workgroup boundary. The separate 231-scene forward-renderer comparison now reports historical differences. [Reference-image errors and reference hashes](measurements/m3-macos27-20261202/adaptive-strips/fixed-images.json) · [Native test results](measurements/m3-macos27-20261202/adaptive-strips/tests.txt)
+
 ## Star-label preparation on Apple M3, 1 December 2026
 
 Commit `ff0150d` lets the background scene builder rasterize prospective star labels before the first draw of a new traffic update. The main thread retains placement and uploads the labels it actually displays. Each update can prepare up to 24 names and 512 KiB of bitmaps. [Source hashes and signed application identity](measurements/m3-macos27-20261201/star-labels-ff0150d/summary.json)
