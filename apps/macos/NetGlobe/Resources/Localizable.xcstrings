@@ -5203,19 +5203,19 @@
         }
       }
     },
-    "Use macOS tcpdump for this session. Application names depend on sockets visible to your account.": {
+    "Terminal capture uses the same per-packet limit as the capture component. Application names depend on sockets visible to your account.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use macOS tcpdump for this session. Application names depend on sockets visible to your account."
+            "value": "Terminal capture uses the same per-packet limit as the capture component. Application names depend on sockets visible to your account."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本次会话使用 macOS 自带的 tcpdump。能否识别应用取决于当前账户可查看的套接字。"
+            "value": "终端捕获和抓包组件使用相同的单包读取上限。能否识别应用取决于当前账户可查看的套接字。"
           }
         }
       }

@@ -122,6 +122,51 @@ fn denied_producer_is_reported_and_source_can_stop_while_idle() {
 }
 
 #[test]
+fn foreground_snapshot_preserves_the_rfc9001_client_initial() {
+    // A complete 1200-byte QUIC Initial in an outgoing IPv4/UDP record.
+    // These bytes go straight to a private FIFO; no datagram is transmitted.
+    let initial = include_bytes!("../../../../ng-parse/tests/vectors/rfc9001-client-initial.bin");
+    assert_eq!(initial.len(), 1200);
+    let mut ip = vec![
+        0x45, 0, 0x04, 0xcc, 0, 1, 0, 0, 64, 17, 0xcc, 0xe3, 127, 0, 0, 1, 198, 51, 100, 8, 0xd0,
+        0, 1, 0xbb, 0x04, 0xb8, 0, 0,
+    ];
+    ip.extend(initial);
+    let session = Session::new();
+    let engine = engine_for(&session);
+    let mut relay = OpenOptions::new()
+        .write(true)
+        .open(session.0.join("packets"))
+        .unwrap();
+    relay.write_all(b"N").unwrap();
+    let snaplen = crate::sys::ng_capture_default_snaplen();
+    let original_len = ip.len() as u32;
+    ip.truncate(snaplen as usize); // tcpdump -s applies before writing to the pipe.
+    let packet = ng_decode::PcapPacket {
+        data: ip,
+        original_len,
+        ts_us: super::super::now_us(),
+    };
+    ng_decode::PcapWriter::new(&mut relay, 101, snaplen)
+        .unwrap()
+        .write_packet(&packet)
+        .unwrap();
+    wait_for(|| {
+        engine
+            .shared
+            .engine
+            .lock()
+            .unwrap()
+            .flow_rows()
+            .iter()
+            .any(|row| row.host.as_deref() == Some("example.com") && row.name_source == "quicSni")
+    });
+    assert_eq!(engine.shared.source_state.load(Ordering::Acquire), 1);
+    drop(relay);
+    assert_eq!(engine.stop(), crate::NG_OK);
+}
+
+#[test]
 #[ignore = "opt-in; captures only one generated UDP tuple on lo0"]
 fn system_tcpdump_stream_matches_the_controlled_socket_before_eof() {
     use std::net::UdpSocket;
@@ -146,6 +191,7 @@ fn system_tcpdump_stream_matches_the_controlled_socket_before_eof() {
     } else {
         Command::new("/usr/sbin/tcpdump")
     };
+    let snaplen = crate::sys::ng_capture_default_snaplen().to_string();
     let mut capture = command
         .args([
             "-n",
@@ -156,7 +202,7 @@ fn system_tcpdump_stream_matches_the_controlled_socket_before_eof() {
             "-y",
             if hosted { "RAW" } else { "NULL" },
             "-s",
-            "256",
+            &snaplen,
             "-c",
             "1",
             "-w",

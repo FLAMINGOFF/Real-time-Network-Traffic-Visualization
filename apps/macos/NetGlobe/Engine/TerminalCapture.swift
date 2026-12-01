@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import NetGlobeCore
 
 /// A single session may have one foreground, user-approved Terminal producer.
 struct TerminalCapture: Equatable, Sendable {
@@ -28,7 +29,7 @@ struct TerminalCapture: Equatable, Sendable {
     // user's shell opens the FIFO. Quote every character in the session path.
     let path = "'" + pipe.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     return "/bin/test -p " + path
-      + " && /usr/bin/sudo /usr/sbin/tcpdump -n -p -U -i pktap -y RAW -s 256 -w -"
+      + " && /usr/bin/sudo /usr/sbin/tcpdump -n -p -U -i pktap -y RAW -s \(ng_capture_default_snaplen()) -w -"
       + " | { /usr/bin/printf N; /bin/cat; } > " + path
   }
 

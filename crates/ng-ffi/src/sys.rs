@@ -89,6 +89,12 @@ pub(crate) fn effective_uid() -> u32 {
 }
 
 // SAFETY: Each no_mangle export below has a single definition in the static library.
+/// Default per-packet capture length used by the helper and foreground tcpdump.
+#[unsafe(no_mangle)]
+pub extern "C" fn ng_capture_default_snaplen() -> u32 {
+    ng_proto::CaptureConfig::default().snaplen
+}
+
 /// Whether this build was configured with a signing team for authenticated helper IPC.
 #[unsafe(no_mangle)]
 pub extern "C" fn ng_helper_team_configured() -> bool {

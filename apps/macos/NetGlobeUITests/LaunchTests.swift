@@ -79,6 +79,7 @@ final class LaunchTests: XCTestCase {
       [command.label, command.value as? String].compactMap { $0 }
         .first { $0.hasPrefix("/bin/test -p ") })
     XCTAssertTrue(text.contains("/usr/bin/sudo /usr/sbin/tcpdump"))
+    XCTAssertTrue(text.contains("-s 4096 -w -"))
     XCTAssertTrue(text.contains("/netglobe-capture."))
     XCTAssertTrue(app.buttons["Copy command"].exists)
     app.buttons["Cancel"].click()

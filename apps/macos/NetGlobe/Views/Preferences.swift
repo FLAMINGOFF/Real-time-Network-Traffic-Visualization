@@ -50,7 +50,7 @@ struct Preferences: View {
             TerminalCaptureControls(model: model, session: session)
           } else {
             Text(
-              "Use macOS tcpdump for this session. Application names depend on sockets visible to your account."
+              "Terminal capture uses the same per-packet limit as the capture component. Application names depend on sockets visible to your account."
             )
             Button("Capture with Terminal…") { model.startTerminalCapture() }
           }

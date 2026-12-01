@@ -352,6 +352,11 @@ extern "C" {
 #endif // __cplusplus
 
 /**
+ * Default per-packet capture length used by the helper and foreground tcpdump.
+ */
+uint32_t ng_capture_default_snaplen(void);
+
+/**
  * Whether this build was configured with a signing team for authenticated helper IPC.
  */
 bool ng_helper_team_configured(void);
