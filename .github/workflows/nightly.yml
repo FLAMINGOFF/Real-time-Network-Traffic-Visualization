@@ -35,7 +35,7 @@ jobs:
           test "${#targets[@]}" -gt 0
           FUZZ_SECONDS=600 bash scripts/fuzz-smoke.sh "${targets[@]}"
       - if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-crashes-${{ matrix.group }}
           path: fuzz/artifacts
@@ -74,7 +74,7 @@ jobs:
           cargo llvm-cov --workspace --locked --lcov --output-path lcov.info
           cargo llvm-cov report --summary-only >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/ci/coverage.py lcov.info
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: lcov.info
@@ -102,7 +102,7 @@ jobs:
           python3 scripts/ci/performance-report.py
           python3 scripts/ci/bench-gate.py
       - if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly-benchmark-measurements
           path: |

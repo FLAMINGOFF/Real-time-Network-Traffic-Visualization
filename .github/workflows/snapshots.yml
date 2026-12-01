@@ -45,7 +45,7 @@ jobs:
           for scene in globe-high globe-low stars transition accessible-palette reduced-motion increased-contrast stress-5k window; do
             test -s "build/snapshots/$scene.png"
           done
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: netglobe-metal-snapshots
@@ -54,7 +54,7 @@ jobs:
           retention-days: 14
       - name: Preserve failing native test diagnostics
         if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rendering-test-diagnostics
           path: |
