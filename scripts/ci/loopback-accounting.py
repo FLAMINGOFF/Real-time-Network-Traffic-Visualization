@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -39,16 +40,23 @@ def run(cli):
             tcpdump, stdout=out, stderr=subprocess.PIPE, env={**os.environ, "LC_ALL": "C"}
         ) as capture:
             try:
+                # Multiple startup messages can arrive in one pipe write. Read
+                # from the fd directly so a BufferedReader cannot hide the
+                # second line from the next selector call.
+                diagnostics = bytearray()
+                deadline = time.monotonic() + 15
                 with selectors.DefaultSelector() as ready:
                     ready.register(capture.stderr, selectors.EVENT_READ)
-                    while ready.select(timeout=8):
-                        line = capture.stderr.readline()
-                        if b"listening on lo0" in line:
-                            break
-                        if not line or capture.poll() is not None:
-                            raise RuntimeError("tcpdump could not start: " + line.decode().strip())
-                    else:
-                        raise TimeoutError("waiting for loopback tcpdump readiness")
+                    while b"listening on lo0" not in diagnostics:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0 or not ready.select(remaining):
+                            raise TimeoutError(f"tcpdump readiness: {diagnostics.decode(errors='replace')}")
+                        chunk = os.read(capture.stderr.fileno(), 4096)
+                        if not chunk:
+                            raise RuntimeError(f"tcpdump startup: {diagnostics.decode(errors='replace')}")
+                        diagnostics.extend(chunk)
+                        if len(diagnostics) > 16384:
+                            raise RuntimeError("unexpected tcpdump startup output")
                 before = counters()
                 for _ in range(count):
                     client.send(payload)
