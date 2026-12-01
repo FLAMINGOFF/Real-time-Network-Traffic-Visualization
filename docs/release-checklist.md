@@ -10,7 +10,7 @@ The local candidate used the application and capture code at `da259d9399ecbd93fa
 - [x] `(cd build/dist && shasum -a 256 -c SHA256SUMS.txt)` verified the app ZIP (11,343,031 bytes, `ddaf306ccc56aea297f55a180db9b8bc666e8f695f451bdb2cffcfda38032b6b`) and the CLI tar.gz (6,614,839 bytes, `53c18136839f957e1fbeeb6c1e5d7883602933e4b245faab2f5512c5e0e1422b`).
 - [x] `bash scripts/ci/verify-release.sh 0.0.2 build/dist arm64` launched the extracted app in demo mode and observed its 1282 × 800 window. Repeating with `x86_64` observed a 1272 × 794 window. The OS reported each requested process architecture and both instances exited. Each CLI reported version 0.0.2 and attributed the bundled HTTP test fixture to curl and `fixture.example`.
 
-The hashes above identify these locally built files. Record the final release artifacts against their own checksum manifest. Fresh-download Gatekeeper approval, physical Intel hardware testing, the nightly streak and reference-hardware performance remain separate acceptance tasks below.
+The hashes above identify the locally built files. The Publication section records the archives built on GitHub. First-launch Gatekeeper approval on a clean account, the nightly streak and reference-hardware performance remain open below.
 
 ## Source and CI
 
@@ -38,8 +38,14 @@ The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Tr
 - [ ] Verify retention, hostname controls, list import, interrupted DB downloads, clear-data confirmation, JSON/CSV exports and the removal of saved credentials. Check permission denial and the separation between the capture command and user interface.
 - [ ] Run the measurements in [the performance plan](perf.md) on the reference Mac. Attach model, power state, raw traces and counters for the same candidate.
 
-## Publication
+## Publication of 0.0.2
 
-- [ ] Tag the reviewed main commit with the exact Cargo version (for example, `git tag -a X.Y.Z <commit> -m "NetGlobe X.Y.Z"` and `git push origin refs/tags/X.Y.Z`). Numeric tags trigger publication to this repository. Manual workflow runs generate candidates.
-- [ ] Confirm that the public release carries the app ZIP, CLI tar.gz and `SHA256SUMS.txt`, and that their SHA-256 values match the verified job. Download and check both packages from the public links.
-- [ ] If publishing is interrupted, rerun the failed publishing job with the same build artifact. Existing asset digests are checked before a missing file is added to the draft. A published release with different assets requires a new version.
+- [x] Annotated tag `0.0.2` points to reviewed main commit `7df8e73be88b14948c25d67312bfeff6463379fb`. The tag-triggered workflow built the Universal archives. Native arm64 and Intel runners each launched the app and replayed the CLI fixture. [Tagged source](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/tree/0.0.2) · [Release workflow](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46568234415)
+- [x] Downloaded all three assets from the public release without signing in. Their sizes and SHA-256 values matched the GitHub asset metadata. Running `shasum -a 256 -c SHA256SUMS.txt` also verified both archives against the downloaded manifest. The extracted app, helper and CLI each contained arm64 and x86_64 slices. Strict signature verification passed and the public CLI replayed `fixtures/pcap/terminal-loopback-http.pcap`. [Public release and downloads](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/tag/0.0.2)
+- [x] The first publication attempt created a draft. Rerunning the failed job with the original build artifact published the three files under release ID `464260430`. [First attempt](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46568234415/job/142385554961) · [Successful retry](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46568234415/job/142386169959)
+
+| Public 0.0.2 file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `NetGlobe-0.0.2-macOS-universal.zip` | 11,343,123 | `709cb17ee55085ceede10c87e9f5168fe5947d5981f66b3af46302a9453fbe67` |
+| `netglobe-cli-0.0.2-macos-universal.tar.gz` | 6,693,326 | `04404032713e90d1c002376ed1aac3926abc6c3151a963d2773b459bf53eb940` |
+| `SHA256SUMS.txt` | 209 | `52c713a2e71ddf22ad57cbdcf12450e8e603b4dcfae43aee95633e514597ddb2` |
