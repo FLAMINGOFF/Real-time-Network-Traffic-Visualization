@@ -63,7 +63,8 @@ The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Tr
 - [x] In a fresh temporary store, zero-day retention removed recorded flow and minute history immediately. The setting survived restart and five subsequent replay packets produced no history.
 - [x] The clear-data engine command used by Preferences emptied all eight seeded recording tables and all four non-schema metadata entries. Counts remained zero after reopening.
 - [x] The production diagnostics exporter wrote four expected ZIP members. Five synthetic source-log canaries covering IPv4, IPv6, hostname, interface and credential had zero matches in the archive. The allowed event and packet counter survived. [Method, raw counts and synthetic ZIP](measurements/m3-macos27-20261202/privacy/README.md)
-- [ ] Verify Cancel and Confirm through Preferences on a clean account and check the removal of a deliberately saved test credential from Keychain.
+- [x] On the M3, the real Preferences dialog dismissed on Cancel and displayed “Recorded data cleared.” after confirmation. The UI test ran against a re-signed, isolated copy of the public ZIP using its synthetic demo. [Test name, native UI actions and result counts](measurements/m3-macos27-20261202/privacy/clear-dialog.json)
+- [ ] Check the removal of a deliberately saved test credential in a disposable account and exercise first launch on the remaining macOS versions.
 
 The replacement dependency PR uses the same manifest and lockfile patch as the closed #16. The workspace and helper test output, all-target lint result and stable patch IDs identify the tested revision. [M3 test output](measurements/m3-macos27-20261202/dependency-upgrade.txt) · [Dependency PR](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/22)
 

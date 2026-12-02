@@ -18,6 +18,10 @@ cargo fetch --locked
 python3 scripts/acceptance/measure-privacy.py build/privacy-evidence
 ```
 
-Opening Preferences in a clean macOS account, checking Cancel and Confirm in the dialog, and verifying removal of a deliberately saved Keychain credential remain manual items. The fake credential in this run was a log canary. The report records application-visible SQLite counts and the logical clear operation.
+The M3 also exercised the real Preferences dialog in a fresh app preference directory. After selecting the in-memory synthetic demo, Cancel dismissed the confirmation sheet without a cleared status. Confirm produced the “Recorded data cleared.” status. The app was extracted from the digest-verified 0.0.2 public archive, assigned a unique bundle identifier and re-signed ad hoc so an existing session could keep running. The test runner recorded one pass, zero failures and zero skips. [Observed UI actions and archive identity](clear-dialog.json)
+
+To reproduce, use a verified public ZIP, its SHA-256 from the release manifest, and a new output directory. Run `scripts/acceptance/public-clear-ui/run.sh public-release.zip expected-sha256 build/clear-ui` on a Mac with a visible desktop. The script retains the native result bundle in the output directory.
+
+A fresh macOS login and removal of a deliberately saved Keychain test credential remain manual items. The fake credential in this run was a log canary. The report records application-visible SQLite counts and the logical clear operation.
 
 The [measurement JSON](results.json) contains the pre-clear, immediate and reopened counts, source hashes, member hashes and the ZIP digest. The [original synthetic ZIP](synthetic-diagnostics.zip) contains the four exported members.
