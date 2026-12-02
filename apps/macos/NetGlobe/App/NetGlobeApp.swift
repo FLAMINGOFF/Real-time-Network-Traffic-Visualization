@@ -40,11 +40,7 @@ enum NetGlobeEntry {
 
 struct NetGlobeApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-  @State private var model = {
-    let setup = LaunchStage.begin("workspace_init")
-    defer { LaunchStage.end(setup) }
-    return Workspace()
-  }()
+  private var model: Workspace { delegate.model }
   @Environment(\.openWindow) private var openWindow
   @AppStorage("ui.menuBar") private var menuBar = true
 
@@ -63,21 +59,11 @@ struct NetGlobeApp: App {
       MainWindow(model: model)
         .frame(minWidth: 1000, minHeight: 640)
         .onAppear {
-          delegate.model = model
           delegate.reopen = { openWindow(id: "main") }
           model.notifications.openMain = {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "main")
           }
-        }
-        .task {
-          // A hidden window or a non-globe tab may never receive a drawable.
-          // Keep background/menu-bar sessions functional in that case.
-          guard !model.started else { return }
-          if model.tab == .globe || model.tab == .stars {
-            do { try await Task.sleep(for: .seconds(1)) } catch { return }
-          }
-          model.begin()
         }
     }
     .defaultSize(width: 1280, height: 800)
@@ -127,10 +113,16 @@ struct NetGlobeApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  let model = {
+    let setup = LaunchStage.begin("workspace_init")
+    defer { LaunchStage.end(setup) }
+    return Workspace()
+  }()
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     LaunchStage.point("application_finished_launching")
+    model.waitForFirstDrawable()
   }
-  var model: Workspace?
   var reopen: (() -> Void)?
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
@@ -139,9 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return true
   }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    guard let model else { return .terminateNow }
     Task {
-      await model.shutdown()
+      await self.model.shutdown()
       sender.reply(toApplicationShouldTerminate: true)
     }
     return .terminateLater

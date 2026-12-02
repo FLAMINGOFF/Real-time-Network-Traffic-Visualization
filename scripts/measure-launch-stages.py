@@ -11,16 +11,17 @@ import time
 from pathlib import Path
 
 
-def measure(app, purge):
+def measure(app, purge, *, executable=None, first_frame="first_globe_presented", extra_args=()):
     if purge:
         subprocess.run(["/usr/bin/osascript", "-e",
                         'do shell script "/usr/sbin/purge" with administrator privileges'],
                        check=True, timeout=180, stdout=subprocess.DEVNULL)
+    binary = executable or app / "Contents/MacOS/NetGlobe"
     with tempfile.TemporaryFile(mode="w+b") as log:
         env = dict(os.environ, NETGLOBE_MEASURE_LAUNCH="1")
         start = time.time()
-        proc = subprocess.Popen([app / "Contents/MacOS/NetGlobe", "-capture.preferLocal", "NO",
-                                 "-onboarding.completed", "YES", "-NGSource", "synthetic:demo"],
+        proc = subprocess.Popen([binary, "-capture.preferLocal", "NO",
+                                 "-onboarding.completed", "YES", "-NGSource", "synthetic:demo", *extra_args],
                                 stdout=log, stderr=subprocess.DEVNULL, env=env)
         try:
             deadline = time.monotonic() + 30
@@ -52,14 +53,14 @@ def measure(app, purge):
                                elapsedMs=round((float(unix) - start) * 1000, 3)))
     shown = min(float(line.split()[1]) for line in rows if line.startswith("NETGLOBE_FIRST_PRESENTED "))
     points = {event["stage"]: event["unix"] for event in events if event["edge"] == "point"}
-    required = {"swift_main", "first_window_attached", "first_window_visible", "first_globe_presented"}
+    required = {"swift_main", "first_window_attached", "first_window_visible", first_frame}
     missing = required.difference(points)
     if missing:
         raise RuntimeError(f"missing instrumented launch phases: {sorted(missing)}")
     if not start <= points["swift_main"] <= points["first_window_visible"] <= shown:
         raise RuntimeError("the drawable timestamp precedes process entry or window visibility")
-    if points["first_globe_presented"] > shown + 0.001:
-        raise RuntimeError("launch marker precedes the first rendered globe")
+    if points[first_frame] > shown + 0.001:
+        raise RuntimeError("launch marker precedes the first rendered frame")
     return dict(spawnUnix=start, firstDrawableUnix=shown, launchMs=round((shown-start)*1000, 3),
                 events=events)
 
