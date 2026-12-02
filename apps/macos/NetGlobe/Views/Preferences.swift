@@ -9,14 +9,13 @@ struct City: Decodable, Identifiable, Sendable {
   let lat, lon: Float
 }
 enum CityCatalog {
-  static let all: [City] = {
+  static func load() -> [City] {
+    let stage = LaunchStage.begin("swift_cities_json")
+    defer { LaunchStage.end(stage) }
     guard let url = Bundle.main.url(forResource: "cities", withExtension: "json"),
       let data = try? Data(contentsOf: url)
     else { return [] }
     return (try? JSONDecoder().decode([City].self, from: data)) ?? []
-  }()
-  static func coordinate(for id: String) -> Coordinate? {
-    all.first { $0.id == id }.map { Coordinate(latitude: $0.lat, longitude: $0.lon) }
   }
 }
 struct Preferences: View {

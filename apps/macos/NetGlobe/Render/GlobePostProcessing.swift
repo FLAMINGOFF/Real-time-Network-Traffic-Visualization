@@ -31,25 +31,33 @@ import MetalPerformanceShaders
     return (target.sampleCount, layers.count)
   }
 
-  init(device: MTLDevice, library: MTLLibrary) throws {
+  init(device: MTLDevice, library: MTLLibrary) async throws {
     self.device = device
     guard let function = library.makeFunction(name: "extractHighlights") else {
       throw Failure.shaders
     }
-    extract = try device.makeComputePipelineState(function: function)
+    extract = try await prepareMetal { done in
+      device.makeComputePipelineState(function: function, completionHandler: done)
+    }
     let p = MTLRenderPipelineDescriptor()
     p.vertexFunction = library.makeFunction(name: "skyVertex")
     p.fragmentFunction = library.makeFunction(name: "compositeGlobe")
     p.colorAttachments[0].pixelFormat = .bgra8Unorm_srgb
-    composite = try device.makeRenderPipelineState(descriptor: p)
+    composite = try await prepareMetal { done in
+      device.makeRenderPipelineState(descriptor: p, completionHandler: done)
+    }
     if MPSSupportsMTLDevice(device) {
       func filter(scale: Int, sigma: Float) -> Filter {
         let blur = MPSImageGaussianBlur(device: device, sigma: sigma)
         blur.edgeMode = .clamp
         return (scale, blur)
       }
-      extractPair = library.makeFunction(name: "extractBloomPyramid").flatMap {
-        try? device.makeComputePipelineState(function: $0)
+      if let pair = library.makeFunction(name: "extractBloomPyramid") {
+        extractPair = try? await prepareMetal { done in
+          device.makeComputePipelineState(function: pair, completionHandler: done)
+        }
+      } else {
+        extractPair = nil
       }
       highFilters = [filter(scale: 2, sigma: 2), filter(scale: 4, sigma: 6)]
       if extractPair != nil {

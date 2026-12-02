@@ -52,7 +52,10 @@ impl Store {
                 .map_err(err)?;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(err)?;
         }
-        let mut db = Connection::open(&path).map_err(err)?;
+        let mut db = {
+            let _interval = ng_launch::Interval::sqlite_open();
+            Connection::open(&path).map_err(err)?
+        };
         let has_meta: bool = db
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta')",
@@ -70,6 +73,7 @@ impl Store {
                 .map_err(err)?;
             if version.parse::<u32>().map_err(err)? > 1 {
                 drop(db);
+                let _interval = ng_launch::Interval::sqlite_open();
                 return Ok(Self {
                     db: Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
                         .map_err(err)?,
@@ -79,6 +83,7 @@ impl Store {
         }
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA auto_vacuum=INCREMENTAL;").map_err(err)?;
         if !has_meta {
+            let _interval = ng_launch::Interval::sqlite_migration();
             let tx = db.transaction().map_err(err)?;
             tx.execute_batch(include_str!("store/migrations/0001_initial.sql"))
                 .map_err(err)?;

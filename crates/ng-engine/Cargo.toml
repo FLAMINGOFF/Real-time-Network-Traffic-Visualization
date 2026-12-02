@@ -12,6 +12,7 @@ default = []
 direct-capture = ["dep:ng-capture", "dep:ng-procinfo"]
 
 [dependencies]
+ng-launch = { path = "../ng-launch" }
 ng-decode.workspace = true
 ng-geo.workspace = true
 ng-intel.workspace = true

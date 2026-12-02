@@ -1,0 +1,601 @@
+{
+  "macOS": "27.2",
+  "architecture": "arm64",
+  "bundle": "NetGlobe-LaunchServices.app",
+  "executableSHA256": "dfd2ae37cca18f715abd442185ae8f37570c29c26f51aaf8ea34601762e13534",
+  "diskCachePurged": true,
+  "requestedSamples": 3,
+  "samples": [
+    {
+      "spawnUnix": 1796193553.3082612,
+      "firstDrawableUnix": 1796193555.9126873,
+      "launchMs": 2604.426,
+      "events": [
+        {
+          "stage": "swift_main",
+          "edge": "point",
+          "unix": 1796193554.5700111,
+          "id": "17216892719917625070",
+          "elapsedMs": 1261.75
+        },
+        {
+          "stage": "workspace_init",
+          "edge": "begin",
+          "unix": 1796193554.573389,
+          "id": "2",
+          "elapsedMs": 1265.128
+        },
+        {
+          "stage": "workspace_init",
+          "edge": "end",
+          "unix": 1796193554.581358,
+          "id": "2",
+          "elapsedMs": 1273.097
+        },
+        {
+          "stage": "metal_device",
+          "edge": "begin",
+          "unix": 1796193555.5700169,
+          "id": "5",
+          "elapsedMs": 2261.756
+        },
+        {
+          "stage": "metal_device",
+          "edge": "end",
+          "unix": 1796193555.570173,
+          "id": "5",
+          "elapsedMs": 2261.912
+        },
+        {
+          "stage": "first_window_attached",
+          "edge": "point",
+          "unix": 1796193555.6052198,
+          "id": "17216892719917625070",
+          "elapsedMs": 2296.959
+        },
+        {
+          "stage": "application_finished_launching",
+          "edge": "point",
+          "unix": 1796193555.720891,
+          "id": "17216892719917625070",
+          "elapsedMs": 2412.63
+        },
+        {
+          "stage": "earth_mask_png",
+          "edge": "begin",
+          "unix": 1796193555.7491999,
+          "id": "8",
+          "elapsedMs": 2440.939
+        },
+        {
+          "stage": "first_window_visible",
+          "edge": "point",
+          "unix": 1796193555.804277,
+          "id": "17216892719917625070",
+          "elapsedMs": 2496.016
+        },
+        {
+          "stage": "earth_mask_png",
+          "edge": "end",
+          "unix": 1796193555.8143759,
+          "id": "8",
+          "elapsedMs": 2506.115
+        },
+        {
+          "stage": "empty_globe_pipeline",
+          "edge": "begin",
+          "unix": 1796193555.814508,
+          "id": "9",
+          "elapsedMs": 2506.247
+        },
+        {
+          "stage": "empty_globe_pipeline",
+          "edge": "end",
+          "unix": 1796193555.82949,
+          "id": "9",
+          "elapsedMs": 2521.229
+        },
+        {
+          "stage": "metal_pipelines",
+          "edge": "begin",
+          "unix": 1796193555.8295069,
+          "id": "11",
+          "elapsedMs": 2521.246
+        },
+        {
+          "stage": "first_globe_presented",
+          "edge": "point",
+          "unix": 1796193555.9126873,
+          "id": "17216892719917625070",
+          "elapsedMs": 2604.426
+        },
+        {
+          "stage": "drawable_presented",
+          "edge": "point",
+          "unix": 1796193555.9126873,
+          "id": "17216892719917625070",
+          "elapsedMs": 2604.426
+        },
+        {
+          "stage": "swift_cities_json",
+          "edge": "begin",
+          "unix": 1796193556.269145,
+          "id": "30",
+          "elapsedMs": 2960.884
+        },
+        {
+          "stage": "swift_cities_json",
+          "edge": "end",
+          "unix": 1796193556.269939,
+          "id": "30",
+          "elapsedMs": 2961.678
+        },
+        {
+          "stage": "rust_engine_create",
+          "edge": "begin",
+          "unix": 1796193556.295662,
+          "id": "1",
+          "elapsedMs": 2987.401
+        },
+        {
+          "stage": "rust_engine_create",
+          "edge": "end",
+          "unix": 1796193556.300341,
+          "id": "1",
+          "elapsedMs": 2992.08
+        },
+        {
+          "stage": "rust_engine_start",
+          "edge": "begin",
+          "unix": 1796193556.300374,
+          "id": "2",
+          "elapsedMs": 2992.113
+        },
+        {
+          "stage": "rust_engine_start",
+          "edge": "end",
+          "unix": 1796193556.300428,
+          "id": "2",
+          "elapsedMs": 2992.167
+        },
+        {
+          "stage": "rust_core_startup",
+          "edge": "begin",
+          "unix": 1796193556.300465,
+          "id": "3",
+          "elapsedMs": 2992.204
+        },
+        {
+          "stage": "mmdb_open",
+          "edge": "begin",
+          "unix": 1796193556.300622,
+          "id": "4",
+          "elapsedMs": 2992.361
+        },
+        {
+          "stage": "mmdb_open",
+          "edge": "end",
+          "unix": 1796193556.303896,
+          "id": "4",
+          "elapsedMs": 2995.635
+        },
+        {
+          "stage": "rust_core_startup",
+          "edge": "end",
+          "unix": 1796193556.303971,
+          "id": "3",
+          "elapsedMs": 2995.71
+        },
+        {
+          "stage": "metal_pipelines",
+          "edge": "end",
+          "unix": 1796193556.378106,
+          "id": "11",
+          "elapsedMs": 3069.845
+        },
+        {
+          "stage": "first_data_sequence_presented",
+          "edge": "point",
+          "unix": 1796193556.4460208,
+          "id": "17216892719917625070",
+          "elapsedMs": 3137.76
+        }
+      ],
+      "purgeProcedure": "Successful /usr/sbin/purge before spawn, same Standard Additions process across remaining trials; app launched by resident ordinary-user observer"
+    },
+    {
+      "spawnUnix": 1796193557.928212,
+      "firstDrawableUnix": 1796193559.3794224,
+      "launchMs": 1451.21,
+      "events": [
+        {
+          "stage": "swift_main",
+          "edge": "point",
+          "unix": 1796193558.2623348,
+          "id": "17216892719917625070",
+          "elapsedMs": 334.123
+        },
+        {
+          "stage": "workspace_init",
+          "edge": "begin",
+          "unix": 1796193558.2650099,
+          "id": "2",
+          "elapsedMs": 336.798
+        },
+        {
+          "stage": "workspace_init",
+          "edge": "end",
+          "unix": 1796193558.281135,
+          "id": "2",
+          "elapsedMs": 352.923
+        },
+        {
+          "stage": "metal_device",
+          "edge": "begin",
+          "unix": 1796193559.0671802,
+          "id": "5",
+          "elapsedMs": 1138.968
+        },
+        {
+          "stage": "metal_device",
+          "edge": "end",
+          "unix": 1796193559.06742,
+          "id": "5",
+          "elapsedMs": 1139.208
+        },
+        {
+          "stage": "first_window_attached",
+          "edge": "point",
+          "unix": 1796193559.099841,
+          "id": "17216892719917625070",
+          "elapsedMs": 1171.629
+        },
+        {
+          "stage": "application_finished_launching",
+          "edge": "point",
+          "unix": 1796193559.237062,
+          "id": "17216892719917625070",
+          "elapsedMs": 1308.85
+        },
+        {
+          "stage": "earth_mask_png",
+          "edge": "begin",
+          "unix": 1796193559.270599,
+          "id": "8",
+          "elapsedMs": 1342.387
+        },
+        {
+          "stage": "first_window_visible",
+          "edge": "point",
+          "unix": 1796193559.287749,
+          "id": "17216892719917625070",
+          "elapsedMs": 1359.537
+        },
+        {
+          "stage": "earth_mask_png",
+          "edge": "end",
+          "unix": 1796193559.312563,
+          "id": "8",
+          "elapsedMs": 1384.351
+        },
+        {
+          "stage": "empty_globe_pipeline",
+          "edge": "begin",
+          "unix": 1796193559.312666,
+          "id": "10",
+          "elapsedMs": 1384.454
+        },
+        {
+          "stage": "empty_globe_pipeline",
+          "edge": "end",
+          "unix": 1796193559.323316,
+          "id": "10",
+          "elapsedMs": 1395.104
+        },
+        {
+          "stage": "metal_pipelines",
+          "edge": "begin",
+          "unix": 1796193559.323349,
+          "id": "12",
+          "elapsedMs": 1395.137
+        },
+        {
+          "stage": "first_globe_presented",
+          "edge": "point",
+          "unix": 1796193559.3794224,
+          "id": "17216892719917625070",
+          "elapsedMs": 1451.21
+        },
+        {
+          "stage": "drawable_presented",
+          "edge": "point",
+          "unix": 1796193559.3794224,
+          "id": "17216892719917625070",
+          "elapsedMs": 1451.21
+        },
+        {
+          "stage": "swift_cities_json",
+          "edge": "begin",
+          "unix": 1796193559.606746,
+          "id": "30",
+          "elapsedMs": 1678.534
+        },
+        {
+          "stage": "swift_cities_json",
+          "edge": "end",
+          "unix": 1796193559.608622,
+          "id": "30",
+          "elapsedMs": 1680.41
+        },
+        {
+          "stage": "rust_engine_create",
+          "edge": "begin",
+          "unix": 1796193559.637062,
+          "id": "1",
+          "elapsedMs": 1708.85
+        },
+        {
+          "stage": "rust_engine_create",
+          "edge": "end",
+          "unix": 1796193559.642512,
+          "id": "1",
+          "elapsedMs": 1714.3
+        },
+        {
+          "stage": "rust_engine_start",
+          "edge": "begin",
+          "unix": 1796193559.642544,
+          "id": "2",
+          "elapsedMs": 1714.332
+        },
+        {
+          "stage": "rust_engine_start",
+          "edge": "end",
+          "unix": 1796193559.6426,
+          "id": "2",
+          "elapsedMs": 1714.388
+        },
+        {
+          "stage": "rust_core_startup",
+          "edge": "begin",
+          "unix": 1796193559.642635,
+          "id": "3",
+          "elapsedMs": 1714.423
+        },
+        {
+          "stage": "mmdb_open",
+          "edge": "begin",
+          "unix": 1796193559.642684,
+          "id": "4",
+          "elapsedMs": 1714.472
+        },
+        {
+          "stage": "mmdb_open",
+          "edge": "end",
+          "unix": 1796193559.646207,
+          "id": "4",
+          "elapsedMs": 1717.995
+        },
+        {
+          "stage": "rust_core_startup",
+          "edge": "end",
+          "unix": 1796193559.64633,
+          "id": "3",
+          "elapsedMs": 1718.118
+        },
+        {
+          "stage": "metal_pipelines",
+          "edge": "end",
+          "unix": 1796193559.705556,
+          "id": "12",
+          "elapsedMs": 1777.344
+        },
+        {
+          "stage": "first_data_sequence_presented",
+          "edge": "point",
+          "unix": 1796193559.7627559,
+          "id": "17216892719917625070",
+          "elapsedMs": 1834.544
+        }
+      ],
+      "purgeProcedure": "Successful /usr/sbin/purge before spawn, same Standard Additions process across remaining trials; app launched by resident ordinary-user observer"
+    },
+    {
+      "spawnUnix": 1796193561.323143,
+      "firstDrawableUnix": 1796193562.87941,
+      "launchMs": 1556.267,
+      "events": [
+        {
+          "stage": "swift_main",
+          "edge": "point",
+          "unix": 1796193561.809824,
+          "id": "17216892719917625070",
+          "elapsedMs": 486.681
+        },
+        {
+          "stage": "workspace_init",
+          "edge": "begin",
+          "unix": 1796193561.812746,
+          "id": "2",
+          "elapsedMs": 489.603
+        },
+        {
+          "stage": "workspace_init",
+          "edge": "end",
+          "unix": 1796193561.82476,
+          "id": "2",
+          "elapsedMs": 501.617
+        },
+        {
+          "stage": "metal_device",
+          "edge": "begin",
+          "unix": 1796193562.609507,
+          "id": "5",
+          "elapsedMs": 1286.364
+        },
+        {
+          "stage": "metal_device",
+          "edge": "end",
+          "unix": 1796193562.609671,
+          "id": "5",
+          "elapsedMs": 1286.528
+        },
+        {
+          "stage": "first_window_attached",
+          "edge": "point",
+          "unix": 1796193562.644232,
+          "id": "17216892719917625070",
+          "elapsedMs": 1321.089
+        },
+        {
+          "stage": "application_finished_launching",
+          "edge": "point",
+          "unix": 1796193562.745034,
+          "id": "17216892719917625070",
+          "elapsedMs": 1421.891
+        },
+        {
+          "stage": "earth_mask_png",
+          "edge": "begin",
+          "unix": 1796193562.779292,
+          "id": "8",
+          "elapsedMs": 1456.149
+        },
+        {
+          "stage": "first_window_visible",
+          "edge": "point",
+          "unix": 1796193562.7874532,
+          "id": "17216892719917625070",
+          "elapsedMs": 1464.31
+        },
+        {
+          "stage": "earth_mask_png",
+          "edge": "end",
+          "unix": 1796193562.79992,
+          "id": "8",
+          "elapsedMs": 1476.777
+        },
+        {
+          "stage": "empty_globe_pipeline",
+          "edge": "begin",
+          "unix": 1796193562.800046,
+          "id": "9",
+          "elapsedMs": 1476.903
+        },
+        {
+          "stage": "empty_globe_pipeline",
+          "edge": "end",
+          "unix": 1796193562.812197,
+          "id": "9",
+          "elapsedMs": 1489.054
+        },
+        {
+          "stage": "metal_pipelines",
+          "edge": "begin",
+          "unix": 1796193562.812231,
+          "id": "10",
+          "elapsedMs": 1489.088
+        },
+        {
+          "stage": "metal_pipelines",
+          "edge": "end",
+          "unix": 1796193562.850572,
+          "id": "10",
+          "elapsedMs": 1527.429
+        },
+        {
+          "stage": "first_globe_presented",
+          "edge": "point",
+          "unix": 1796193562.87941,
+          "id": "17216892719917625070",
+          "elapsedMs": 1556.267
+        },
+        {
+          "stage": "drawable_presented",
+          "edge": "point",
+          "unix": 1796193562.87941,
+          "id": "17216892719917625070",
+          "elapsedMs": 1556.267
+        },
+        {
+          "stage": "swift_cities_json",
+          "edge": "begin",
+          "unix": 1796193563.047233,
+          "id": "30",
+          "elapsedMs": 1724.09
+        },
+        {
+          "stage": "swift_cities_json",
+          "edge": "end",
+          "unix": 1796193563.048091,
+          "id": "30",
+          "elapsedMs": 1724.948
+        },
+        {
+          "stage": "rust_engine_create",
+          "edge": "begin",
+          "unix": 1796193563.079172,
+          "id": "1",
+          "elapsedMs": 1756.029
+        },
+        {
+          "stage": "rust_engine_create",
+          "edge": "end",
+          "unix": 1796193563.087157,
+          "id": "1",
+          "elapsedMs": 1764.014
+        },
+        {
+          "stage": "rust_engine_start",
+          "edge": "begin",
+          "unix": 1796193563.087189,
+          "id": "2",
+          "elapsedMs": 1764.046
+        },
+        {
+          "stage": "rust_core_startup",
+          "edge": "begin",
+          "unix": 1796193563.087243,
+          "id": "3",
+          "elapsedMs": 1764.1
+        },
+        {
+          "stage": "mmdb_open",
+          "edge": "begin",
+          "unix": 1796193563.087293,
+          "id": "4",
+          "elapsedMs": 1764.15
+        },
+        {
+          "stage": "rust_engine_start",
+          "edge": "end",
+          "unix": 1796193563.087321,
+          "id": "2",
+          "elapsedMs": 1764.178
+        },
+        {
+          "stage": "mmdb_open",
+          "edge": "end",
+          "unix": 1796193563.090496,
+          "id": "4",
+          "elapsedMs": 1767.353
+        },
+        {
+          "stage": "rust_core_startup",
+          "edge": "end",
+          "unix": 1796193563.090631,
+          "id": "3",
+          "elapsedMs": 1767.488
+        },
+        {
+          "stage": "first_data_sequence_presented",
+          "edge": "point",
+          "unix": 1796193563.1794102,
+          "id": "17216892719917625070",
+          "elapsedMs": 1856.267
+        }
+      ],
+      "purgeProcedure": "Successful /usr/sbin/purge before spawn, same Standard Additions process across remaining trials; app launched by resident ordinary-user observer"
+    }
+  ]
+}

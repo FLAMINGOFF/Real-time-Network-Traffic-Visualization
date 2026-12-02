@@ -4,11 +4,13 @@ import CoreGraphics
 @MainActor final class ApplicationMonitor: NSObject {
   private weak var model: Workspace?
   private var pending: Task<Void, Never>?
-  private let center = NSWorkspace.shared.notificationCenter
+  private var center: NotificationCenter?
 
   func start(_ model: Workspace) {
     stop()
     self.model = model
+    let center = NSWorkspace.shared.notificationCenter
+    self.center = center
     for name in [
       NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
       NSWorkspace.didActivateApplicationNotification,
@@ -19,7 +21,8 @@ import CoreGraphics
     idle()
   }
   func stop() {
-    center.removeObserver(self)
+    center?.removeObserver(self)
+    center = nil
     pending?.cancel()
     pending = nil
     model = nil

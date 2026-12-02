@@ -187,6 +187,7 @@ fn configure_capture(capture: &mut ng_proto::CaptureConfig, settings: &Value) {
 
 impl NgEngine {
     pub(crate) fn create(config: Config, sink: Option<Sink>) -> Result<Self, i32> {
+        let _interval = ng_launch::Interval::engine_create();
         let mut engine = if config.kind == NG_SOURCE_SYNTHETIC {
             Engine::demo()
         } else {
@@ -248,6 +249,7 @@ impl NgEngine {
     }
 
     pub(crate) fn start(&self) -> i32 {
+        let _interval = ng_launch::Interval::engine_start();
         let mut job = self.job.lock().unwrap();
         if job.is_some() || self.stopping.load(Ordering::Acquire) {
             return NG_E_STATE;
@@ -525,6 +527,7 @@ fn core(
     rx: Receiver<Work>,
     events: &mut crate::events::Events<'_>,
 ) {
+    let startup = ng_launch::Interval::core_startup();
     let cfg = &shared.config;
     events.emit("engine.state", json!({"state":"running"}));
     {
@@ -546,6 +549,7 @@ fn core(
     } else if cfg.kind == NG_SOURCE_SYNTHETIC {
         shared.set_status(1, "running");
     }
+    drop(startup);
     let mut last_state = u8::MAX;
     let mut last_store = None;
     let mut learning = false;

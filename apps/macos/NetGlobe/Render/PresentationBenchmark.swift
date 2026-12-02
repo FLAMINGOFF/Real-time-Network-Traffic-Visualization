@@ -112,6 +112,7 @@
       let renderer = GlobeSurface(frame: rect, device: device)
       var windows: [AdaptiveRenderQuality.Window] = []
       renderer.benchmark = .init(lowPower: profile == .low30) { windows.append($0) }
+      await renderer.waitForRenderer()
       defer {
         renderer.isPaused = true
         renderer.timingObserver = nil

@@ -468,6 +468,7 @@ dependencies = [
  "ng-geo",
  "ng-identity",
  "ng-intel",
+ "ng-launch",
  "ng-parse",
  "ng-proto",
  "rusqlite",
@@ -481,6 +482,7 @@ version = "0.0.2"
 dependencies = [
  "flate2",
  "maxminddb",
+ "ng-launch",
  "serde",
  "serde_json",
  "tar",
@@ -501,6 +503,13 @@ version = "0.0.2"
 dependencies = [
  "psl",
  "serde",
+]
+
+[[package]]
+name = "ng-launch"
+version = "0.0.2"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

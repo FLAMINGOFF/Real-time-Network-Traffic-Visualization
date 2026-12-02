@@ -3,6 +3,44 @@ import XCTest
 @testable import NetGlobe
 
 final class PresentationProbeTests: XCTestCase {
+  @MainActor func testFirstDisplayBeginsInlineAndCancelsTheWatchdog() async {
+    let startup = WorkspaceStartup()
+    let unexpectedTimeout = expectation(description: "cancelled drawable watchdog")
+    unexpectedTimeout.isInverted = true
+    startup.waitForDrawable(timeout: .zero) { unexpectedTimeout.fulfill() }
+    var starts = 0
+    startup.begin { starts += 1 }
+    XCTAssertEqual(starts, 1)
+    startup.begin { starts += 1 }  // A later Metal failure or presented handler.
+    XCTAssertEqual(starts, 1)
+    let result = await XCTWaiter.fulfillment(of: [unexpectedTimeout], timeout: 0.05)
+    XCTAssertEqual(result, .completed)
+  }
+
+  @MainActor func testMissingDrawableTimesOutOnceAndShutdownPreventsALateStart() async {
+    let startup = WorkspaceStartup()
+    let didStart = expectation(description: "headless workspace started")
+    var starts = 0
+    startup.waitForDrawable(timeout: .zero) {
+      startup.begin { starts += 1 }
+      didStart.fulfill()
+    }
+    startup.waitForDrawable(timeout: .zero) { XCTFail("armed the watchdog twice") }
+    let result = await XCTWaiter.fulfillment(of: [didStart], timeout: 2)
+    XCTAssertEqual(result, .completed)
+    startup.begin { starts += 1 }
+    XCTAssertEqual(starts, 1)
+
+    let quitting = WorkspaceStartup()
+    let unexpectedTimeout = expectation(description: "watchdog after shutdown")
+    unexpectedTimeout.isInverted = true
+    quitting.waitForDrawable(timeout: .zero) { unexpectedTimeout.fulfill() }
+    quitting.cancel()
+    quitting.begin { XCTFail("late display restarted a terminating workspace") }
+    let quitResult = await XCTWaiter.fulfillment(of: [unexpectedTimeout], timeout: 0.05)
+    XCTAssertEqual(quitResult, .completed)
+  }
+
   @MainActor func testCountsFirstActualPresentationOfEachLiveFrame() throws {
     let probe = PresentationProbe()
     var frame = TrafficFrame(sequence: 1, timeUs: 1_000_000, sourceState: 1)

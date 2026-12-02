@@ -1,0 +1,24 @@
+{
+  "hardware": "Apple M3",
+  "macOS": "27.2",
+  "osBuild": "26B123",
+  "xcode": [
+    "Xcode 16.2",
+    "Build version 16C5032a"
+  ],
+  "appVariant": "Release-optimized arm64 development measurements with ad-hoc signature, separate installs in /Applications",
+  "baselineSource": "582e66e9fb5cf4fdd0159a50016a74d5063f4fa8",
+  "baselineBinarySHA256": "dab61008a1390999349b5b9849564de6dc73c2d7e118aed2f398ce219a5d3886",
+  "sharedUniversalRustArchiveSHA256": "674f05d842721d34cd72ad33c3350c3b2fab40f4fe8c8c1f6cd3de50b2e7b724",
+  "sharedHelperSource": "Previously verified public 0.0.2 app, embedded by the normal signing phase; demo does not launch a capture helper",
+  "sharedHelperInputSHA256": "9f1113074f2997eccbeb79d128291ba5ba0bbbfbce93c343fddab5b557493919",
+  "bundledCountryMMDBSHA256": "145ce5dfb812d8de28547e6289bb5c5f8b3df2f1dea21d324d5b575e0431311f",
+  "localTestCommand": "xcodebuild test -configuration Release ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG -only-testing:NetGlobeTests/AdaptiveRenderQualityTests -only-testing:NetGlobeTests/RenderSnapshotTests",
+  "sourceWorkload": "Normal demo; preferLocal off, onboarding completed, same logged-in user; purge before every measured launch.",
+  "progressiveRendererSource": "d2d1db840c569b7f818d0a5751f7fb9b8e19f7a7",
+  "progressiveRendererBinarySHA256": "023bbaf0d5b8ec4e5e6a8acad037bbaa0359b0cbd4884b17f0bd314a1fba9c0a",
+  "deferredServicesSource": "39fb782978d38ba535e99ba03faf95479aec1eb5",
+  "deferredServicesBinarySHA256": "dfd2ae37cca18f715abd442185ae8f37570c29c26f51aaf8ea34601762e13534",
+  "candidateSource": "9421daba6a3db7537b405ae58a2ccb3535f82058",
+  "candidateBinarySHA256": "78f7cd08c978ebdd0142bf276f24ca522b6b8f0a717ebf7ddc5a1318452edae0"
+}

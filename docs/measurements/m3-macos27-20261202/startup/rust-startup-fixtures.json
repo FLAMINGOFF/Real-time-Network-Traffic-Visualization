@@ -1,0 +1,39 @@
+[
+  {
+    "sample": "synthetic demo with bundled country MMDB",
+    "stage_lines": [
+      "NETGLOBE_LAUNCH_STAGE rust_engine_create begin 1796192085.600152000 1",
+      "NETGLOBE_LAUNCH_STAGE rust_engine_create end 1796192085.617377000 1",
+      "NETGLOBE_LAUNCH_STAGE rust_engine_start begin 1796192085.617424000 2",
+      "NETGLOBE_LAUNCH_STAGE rust_engine_start end 1796192085.618883000 2",
+      "NETGLOBE_LAUNCH_STAGE rust_core_startup begin 1796192085.619032000 3",
+      "NETGLOBE_LAUNCH_STAGE mmdb_open begin 1796192085.619875000 4",
+      "NETGLOBE_LAUNCH_STAGE mmdb_open end 1796192085.624701000 4",
+      "NETGLOBE_LAUNCH_STAGE rust_core_startup end 1796192085.625122000 3"
+    ]
+  },
+  {
+    "sample": "fresh isolated local-source SQLite database with timezone fallback",
+    "stage_lines": [
+      "NETGLOBE_LAUNCH_STAGE rust_engine_create begin 1796192085.681216000 1",
+      "NETGLOBE_LAUNCH_STAGE sqlite_open begin 1796192085.688382000 2",
+      "NETGLOBE_LAUNCH_STAGE sqlite_open end 1796192085.691401000 2",
+      "NETGLOBE_LAUNCH_STAGE sqlite_migration begin 1796192085.696344000 3",
+      "NETGLOBE_LAUNCH_STAGE sqlite_migration end 1796192085.707043000 3",
+      "NETGLOBE_LAUNCH_STAGE timezones_json begin 1796192085.707406000 4",
+      "NETGLOBE_LAUNCH_STAGE timezones_json end 1796192085.711406000 4",
+      "NETGLOBE_LAUNCH_STAGE rust_engine_create end 1796192085.711892000 1"
+    ]
+  },
+  {
+    "sample": "reopened database with an explicitly saved catalog city",
+    "stage_lines": [
+      "NETGLOBE_LAUNCH_STAGE rust_engine_create begin 1796192085.758447000 1",
+      "NETGLOBE_LAUNCH_STAGE sqlite_open begin 1796192085.761059000 2",
+      "NETGLOBE_LAUNCH_STAGE sqlite_open end 1796192085.763473000 2",
+      "NETGLOBE_LAUNCH_STAGE cities_json begin 1796192085.764544000 3",
+      "NETGLOBE_LAUNCH_STAGE cities_json end 1796192085.766261000 3",
+      "NETGLOBE_LAUNCH_STAGE rust_engine_create end 1796192085.766560000 1"
+    ]
+  }
+]

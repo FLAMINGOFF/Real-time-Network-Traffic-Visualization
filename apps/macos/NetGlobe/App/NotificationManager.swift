@@ -30,6 +30,9 @@ struct NotificationBudget: Codable {
       (try? JSONDecoder().decode(NotificationBudget.self, from: data)) ?? NotificationBudget()
     super.init()
     center.delegate = self
+  }
+
+  func registerCategories() {
     let view = UNNotificationAction(
       identifier: "view", title: String(localized: "View alert"), options: .foreground)
     let trust = UNNotificationAction(

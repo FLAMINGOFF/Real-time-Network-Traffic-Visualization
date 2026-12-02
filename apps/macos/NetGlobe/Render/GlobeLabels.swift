@@ -110,7 +110,7 @@ private struct TextQuad {
     previous.removeAll(keepingCapacity: true)
   }
 
-  init(device: MTLDevice, library: MTLLibrary) throws {
+  init(device: MTLDevice, library: MTLLibrary) async throws {
     self.device = device
     let desc = MTLRenderPipelineDescriptor()
     desc.vertexFunction = library.makeFunction(name: "labelVertex")
@@ -122,7 +122,9 @@ private struct TextQuad {
     attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
     attachment.sourceAlphaBlendFactor = .one
     attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-    pipeline = try device.makeRenderPipelineState(descriptor: desc)
+    pipeline = try await prepareMetal { done in
+      device.makeRenderPipelineState(descriptor: desc, completionHandler: done)
+    }
   }
   private func reset(_ scale: CGFloat) -> Bool {
     let desc = MTLTextureDescriptor.texture2DDescriptor(

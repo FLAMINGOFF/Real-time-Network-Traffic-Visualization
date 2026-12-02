@@ -11,6 +11,32 @@ struct ActivityPoint: Identifiable {
   let alert: Bool
 }
 
+@MainActor final class WorkspaceStartup {
+  private var pending = true
+  private var fallback: Task<Void, Never>?
+
+  func waitForDrawable(timeout: Duration, begin: @escaping @MainActor () -> Void) {
+    guard pending, fallback == nil else { return }
+    let deadline = ContinuousClock.now.advanced(by: timeout)
+    fallback = Task {
+      do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+      begin()
+    }
+  }
+
+  func begin(_ start: () -> Void) {
+    guard pending else { return }
+    cancel()
+    start()
+  }
+
+  func cancel() {
+    pending = false
+    fallback?.cancel()
+    fallback = nil
+  }
+}
+
 @MainActor @Observable
 final class Workspace {
   private let log = Logger(subsystem: "io.github.flamingoff.netglobe", category: "engine")
@@ -23,7 +49,11 @@ final class Workspace {
   var confirmNotificationTrust: AlertRow?
   var awaitingApproval = false
   var source = TrafficSource.demo("demo")
-  var tab = WorkspaceTab.globe
+  var tab = WorkspaceTab.globe {
+    didSet {
+      if !started && tab != .globe && tab != .stars { begin() }
+    }
+  }
   var frame = TrafficFrame()
   var selection: Selection?
   var hiddenApps: Set<UInt32> = []
@@ -40,7 +70,9 @@ final class Workspace {
   var inspectorVisible = true
   var cameraReset = 0
   var window = "live"
+  var cities: [City] = []
   var started = false
+  @ObservationIgnored private let startup = WorkspaceStartup()
   @ObservationIgnored private var poller: Task<Void, Never>?
   @ObservationIgnored let presentation = PresentationProbe()
   @ObservationIgnored private var maintenance: Task<Void, Never>?
@@ -67,9 +99,21 @@ final class Workspace {
     }
   }
 
-  func begin() {
-    guard !started else { return }
+  func waitForFirstDrawable() {
+    // Menu-bar-only and hidden windows may never have a drawable. The watchdog belongs
+    // to the application and leaves a visible globe its full 1.5-second launch budget.
+    startup.waitForDrawable(timeout: .seconds(2)) { [weak self] in self?.begin() }
+  }
+
+  func begin() { startup.begin(startWorkspace) }
+
+  private func startWorkspace() {
+    LaunchStage.point("workspace_begin")
     started = true
+    notifications.registerCategories()
+    Task {
+      cities = await Task.detached(priority: .utility) { CityCatalog.load() }.value
+    }
     helper.refresh()
     var initial: TrafficSource =
       UserDefaults.standard.bool(forKey: "capture.preferLocal") && helper.canAuthenticate
@@ -103,7 +147,9 @@ final class Workspace {
         do { try await Task.sleep(for: .seconds(1)) } catch { return }
       }
     }
-    activate(initial)
+    // Onboarding can choose a source (for example Terminal capture) before the first drawable
+    // or the launch fallback starts the workspace. Keep that choice instead of replacing it.
+    if generation == 0 { activate(initial) }
   }
 
   func startTerminalCapture() {
@@ -338,6 +384,7 @@ final class Workspace {
   }
 
   func shutdown() async {
+    startup.cancel()
     log.info("engine.stop")
     presence.stop()
     if case .terminal(let capture) = source { capture.remove() }

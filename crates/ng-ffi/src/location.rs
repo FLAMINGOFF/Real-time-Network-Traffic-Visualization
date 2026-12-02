@@ -26,13 +26,13 @@ impl Home {
     }
 
     pub fn resolve(config: &Config, choice: &Value) -> Self {
-        let read = |name| {
+        let read = |name, _interval: ng_launch::Interval| {
             std::fs::read(config.resources.join(name))
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         };
         if !choice.is_null()
-            && let Some(cities) = read("cities.json")
+            && let Some(cities) = read("cities.json", ng_launch::Interval::cities_json())
             && let Some(city) = cities.as_array().and_then(|items| {
                 items.iter().find(|row| {
                     row["id"] == *choice
@@ -53,7 +53,7 @@ impl Home {
                 country: Some("US".into()),
             };
         }
-        read("timezones.json")
+        read("timezones.json", ng_launch::Interval::timezones_json())
             .and_then(|map| Self::from_city(&map[&config.timezone], 1500.0))
             .unwrap_or_default()
     }

@@ -41,6 +41,81 @@ Fixed High and Medium exceeded 8 ms on the globe and in transition in all three 
 
 Run `python3 scripts/measure-presentation.py foreground /path/to/NetGlobe.app /new/output --quality PROFILE` with a Release app containing the presentation benchmark. Supported profiles are `high`, `medium`, `low`, `low30` and `auto`. The default High command retains its strict 8 ms GPU, 2 ms draw and 16.7 ms display checks. Each profile validates the installed scene, actual render attachments, endpoint draw counts and frontmost-window state. `AdaptiveRenderQualityTests` exercises both downgrade signals, recovery hysteresis, cadence limits, power and manual choices. `RenderSnapshotTests.testRenderReferenceScenes` verifies all 11 existing references. [Native test results](measurements/m3-macos27-20261202/dynamic-quality/tests.txt)
 
+## Native startup phases on Apple M3, 2 December 2026
+
+The verified public 0.0.2 archive measured 2,890 / 2,043 / 3,398 ms from spawn to its reported presentation after three independent disk-cache purges. These samples identify the shipping baseline. The public binary predates phase tracing. [Archive digest, procedure and raw times](measurements/m3-macos27-20261202/public-0.0.2-cold-launch.json)
+
+Separate native fixtures exercised startup paths that the demo does not normally need. A synthetic demo opened its bundled country MMDB on the engine worker in 4.826 ms. Creating an isolated local store took 3.019 ms to open SQLite, 10.699 ms to run the initial migration and 4.000 ms to read the time-zone table. Reopening that store with a saved city took 2.414 ms for SQLite and 1.717 ms for the city table. The existing schema skipped migration. The intervals nest inside engine creation or worker startup. The three fixture processes did not run the macOS window. [Raw interval pairs](measurements/m3-macos27-20261202/startup/rust-startup-fixtures.json)
+
+Three cache-purged trials for each instrumented arm64 build used the same M3, logged-in account, bundled map, Universal Rust library and helper. Each build was installed separately in `/Applications`, and its ad-hoc signature was verified. Each run launched the app as the ordinary user. The observer recorded wall time immediately before spawn and used Metal's physical presentation timestamp for the endpoint. The final two trials of the progressive renderer and the last two three-trial series used one Standard Additions process per series to request `/usr/sbin/purge` before each individual spawn. Clocked intervals below are milliseconds. [Build and binary hashes](measurements/m3-macos27-20261202/startup/builds.json)
+
+| Build | First displayed globe, three launches | Trials ≤1,500 ms |
+| --- | --- | ---: |
+| Instrumented rendering baseline | 2,968 / 1,949 / 1,935 | 0/3 |
+| Async pipelines, empty globe and progressive UI | 1,987 / 1,811 / 1,901 | 0/3 |
+| Above plus deferred system services | 2,604 / 1,451 / 1,556 | 1/3 |
+| Integrated normal Release build with the synthetic measurement entry | 2,474 / 1,684 / 1,477 | 1/3 |
+
+The public 0.0.2 marker waited for a nonzero engine sequence. On the instrumented baseline the first globe and that marker coincided in all three trials. The progressive renderer uses the production land mask and globe shader, presents it before the first data sequence, and then installs traffic and controls. The final build displayed its first data-bearing frame at 2,808 / 2,000 / 1,810 ms. [Baseline events](measurements/m3-macos27-20261202/startup/instrumented-baseline.json) · [Progressive rendering events](measurements/m3-macos27-20261202/startup/progressive-renderer.json) · [Deferred services](measurements/m3-macos27-20261202/startup/deferred-services.json) · [Integrated build events](measurements/m3-macos27-20261202/startup/integrated-release-entry.json)
+
+| Final build phase | Trial 1 | Trial 2 | Trial 3 |
+| --- | ---: | ---: | ---: |
+| Spawn to Swift main | 1,219 | 504 | 374 |
+| Swift main to globe view attached to its window | 909 | 900 | 821 |
+| Attachment to first visible window | 222 | 152 | 160 |
+| Visible window to first globe on screen | 125 | 128 | 122 |
+| Workspace initialization (within the intervals above) | 8.7 | 13.9 | 17.0 |
+| Metal device creation | 0.2 | 1.7 | 0.2 |
+| Earth-mask PNG texture load | 72.3 | 51.9 | 29.9 |
+| Empty-globe render pipeline | 10.0 | 8.9 | 11.7 |
+| Traffic pipelines, asynchronous elapsed time | 102.5 | 37.4 | 46.1 |
+| UI cities JSON read and decode | 1.2 | 1.0 | 0.9 |
+| Native engine create / start | 0.9 / 0.04 | 6.6 / 0.13 | 7.4 / 0.05 |
+| Country MMDB open on the native worker | 1.5 | 3.3 | 3.3 |
+
+Only the first four rows partition total launch time. Later rows overlap with window creation, presentation or background work. The staged reader only opens SQLite, runs a migration or reads the timezone table when the selected source requires it. To collect candidate event pairs, run `python3 scripts/measure-launch-stages.py /Applications/NetGlobe.app --purge-cache --samples 3 --output launch.json` with an instrumented bundle. After publication, independently verify the new ZIP against its release SHA-256, install the extracted application, and repeat the public-package command in the acceptance checklist. [Native GPU and reference tests](measurements/m3-macos27-20261202/startup/renderer-tests.txt)
+
+The same non-Debug integrated candidate then ran the synthetic Low @ 60 foreground command. All 722 submitted frames had GPU and actual presentation times. GPU p95 for globe, stars and transition was 3.590, 2.301 and 4.413 ms. This one-run smoke check verifies the command in the combined binary. The public-download repeat remains due after release. [Raw frames](measurements/m3-macos27-20261202/startup/integrated-low-foreground.json.gz) · [Summary](measurements/m3-macos27-20261202/startup/integrated-low-summary.json)
+
+### Matched SwiftUI control and ten-launch distributions
+
+On the same 8 GiB Apple M3 running macOS 27.2, source `ed5f36a` produced two Release-optimized Universal executables installed in `/Applications`. Both were stripped with `strip -D`, signed ad hoc and verified for arm64 and x86_64. The control reproduces the main Window, Settings, Diagnostics Window and MenuBarExtra. Its main window contains a single MTKView that clears a drawable. NetGlobe displays the production earth mask and globe shader. The launch arguments selected the synthetic demo, skipped onboarding and enabled the menu bar. Each endpoint comes from the first visible Metal drawable’s physical presentation timestamp. [Control source](../tools/launch-control/LaunchControl.swift) · [Observer and purge procedure](../scripts/compare-cold-launch.py)
+
+Each of the ten pairs had its own purge before **each application**. The order alternated between control-first and NetGlobe-first. The ordinary-user timing process spawned each app immediately after the system confirmed the purge. Ten separate warm NetGlobe processes followed a single untimed-for-acceptance primer. The median averages the two middle samples and p90 is the ninth sorted sample. The first series overlapped a local test compilation during the first six launches. The complete series was excluded before starting the repeat. [Excluded preflight](measurements/m3-macos27-20261202/startup/paired-launch-preflight.json.gz) · [Acceptance series with executable hashes and every timestamp](measurements/m3-macos27-20261202/startup/paired-launch.json.gz)
+
+| Application and cache state | n | Median (ms) | p90 (ms) | Maximum (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| SwiftUI control, cold | 10 | 1,526.85 | 1,815.92 | 2,435.20 |
+| NetGlobe, cold | 10 | 1,817.48 | 1,889.84 | 2,355.82 |
+| NetGlobe, warm | 10 | 360.46 | 454.19 | 485.01 |
+
+| Cold trial in each app’s launch order (ms) | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SwiftUI control | 2,435.2 | 1,524.6 | 1,815.9 | 1,495.5 | 1,471.2 | 1,405.5 | 1,529.1 | 1,507.3 | 1,703.7 | 1,772.5 |
+| NetGlobe | 1,839.0 | 1,635.3 | 1,837.0 | 2,355.8 | 1,874.8 | 1,798.0 | 1,889.8 | 1,734.8 | 1,770.3 | 1,698.2 |
+
+| Independent cold phase medians (ms) | SwiftUI control | NetGlobe |
+| --- | ---: | ---: |
+| Spawn to Swift main | 426.32 | 544.66 |
+| Swift main to view attached to window | 970.23 | 985.47 |
+| Attached to visible window | 50.78 | 171.87 |
+| Visible window to displayed drawable | 94.32 | 93.35 |
+
+NetGlobe’s cold median exceeded the control by **290.63 ms**. The minimal control itself spent a median 970 ms between Swift main and attaching its view. The matched scenes support the decision to accept shared system and framework startup cost under the 300 ms allowance. NetGlobe reached the absolute 1,500 ms target in 0/10 cold trials. The public release still requires its own ten-launch verification. [Acceptance conditions](decisions.md#2026-12-02--conditional-acceptance-of-the-m3-cold-launch-deviation)
+
+The presented-handler callback starts the workspace immediately on the main actor. Across the ten cold NetGlobe processes the measured interval from displayed globe to workspace start was 0.51–1.17 ms (median 0.68 ms). The first data-bearing frame appeared a median 357.71 ms after workspace start and 2,145.29 ms after spawn. A hidden or menu-bar-only session has a two-second application-level fallback after launch. The first drawable, a Metal failure or a non-rendering tab can start the engine earlier. Shutdown cancels the fallback. [Raw workspace and first-data signposts](measurements/m3-macos27-20261202/startup/paired-launch.json.gz)
+
+The stripped Universal NetGlobe executable measured 14,394,752 bytes, and the two-architecture Rust static archive used at link time measured 80,367,992 bytes. The Rust FFI inherits ThinLTO and one codegen unit. Both the public 0.0.2 archive and this candidate stripped their main executables. Their final link commands omit `-dead_strip`. Archive size alone does not measure how much Rust code the linker included in either executable. [Per-architecture sizes, flags and public archive job](measurements/m3-macos27-20261202/startup/link-audit.json.gz)
+
+The M3 passed 14 native tests in `PresentationProbeTests`, `RenderSnapshotTests` and `AdaptiveRenderQualityTests`. These cover inline startup, cancellation and timeout, the 11 committed image references and the bloom texture readback. [Individual XCTest results](measurements/m3-macos27-20261202/startup/paired-launch-tests.json.gz)
+
+To repeat, build the control with `bash tools/launch-control/build.sh`. Install the signed Universal candidate and control in `/Applications`, then run the following from a logged-in desktop. Keep local builds and tests idle until the observer finishes.
+
+```sh
+python3 scripts/compare-cold-launch.py /Applications/NetGlobe-Startup-R6.app \
+  launch-comparison.json.gz --control /Applications/NetGlobe-StartupControl-R6.app --samples 10
+```
+
 ## Screen-space route detail on Apple M3, 2 December 2026
 
 Three independent foreground launches measured source `1685661` on an 8 GiB M3 running macOS 27.2. Every frame contained the 100,000-flow workload. Every completed draw reported 5,000 globe routes, 3,000 star links, four scene samples, two bloom layers, enabled labels and a configured 64-segment curve. The normal app window presented all 716, 721 and 718 submitted frames respectively at 1600 × 1000 on the 60 Hz display. Low Power Mode was off and the reported thermal state was nominal throughout.

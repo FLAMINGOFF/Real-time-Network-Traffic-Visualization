@@ -120,8 +120,8 @@ final class RenderSnapshotTests: XCTestCase {
     guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal unavailable") }
     let library = try XCTUnwrap(device.makeDefaultLibrary())
     let queue = try XCTUnwrap(device.makeCommandQueue())
-    let direct = try GlobeLabels(device: device, library: library)
-    let staged = try GlobeLabels(device: device, library: library)
+    let direct = try await GlobeLabels(device: device, library: library)
+    let staged = try await GlobeLabels(device: device, library: library)
     let camera = OrbitCamera()
 
     func geometry(_ name: String) -> SceneGeometry {
@@ -194,18 +194,19 @@ final class RenderSnapshotTests: XCTestCase {
   }
 
   @MainActor
-  private func surface() throws -> GlobeSurface {
+  private func surface() async throws -> GlobeSurface {
     guard let gpu = MTLCreateSystemDefaultDevice() else {
       throw XCTSkip("Metal device unavailable")
     }
     let surface = GlobeSurface(frame: .zero, device: gpu)
+    await surface.waitForRenderer()
     surface.isPaused = true
     XCTAssertNil(surface.failure)
     return surface
   }
 
   @MainActor
-  func testHighBloomPreservesCenterLineWhileResizing() throws {
+  func testHighBloomPreservesCenterLineWhileResizing() async throws {
     guard let device = MTLCreateSystemDefaultDevice(), MPSSupportsMTLDevice(device) else {
       throw XCTSkip("Metal Performance Shaders unavailable")
     }
@@ -214,7 +215,7 @@ final class RenderSnapshotTests: XCTestCase {
       library.makeFunction(name: "extractBloomPyramid").flatMap {
         try? device.makeComputePipelineState(function: $0)
       } != nil
-    let post = try GlobePostProcessing(device: device, library: library)
+    let post = try await GlobePostProcessing(device: device, library: library)
     let queue = try XCTUnwrap(device.makeCommandQueue())
     // 1606 gives source widths 803 and 401. Both have one center column.
     // Exercise both transitions between full and reduced grids on the same renderer.
@@ -268,16 +269,18 @@ final class RenderSnapshotTests: XCTestCase {
         sourceSize: MTLSize(width: 1, height: 1, depth: 1), to: pixel, destinationOffset: 0,
         destinationBytesPerRow: 256, destinationBytesPerImage: 256)
       readback.endEncoding()
-      command.commit()
-      command.waitUntilCompleted()
+      await withCheckedContinuation { continuation in
+        command.addCompletedHandler { @Sendable _ in continuation.resume() }
+        command.commit()
+      }
       XCTAssertNil(command.error, name)
       XCTAssertGreaterThan(pixel.contents().load(as: UInt8.self), 0, name)
     }
   }
 
   @MainActor
-  func testRealMetalRenderingProducesAnImage() throws {
-    let renderer = try surface()
+  func testRealMetalRenderingProducesAnImage() async throws {
+    let renderer = try await surface()
     renderer.update(
       frame: fixture(stress: false), selection: nil, hidden: [], focused: nil, search: "",
       stars: false,
@@ -288,7 +291,7 @@ final class RenderSnapshotTests: XCTestCase {
   }
 
   @MainActor
-  func testRenderReferenceScenes() throws {
+  func testRenderReferenceScenes() async throws {
     #if arch(arm64)
       struct Scene {
         let name: String
@@ -300,7 +303,7 @@ final class RenderSnapshotTests: XCTestCase {
         var stress = false
         var freshRenderer = false
       }
-      let sharedRenderer = try surface()
+      let sharedRenderer = try await surface()
       let scenes = [
         Scene(name: "globe-high"),
         Scene(name: "globe-low", quality: "low"),
@@ -324,7 +327,7 @@ final class RenderSnapshotTests: XCTestCase {
       }
       for scene in scenes {
         let name = scene.name
-        let renderer = scene.freshRenderer ? try surface() : sharedRenderer
+        let renderer = scene.freshRenderer ? try await surface() : sharedRenderer
         let frame = fixture(stress: scene.stress)
         if scene.stress {
           XCTAssertEqual(frame.routes.count, 5_000, name)
