@@ -10,6 +10,8 @@ struct City: Decodable, Identifiable, Sendable {
 }
 enum CityCatalog {
   static let all: [City] = {
+    let stage = LaunchStage.begin("swift_cities_json")
+    defer { LaunchStage.end(stage) }
     guard let url = Bundle.main.url(forResource: "cities", withExtension: "json"),
       let data = try? Data(contentsOf: url)
     else { return [] }

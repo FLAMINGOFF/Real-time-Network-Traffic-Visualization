@@ -44,7 +44,10 @@ struct GlobeView: NSViewRepresentable {
   @Binding var renderError: String?
 
   func makeNSView(context: Context) -> GlobeSurface {
-    let surface = GlobeSurface(frame: .zero, device: MTLCreateSystemDefaultDevice())
+    let creation = LaunchStage.begin("metal_device")
+    let device = MTLCreateSystemDefaultDevice()
+    LaunchStage.end(creation)
+    let surface = GlobeSurface(frame: .zero, device: device)
     surface.onPick = { model.select($0) }
     surface.onHover = { hover = $0 }
     if let failure = surface.failure {
@@ -256,11 +259,15 @@ final class GlobeSurface: MTKView {
     }
     do {
       commandQueue = device.makeCommandQueue()
+      let mask = LaunchStage.begin("earth_mask_png")
       texture = try MTKTextureLoader(device: device).newTexture(
         URL: map,
         options: [
           .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft.rawValue,
         ])
+      LaunchStage.end(mask)
+      let compilation = LaunchStage.begin("metal_pipelines")
+      defer { LaunchStage.end(compilation) }
       func pipeline(
         _ vertex: String, _ fragment: String, samples: Int, blend: Bool,
         stencil: Bool = false, under: Bool = false
@@ -381,6 +388,10 @@ final class GlobeSurface: MTKView {
     let center = NotificationCenter.default
     center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
     if let window {
+      if !AppSignposts.observedWindow {
+        AppSignposts.observedWindow = true
+        LaunchStage.point("first_window_attached")
+      }
       center.addObserver(
         self, selector: #selector(updateVisibility),
         name: NSWindow.didChangeOcclusionStateNotification, object: window)
@@ -630,13 +641,17 @@ final class GlobeSurface: MTKView {
     let frameForProbe = displayedProbeFrame.flatMap {
       probe?.needsDisplayTime($0) == true ? $0 : nil
     }
-    if frameForProbe != nil || (AppSignposts.launch != nil && (key?.seq ?? 0) > 0) {
+    let hasTrafficSequence = (key?.seq ?? 0) > 0
+    if !AppSignposts.sawGlobe || frameForProbe != nil
+      || (AppSignposts.launch != nil && hasTrafficSequence)
+    {
       let currentProbe = probe
       drawable.addPresentedHandler { @Sendable presented in
         let timestamp = presented.presentedTime
         guard timestamp > 0 else { return }
         Task { @MainActor in
-          AppSignposts.didPresent(at: timestamp)
+          AppSignposts.firstGlobe(at: timestamp)
+          if hasTrafficSequence { AppSignposts.didPresent(at: timestamp) }
           if let frameForProbe {
             currentProbe?.record(
               frameForProbe, presented: timestamp, wallMinusMedia: AppSignposts.wallMinusMedia)

@@ -6,6 +6,7 @@ import SwiftUI
 @main
 enum NetGlobeEntry {
   @MainActor static func main() {
+    LaunchStage.point("swift_main")
     if CommandLine.arguments.contains("--measure-presentation") {
       #if DEBUG
         PresentationBenchmark.launch()

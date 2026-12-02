@@ -151,6 +151,7 @@ fn open_if_exists(path: &Path, edition: &str) -> Result<Option<Reader<Vec<u8>>>,
     if !meta.is_file() || meta.len() > 512 * 1024 * 1024 {
         return Err("invalid geographic database size".into());
     }
+    let _interval = ng_launch::Interval::mmdb_open();
     let reader = Reader::open_readfile(path).map_err(|e| e.to_string())?;
     if !reader
         .metadata()
