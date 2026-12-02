@@ -4,6 +4,16 @@ This project follows Keep a Changelog and uses Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-02
+
+- Show the empty globe sooner at launch. Metal pipelines are created asynchronously, system services start on first use, and traffic processing begins as soon as the first globe frame is on screen.
+- Adjust render quality automatically when GPU time or frame pacing stays over budget, and restore detail after thirty stable seconds. Dense 5,000-route scenes keep a steady 60 Hz on an Apple M3.
+- Keep kernel process ownership for packets captured through Terminal, including VPN and other tunnel interfaces, and fuzz the Apple pcapng stream parser.
+- Keep the capture source chosen during onboarding when the workspace starts.
+- Run nightly macOS checks one job at a time with bounded runtimes and sanitizer diagnostics.
+- Record M3 acceptance measurements for launch, presentation and packet-to-display latency.
+- Update base64 and criterion.
+
 ## [0.0.2] - 2026-12-01
 
 - Enable a session-authorized live capture path in the macOS app.
