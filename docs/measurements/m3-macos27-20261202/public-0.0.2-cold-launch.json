@@ -1,0 +1,44 @@
+{
+  "measuredLocalDate": "2026-12-02",
+  "hardware": "Apple M3",
+  "memoryGiB": 8,
+  "os": "27.2",
+  "osBuild": "26B123",
+  "appVersion": "0.0.2",
+  "appBuild": "5",
+  "release": "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/tag/0.0.2",
+  "archiveSource": "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/download/0.0.2/NetGlobe-0.0.2-macOS-universal.zip",
+  "archiveBytes": 11343123,
+  "archiveSHA256": "709cb17ee55085ceede10c87e9f5168fe5947d5981f66b3af46302a9453fbe67",
+  "downloadedManifestSHA256": "52c713a2e71ddf22ad57cbdcf12450e8e603b4dcfae43aee95633e514597ddb2",
+  "installedApp": "/Applications/NetGlobe.app",
+  "executableSHA256": "147df7f47c1500316b072c4b2cd41c1f931cd5df467ec1ae75491ad75aec4568",
+  "installationChecks": [
+    "archive digest matched downloaded SHA256SUMS.txt",
+    "diff -qr extracted bundle and installed bundle succeeded",
+    "codesign --verify --deep --strict succeeded",
+    "lipo -archs reported x86_64 and arm64"
+  ],
+  "coldCacheProcedure": "Successful system disk cache purge immediately before every process spawn. Processes ran as the ordinary logged-in user. This tests disk-cache cold starts in the existing login session.",
+  "intervalStart": "wall clock immediately before spawning the installed binary",
+  "intervalEnd": "first presented Metal drawable timestamp converted to wall time by the application",
+  "budgetMs": 1500,
+  "withinBudget": [
+    false,
+    false,
+    false
+  ],
+  "results": {
+    "workload": "normal synthetic demo, process spawn to first presented scene",
+    "filesystemCache": "/usr/sbin/purge before each launch",
+    "samplesMs": [
+      2890.465021133423,
+      2043.3275699615479,
+      3397.6497650146484
+    ],
+    "n": 3,
+    "p50Ms": 2890.465021133423,
+    "p95Ms": 3397.6497650146484,
+    "p99Ms": 3397.6497650146484
+  }
+}

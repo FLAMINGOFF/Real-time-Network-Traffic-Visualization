@@ -1,0 +1,35 @@
+{
+  "dateLocal": "2026-12-02",
+  "macOS": "27.2",
+  "chip": "Apple M3",
+  "xcode": "16.2 (16C5032a)",
+  "releaseVersion": "0.0.2",
+  "archiveSHA256": "709cb17ee55085ceede10c87e9f5168fe5947d5981f66b3af46302a9453fbe67",
+  "source": "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/tag/0.0.2",
+  "isolation": "Extracted public app copy with unique bundle identifier and fresh ad-hoc signature. Temporary app preferences, confirmed Synthetic demo badge, in-memory recording store.",
+  "test": "ReleasePrivacyUITests.testCancelAndConfirmClearInSyntheticDemo",
+  "testSourceSHA256": "213fc508428994e4ce7408e53f0d72d8c3eade864fb968f426ba1ee98e365db9",
+  "countsFromXCResult": {
+    "passedTests": 1,
+    "failedTests": 0,
+    "skippedTests": 0,
+    "totalTestCount": 1
+  },
+  "observedActionsFromTestLog": [
+    "t =     5.91s Click \"Use synthetic demo\" Button",
+    "t =    14.68s Click \"Settings…\" MenuItem",
+    "t =    19.22s Click \"Clear recorded data…\" Button",
+    "t =    21.10s Click \"Cancel\" Button",
+    "t =    22.03s Click \"Clear recorded data…\" Button",
+    "t =    23.83s Click \"Clear recorded data\" Button",
+    "Test Case '-[ReleasePrivacyUITests.ReleasePrivacyUITests testCancelAndConfirmClearInSyntheticDemo]' passed (26.852 seconds)."
+  ],
+  "cancelAssertions": [
+    "confirmation sheet disappeared",
+    "cleared status absent"
+  ],
+  "confirmAssertions": [
+    "Recorded data cleared. status appeared"
+  ],
+  "previousRunSeconds": 23.32
+}

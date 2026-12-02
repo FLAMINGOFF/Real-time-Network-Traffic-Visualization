@@ -21,6 +21,9 @@ The [bootstrap run](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visu
 - [ ] Capture native rendering references and review the globe, star map, transition, accessibility and stress scenes on the reference configuration. Verify subsequent pixel comparisons against the reviewed baseline.
 - [ ] Record three consecutive passing nightly runs including fuzzing, sanitizers, benchmark changes and advisories.
 
+  On 2026-12-01 UTC, main was `bcec25da9c7d16166ed68c25a0e82eacb44aac26`; the rendering and PKTAP fixes were open in separate PRs. The sole observed main schedule concluded **failure**, so the qualifying streak is **0/3**. For each future UTC schedule date, verify that the main SHA includes the merge of PR #19, then record the event, conclusion and run URL. A missing night or failed run breaks the streak. The repair branch's manual dispatch provides separate validation evidence. [Failed schedule](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46605538312) · [Workflow repair and dispatch](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/19) · [Rendering](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/18) · [PKTAP](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/21)
+
+
 ## GitHub release candidate
 
 The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/releases/tag/0.0.1) ships Universal app and CLI archives and a shared checksum file. Use the checklist below for each new candidate.
@@ -49,3 +52,27 @@ The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Tr
 | `NetGlobe-0.0.2-macOS-universal.zip` | 11,343,123 | `709cb17ee55085ceede10c87e9f5168fe5947d5981f66b3af46302a9453fbe67` |
 | `netglobe-cli-0.0.2-macos-universal.tar.gz` | 6,693,326 | `04404032713e90d1c002376ed1aac3926abc6c3151a963d2773b459bf53eb940` |
 | `SHA256SUMS.txt` | 209 | `52c713a2e71ddf22ad57cbdcf12450e8e603b4dcfae43aee95633e514597ddb2` |
+
+## Public 0.0.2 cold-launch verification, 2 December 2026
+
+- [x] Downloaded the public 0.0.2 ZIP and checksum manifest, verified ZIP SHA-256 `709cb17ee55085ceede10c87e9f5168fe5947d5981f66b3af46302a9453fbe67`, installed in `/Applications/NetGlobe.app`, compared the installed files to the extracted archive and verified the Universal binary and ad-hoc signature.
+- [ ] Cold-cache process launch to first presented drawable ≤ 1.5 s. On the M3, the installed public application took **2,890 / 2,043 / 3,398 ms**. All three exceeded the budget. Each run used a fresh process after a successful disk-cache purge. Reproduce with `python3 scripts/measure-presentation.py launch /Applications/NetGlobe.app --purge-cache --samples 3`. The historical local candidate has a different digest. [Raw times, public archive and installed executable hashes](measurements/m3-macos27-20261202/public-0.0.2-cold-launch.json)
+
+## Isolated privacy checks, 2 December 2026
+
+- [x] In a fresh temporary store, zero-day retention removed recorded flow and minute history immediately. The setting survived restart and five subsequent replay packets produced no history.
+- [x] The clear-data engine command used by Preferences emptied all eight seeded recording tables and all four non-schema metadata entries. Counts remained zero after reopening.
+- [x] The production diagnostics exporter wrote four expected ZIP members. Five synthetic source-log canaries covering IPv4, IPv6, hostname, interface and credential had zero matches in the archive. The allowed event and packet counter survived. [Method, raw counts and synthetic ZIP](measurements/m3-macos27-20261202/privacy/README.md)
+- [x] On the M3, the real Preferences dialog dismissed on Cancel and displayed “Recorded data cleared.” after confirmation. The UI test ran against a re-signed, isolated copy of the public ZIP using its synthetic demo. [Test name, native UI actions and result counts](measurements/m3-macos27-20261202/privacy/clear-dialog.json)
+- [ ] Check the removal of a deliberately saved test credential in a disposable account and exercise first launch on the remaining macOS versions.
+
+The replacement dependency PR uses the same manifest and lockfile patch as the closed #16. The workspace and helper test output, all-target lint result and stable patch IDs identify the tested revision. [M3 test output](measurements/m3-macos27-20261202/dependency-upgrade.txt) · [Dependency PR](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/22)
+
+## Terminal capture to screen, 2 December 2026
+
+The M3 observer paired each of 30 real, local HTTP CONNECT requests with the first foreground Metal drawable containing its flow. In the classic-pcap control, the p95 was 1,215.708 ms with ordinary delivery and 240.351 ms with immediate delivery. Both runs used the same measured executable. The PKTAP default delivery control was measured separately. [Per-packet timestamps, build identity and reproduction](measurements/m3-macos27-20261202/packet-presentation.md)
+
+- [x] The M3 measured **254.677 ms p95** from a real kernel-timestamped packet to the first foreground drawable containing its flow using the production terminal command from `7c843c6`. All 30 controlled loopback CONNECT requests were matched. On the preceding capture revision the default PKTAP command yielded 1,063.564 and 1,169.034 ms p95, while the same binary with immediate delivery yielded 239.647 ms. This measurement used an instrumented native build. Public-package identity was verified separately for cold launch. [Formal sample and raw drawable times](measurements/m3-macos27-20261202/packet-presentation-pktap-production.json.gz) · [Build digests](measurements/m3-macos27-20261202/packet-presentation-pktap-builds.json)
+
+- [x] With the terminal capture fix, the ordinary-user engine on macOS 15.8.2 and 26.7.2 attributed both exited root-owned curl connections to the verified kernel PID and name. [Original JSON from both native jobs](measurements/capture-46816630922/README.md)
+- [ ] Deferred by Frank on 2026-12-02. Measure at least 98% TCP byte attribution during ten real minutes of browser, App Store update and terminal traffic on an active VPN, and verify a tunnel route on the globe.

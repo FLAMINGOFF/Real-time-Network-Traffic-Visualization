@@ -1,0 +1,110 @@
+{
+  "builds": {
+    "comparison": {
+      "guiSourceHead": "fc5405d27dee1686f0afe653bb602be225ca312e",
+      "nativeArchiveSHA256": "f7538537bfe26f50cc835e4cc390a808a9bb737c0716bb5daa512fbb1bf169be",
+      "nativeCheckoutHead": "a0d4f9206bb571cdacc61ca8280393ca502cdad3",
+      "observerSourcesSHA256": {
+        "PacketPresentationWitness.swift": "b025c1388b2ed513463a3cee1c66c5773567a883d85ca801c0addd595fc6b13d",
+        "build-packet-probe.py": "b7c11369d76d6d9a7bf7ecfb91d2f58dc3f4a003c57a8e6ddd1117ec5ddbfc0b"
+      },
+      "originalGUISourceSHA256": {
+        "apps/macos/NetGlobe/Engine/EngineClient.swift": "98451a8c943592a34a13e641cdf4cd1dc4f408e66b578869a39ea6fe86e22157",
+        "apps/macos/NetGlobe/Engine/TerminalCapture.swift": "889a3e3b9a4ec9d80624f21e5fc7a87ac3ebbec32433eed6fc2057826d02f4e3",
+        "apps/macos/NetGlobe/Render/GlobeView.swift": "8bac2b11ab7151e4e160bf0c8650400fd9e2c8e29498c30f31da707b7adb925c",
+        "apps/macos/NetGlobe/Render/PresentationProbe.swift": "f1f17952479241abed08efe41a5387f578d146038b8e978c17f2cef2702106d7",
+        "apps/macos/NetGlobe/Render/TrafficGeometry.swift": "e6bcffc290fa51f1bf07030fd46230926a6e50fac7c57531b6f9a15384a15142",
+        "apps/macos/NetGlobe/Stores/Workspace.swift": "d0c94ae84c25f4fec6afac87da288619553c98721bd8aafc56c4e510305b99fc"
+      },
+      "terminalCommandSourceSHA256": "0b1e010d39b9a82b1be0be6d80fc6e64d13259c3c27517b68fb405229554f2af",
+      "observerExecutableSHA256": "1487c956ca482fa39f42d5d7ae6754ebcef8a18e4ca219f819afc222c87f9324",
+      "metallibSHA256": "bc887afe476ae9234235bcf456b4de6c7ebecf30ad9c66f1b897e77232839477"
+    },
+    "production": {
+      "guiSourceHead": "9d8bc2bf7eae64a343ea3497b9acfb30ff69d8df",
+      "nativeArchiveSHA256": "f7538537bfe26f50cc835e4cc390a808a9bb737c0716bb5daa512fbb1bf169be",
+      "nativeCheckoutHead": "7c843c68832af504fdca4c4ef496aabcd407cefc",
+      "observerSourcesSHA256": {
+        "PacketPresentationWitness.swift": "0b2a53959a68db8cccca7663bcaa6ac1a33887d95bde42c85aeceb9d10013eea",
+        "build-packet-probe.py": "b7c11369d76d6d9a7bf7ecfb91d2f58dc3f4a003c57a8e6ddd1117ec5ddbfc0b"
+      },
+      "originalGUISourceSHA256": {
+        "apps/macos/NetGlobe/Engine/EngineClient.swift": "98451a8c943592a34a13e641cdf4cd1dc4f408e66b578869a39ea6fe86e22157",
+        "apps/macos/NetGlobe/Engine/TerminalCapture.swift": "889a3e3b9a4ec9d80624f21e5fc7a87ac3ebbec32433eed6fc2057826d02f4e3",
+        "apps/macos/NetGlobe/Render/GlobeView.swift": "8bac2b11ab7151e4e160bf0c8650400fd9e2c8e29498c30f31da707b7adb925c",
+        "apps/macos/NetGlobe/Render/PresentationProbe.swift": "f1f17952479241abed08efe41a5387f578d146038b8e978c17f2cef2702106d7",
+        "apps/macos/NetGlobe/Render/TrafficGeometry.swift": "e6bcffc290fa51f1bf07030fd46230926a6e50fac7c57531b6f9a15384a15142",
+        "apps/macos/NetGlobe/Stores/Workspace.swift": "d0c94ae84c25f4fec6afac87da288619553c98721bd8aafc56c4e510305b99fc"
+      },
+      "terminalCommandSourceSHA256": "850158b1a3edc349dacfc3c864617894266706249e8d8dbd2c195a12ac8d0b39",
+      "observerExecutableSHA256": "5ae1045c5d5c53d9ee016760a6eda776b2a1b08f2cb1e157a4c7a162e7658942",
+      "metallibSHA256": "bc887afe476ae9234235bcf456b4de6c7ebecf30ad9c66f1b897e77232839477"
+    }
+  },
+  "runs": [
+    {
+      "file": "packet-presentation-pktap.json.gz",
+      "reportSHA256": "6ebbc368da4bf5ed92949b79e3a22b26e5ac84c5171119cf39cdc35ad1c29012",
+      "build": "comparison",
+      "tcpdumpImmediateMode": false,
+      "matchedOfRequested": [
+        30,
+        30
+      ],
+      "drawablesRecorded": 245,
+      "localKernelCopies": 60,
+      "nearestRankP95KernelToDrawableMs": 1063.563585281372,
+      "nearestRankP95KernelToRelayMs": 897.225,
+      "firstKernelTimestampUTC": "2026-12-02T05:18:04.925638+00:00",
+      "gzipSHA256": "8c9ffaa522aaf2de948328f3e80f559b47ccd50ef3ccff700c86091e19001ba0"
+    },
+    {
+      "file": "packet-presentation-pktap-immediate.json.gz",
+      "reportSHA256": "fe2d85081e5f15b0883f62e5d6f5bb2e678393cad503d179000dbcd5ea644b31",
+      "build": "comparison",
+      "tcpdumpImmediateMode": true,
+      "matchedOfRequested": [
+        30,
+        30
+      ],
+      "drawablesRecorded": 257,
+      "localKernelCopies": 60,
+      "nearestRankP95KernelToDrawableMs": 239.64738845825195,
+      "nearestRankP95KernelToRelayMs": 0.939,
+      "firstKernelTimestampUTC": "2026-12-02T05:20:58.347587+00:00",
+      "gzipSHA256": "a98f611a41034cd6dff57cb3f349dac4934c134c4e41789558d0906c432dd781"
+    },
+    {
+      "file": "packet-presentation-pktap-repeat.json.gz",
+      "reportSHA256": "f9a68a7008d2a7027d0598620b401660b2eb447e83ce59c7f1c3aae1d6962ae8",
+      "build": "comparison",
+      "tcpdumpImmediateMode": false,
+      "matchedOfRequested": [
+        30,
+        30
+      ],
+      "drawablesRecorded": 271,
+      "localKernelCopies": 60,
+      "nearestRankP95KernelToDrawableMs": 1169.0340042114258,
+      "nearestRankP95KernelToRelayMs": 950.877,
+      "firstKernelTimestampUTC": "2026-12-02T05:21:47.468115+00:00",
+      "gzipSHA256": "db998950365d9ac22e956da1c74dd78a3288fa9580008cca48b7a80fd96a7912"
+    },
+    {
+      "file": "packet-presentation-pktap-production.json.gz",
+      "reportSHA256": "3632586c4a0748224a5283f4eb3fc7f95fd7979e5c613691614be647b12d1be4",
+      "build": "production",
+      "tcpdumpImmediateMode": true,
+      "matchedOfRequested": [
+        30,
+        30
+      ],
+      "drawablesRecorded": 287,
+      "localKernelCopies": 60,
+      "nearestRankP95KernelToDrawableMs": 254.67681884765625,
+      "nearestRankP95KernelToRelayMs": 0.792,
+      "firstKernelTimestampUTC": "2026-12-02T05:24:36.830784+00:00",
+      "gzipSHA256": "0102166f2c2be855ee66d7b4000706c4005580cec3c5e4d7a7e6a00fb0fcd607"
+    }
+  ]
+}
