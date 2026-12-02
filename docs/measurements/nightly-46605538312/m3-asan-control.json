@@ -1,0 +1,97 @@
+{
+  "recorded_at_utc": "2026-12-01T22:27:42.342000+00:00",
+  "source": "655312fe7dc60f41dceec869645cc644240e115c",
+  "machine": {
+    "chip": "Apple M3",
+    "architecture": "arm64",
+    "macos": "27.2",
+    "os_build": "26B123",
+    "xcode": "Xcode 16.2\nBuild version 16C5032a"
+  },
+  "configuration": "Debug, -enableAddressSanitizer YES -parallel-testing-enabled NO -only-testing:NetGlobeTests",
+  "verified_signature": {
+    "check": "codesign --verify --deep --strict",
+    "exit": 0,
+    "signature_lines": [
+      "CodeDirectory v=20400 size=438 flags=0x2(adhoc) hashes=3+7 location=embedded",
+      "Signature=adhoc",
+      "TeamIdentifier=not set"
+    ]
+  },
+  "linked_asan": {
+    "Contents/MacOS/NetGlobe.debug.dylib": "@rpath/libclang_rt.asan_osx_dynamic.dylib (compatibility version 0.0.0, current version 0.0.0)",
+    "Contents/PlugIns/NetGlobeTests.xctest/Contents/MacOS/NetGlobeTests": "@rpath/libclang_rt.asan_osx_dynamic.dylib (compatibility version 0.0.0, current version 0.0.0)"
+  },
+  "log_excerpt": [
+    "AddressSanitizer: CHECK failed: sanitizer_malloc_mac.inc:189 \"((!asan_init_is_running)) != (0)\" (0x0, 0x0) (tid=7173564)",
+    "2026-12-02 09:27:42.330 xcodebuild[40278:7173429] [MT] IDETestOperationsObserverDebug: 17.772 elapsed -- Testing started completed."
+  ],
+  "xcresult_summary": {
+    "result": "Failed",
+    "testFailures": [
+      {
+        "failureText": "Early unexpected exit, operation never finished bootstrapping - no restart will be attempted. (Underlying Error: Crash: NetGlobe (40290) <external symbol>. libsystem_c.dylib: abort() called)",
+        "targetName": "NetGlobeTests",
+        "testIdentifier": 1,
+        "testName": "NetGlobe (40290) encountered an error"
+      }
+    ],
+    "passedTests": 0,
+    "failedTests": 1,
+    "skippedTests": 0,
+    "startTime": 1796164044.47,
+    "finishTime": 1796164062.342
+  },
+  "controls": {
+    "plain-control-c": {
+      "source": "#include <stdio.h>\nint main(void) { puts(\"ASan control reached main\"); return 0; }\n",
+      "compile": [
+        "clang",
+        "asan-control.c",
+        "-o",
+        "plain-control-c"
+      ],
+      "returncode": 0,
+      "stdout": "ASan control reached main\n",
+      "stderr": ""
+    },
+    "asan-control-c": {
+      "source": "#include <stdio.h>\nint main(void) { puts(\"ASan control reached main\"); return 0; }\n",
+      "compile": [
+        "clang",
+        "-fsanitize=address",
+        "asan-control.c",
+        "-o",
+        "asan-control-c"
+      ],
+      "returncode": -6,
+      "stdout": "",
+      "stderr": "AddressSanitizer: CHECK failed: sanitizer_malloc_mac.inc:189 \"((!asan_init_is_running)) != (0)\" (0x0, 0x0) (tid=7183809)\n    <empty stack>\n\n"
+    },
+    "plain-control-swift": {
+      "source": "import Foundation\nprint(\"ASan control reached main\")\n",
+      "compile": [
+        "swiftc",
+        "asan-control.swift",
+        "-o",
+        "plain-control-swift"
+      ],
+      "returncode": 0,
+      "stdout": "ASan control reached main\n",
+      "stderr": ""
+    },
+    "asan-control-swift": {
+      "source": "import Foundation\nprint(\"ASan control reached main\")\n",
+      "compile": [
+        "swiftc",
+        "-sanitize=address",
+        "asan-control.swift",
+        "-o",
+        "asan-control-swift"
+      ],
+      "returncode": -6,
+      "stdout": "",
+      "stderr": "AddressSanitizer: CHECK failed: sanitizer_malloc_mac.inc:189 \"((!asan_init_is_running)) != (0)\" (0x0, 0x0) (tid=7183843)\n    <empty stack>\n\n"
+    }
+  }
+}

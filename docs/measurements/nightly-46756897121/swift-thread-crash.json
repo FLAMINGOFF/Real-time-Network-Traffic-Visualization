@@ -1,0 +1,227 @@
+{
+  "source": "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46756897121/artifacts/15553751233",
+  "procName": "NetGlobe",
+  "osVersion": {
+    "train": "macOS 26.7.2",
+    "build": "25G332",
+    "releaseType": "User"
+  },
+  "exception": {
+    "codes": "0x0000000000000001, 0x0000000000000000",
+    "rawCodes": [
+      1,
+      0
+    ],
+    "type": "EXC_BAD_ACCESS",
+    "signal": "SIGSEGV",
+    "subtype": "KERN_INVALID_ADDRESS at 0x0000000000000000"
+  },
+  "termination": {
+    "flags": 0,
+    "code": 11,
+    "namespace": "SIGNAL",
+    "indicator": "Segmentation fault: 11",
+    "byProc": "exc handler",
+    "byPid": 8299
+  },
+  "faultingThread": 0,
+  "frames": [
+    {
+      "symbol": "__tsan::SlotLock(__tsan::ThreadState*)",
+      "imageOffset": 426916,
+      "symbolLocation": 28,
+      "imageIndex": 1,
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "imageIndex": 1,
+      "symbol": "__tsan::Release(__tsan::ThreadState*, unsigned long, unsigned long)",
+      "imageOffset": 476428,
+      "symbolLocation": 48,
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "symbolLocation": 176,
+      "imageIndex": 1,
+      "imageOffset": 537360,
+      "symbol": "wrap_dispatch_once",
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "symbolLocation": 44,
+      "imageIndex": 28,
+      "imageOffset": 12724,
+      "symbol": "dyldFrameworkIntrospectionVtable()",
+      "imageName": "libdyld.dylib"
+    },
+    {
+      "imageIndex": 28,
+      "imageOffset": 41920,
+      "symbolLocation": 108,
+      "symbol": "dyld_shared_cache_iterate_text",
+      "imageName": "libdyld.dylib"
+    },
+    {
+      "symbolLocation": 236,
+      "imageIndex": 1,
+      "symbol": "__sanitizer::get_dyld_hdr()",
+      "imageOffset": 70116,
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "symbol": "__sanitizer::MemoryMappingLayout::Next(__sanitizer::MemoryMappedSegment*)",
+      "symbolLocation": 148,
+      "imageOffset": 71060,
+      "imageIndex": 1,
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "imageIndex": 1,
+      "symbol": "__tsan::CheckAndProtect(bool, bool, bool)",
+      "symbolLocation": 172,
+      "imageOffset": 531012,
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "symbol": "__tsan::InitializePlatform()",
+      "symbolLocation": 40,
+      "imageOffset": 529424,
+      "imageIndex": 1,
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "imageOffset": 429980,
+      "imageIndex": 1,
+      "symbolLocation": 264,
+      "symbol": "__tsan::Initialize(__tsan::ThreadState*)",
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "symbolLocation": 108,
+      "imageIndex": 1,
+      "symbol": "__tsan::ScopedInterceptor::ScopedInterceptor(__tsan::ThreadState*, char const*, unsigned long)",
+      "imageOffset": 185296,
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "imageIndex": 1,
+      "symbolLocation": 88,
+      "symbol": "wrap_strlcpy",
+      "imageOffset": 327708,
+      "imageName": "libclang_rt.tsan_osx_dynamic.dylib"
+    },
+    {
+      "symbol": "__guard_setup",
+      "symbolLocation": 132,
+      "imageIndex": 29,
+      "imageOffset": 125188,
+      "imageName": "libsystem_c.dylib"
+    },
+    {
+      "imageIndex": 29,
+      "symbol": "_libc_initializer",
+      "imageOffset": 124568,
+      "symbolLocation": 72,
+      "imageName": "libsystem_c.dylib"
+    },
+    {
+      "symbol": "libSystem_initializer",
+      "symbolLocation": 168,
+      "imageOffset": 4868,
+      "imageIndex": 30,
+      "imageName": "libSystem.B.dylib"
+    },
+    {
+      "symbol": "invocation function for block in dyld4::Loader::findAndRunAllInitializers(dyld4::RuntimeState&) const::$_0::operator()() const",
+      "symbolLocation": 180,
+      "imageOffset": 322088,
+      "imageIndex": 31,
+      "imageName": "dyld"
+    },
+    {
+      "symbol": "invocation function for block in dyld3::MachOAnalyzer::forEachInitializer(Diagnostics&, dyld3::MachOAnalyzer::VMAddrConverter const&, void (unsigned int) block_pointer, void const*) const",
+      "imageIndex": 31,
+      "symbolLocation": 320,
+      "imageOffset": 367244,
+      "imageName": "dyld"
+    },
+    {
+      "imageIndex": 31,
+      "symbol": "invocation function for block in mach_o::UnsafeHeader::forEachSection(void (mach_o::UnsafeHeader::SectionInfo const&, bool&) block_pointer) const",
+      "symbolLocation": 312,
+      "imageOffset": 630700,
+      "imageName": "dyld"
+    },
+    {
+      "symbolLocation": 208,
+      "symbol": "mach_o::UnsafeHeader::forEachLoadCommand(void (load_command const*, bool&) block_pointer) const",
+      "imageIndex": 31,
+      "imageOffset": 616868,
+      "imageName": "dyld"
+    },
+    {
+      "symbol": "mach_o::UnsafeHeader::forEachSection(void (mach_o::UnsafeHeader::SectionInfo const&, bool&) block_pointer) const",
+      "symbolLocation": 124,
+      "imageOffset": 623180,
+      "imageIndex": 31,
+      "imageName": "dyld"
+    },
+    {
+      "symbolLocation": 516,
+      "imageOffset": 365952,
+      "symbol": "dyld3::MachOAnalyzer::forEachInitializer(Diagnostics&, dyld3::MachOAnalyzer::VMAddrConverter const&, void (unsigned int) block_pointer, void const*) const",
+      "imageIndex": 31,
+      "imageName": "dyld"
+    },
+    {
+      "imageIndex": 31,
+      "symbol": "dyld4::Loader::findAndRunAllInitializers(dyld4::RuntimeState&) const",
+      "symbolLocation": 528,
+      "imageOffset": 299924,
+      "imageName": "dyld"
+    },
+    {
+      "imageIndex": 31,
+      "imageOffset": 474436,
+      "symbolLocation": 44,
+      "symbol": "dyld4::PrebuiltLoader::runInitializers(dyld4::RuntimeState&) const",
+      "imageName": "dyld"
+    },
+    {
+      "symbolLocation": 100,
+      "imageOffset": 84080,
+      "imageIndex": 31,
+      "symbol": "dyld4::APIs::runAllInitializersForMain()",
+      "imageName": "dyld"
+    },
+    {
+      "symbol": "dyld4::prepare(dyld4::APIs&, mach_o::UnsafeHeader const*)",
+      "imageIndex": 31,
+      "symbolLocation": 4184,
+      "imageOffset": 138148,
+      "imageName": "dyld"
+    },
+    {
+      "symbolLocation": 320,
+      "symbol": "dyld4::start(dyld4::KernelArgs*, void*, void*, unsigned long long)::$_1::operator()() const",
+      "imageIndex": 31,
+      "imageOffset": 133936,
+      "imageName": "dyld"
+    },
+    {
+      "imageIndex": 31,
+      "symbol": "start",
+      "symbolLocation": 6904,
+      "imageOffset": 132236,
+      "imageName": "dyld"
+    }
+  ],
+  "testFailures": [
+    {
+      "failureText": "Early unexpected exit, operation never finished bootstrapping - no restart will be attempted. (Underlying Error: The test runner crashed before establishing connection: NetGlobe at <external symbol>)",
+      "targetName": "NetGlobeTests",
+      "testIdentifier": 1,
+      "testName": "NetGlobe (8299) encountered an error"
+    }
+  ]
+}

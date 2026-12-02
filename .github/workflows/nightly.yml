@@ -19,7 +19,7 @@ jobs:
       max-parallel: 1
       matrix:
         group: [0, 1, 2, 3]
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 75
     steps:
       - &checkout
@@ -49,19 +49,26 @@ jobs:
   proptest-deep:
     needs: sanitizers
     if: ${{ !cancelled() }}
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - *checkout
       - run: PROPTEST_CASES=10000 cargo test --workspace --release --locked
   sanitizers:
-    runs-on: macos-26
+    name: sanitizers (${{ matrix.sanitizer }})
+    runs-on: ${{ matrix.runner }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
     timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        sanitizer: [swift-address, swift-thread, rust-address]
+        include:
+          # Use the macOS 15 image's native Xcode runtime for the instrumented test hosts.
+          - {sanitizer: swift-address, runner: macos-15, xcode: '16.4'}
+          - {sanitizer: swift-thread, runner: macos-15, xcode: '16.4'}
+          - {sanitizer: rust-address, runner: macos-26, xcode: '26.3'}
     steps:
       - *checkout
       - if: matrix.sanitizer == 'rust-address'
@@ -70,9 +77,20 @@ jobs:
           RUSTFLAGS="-Zsanitizer=address" cargo "+$toolchain" test -p ng-engine -p ng-ffi --locked --target aarch64-apple-darwin
       - name: Prepare Swift build prerequisites
         if: matrix.sanitizer != 'rust-address'
+        id: prepare-swift
         run: make bootstrap-app
-      - name: Run instrumented Swift unit tests
+      - name: Check that the Swift sanitizer runtime reaches main
         if: matrix.sanitizer != 'rust-address'
+        env:
+          SANITIZER: ${{ matrix.sanitizer }}
+        run: |
+          sw_vers
+          xcodebuild -version
+          printf 'print("Sanitizer reached main")\n' > "$RUNNER_TEMP/control.swift"
+          xcrun swiftc -sanitize="${SANITIZER#swift-}" "$RUNNER_TEMP/control.swift" -o "$RUNNER_TEMP/control"
+          "$RUNNER_TEMP/control"
+      - name: Run instrumented Swift unit tests
+        if: ${{ !cancelled() && steps.prepare-swift.outcome == 'success' }}
         env:
           SANITIZER: ${{ matrix.sanitizer }}
         run: |
@@ -91,7 +109,7 @@ jobs:
   coverage:
     needs: proptest-deep
     if: ${{ !cancelled() }}
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - *checkout
@@ -108,7 +126,7 @@ jobs:
   advisories:
     needs: coverage
     if: ${{ !cancelled() }}
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - *checkout
