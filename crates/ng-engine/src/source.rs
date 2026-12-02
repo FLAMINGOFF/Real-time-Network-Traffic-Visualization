@@ -252,8 +252,17 @@ impl Engine {
     }
     /// The terminal stream has no helper batches; sample the packet clock directly.
     pub fn ingest_terminal(&mut self, packet: Packet) {
+        self.ingest_terminal_observing(packet, |_| {});
+    }
+
+    /// Observe the same flow identity used to account for this packet.
+    pub fn ingest_terminal_observing(
+        &mut self,
+        packet: Packet,
+        attributed: impl FnOnce(&super::FlowRow),
+    ) {
         self.latency.push(packet.ts_us);
-        self.ingest(packet);
+        self.ingest_named(&packet, &packet.comm, attributed);
     }
 
     pub fn update_sockets(&mut self, entries: Vec<SocketEntry>) {
@@ -336,7 +345,7 @@ impl Engine {
                         comm: String::new(),
                         record,
                     };
-                    self.ingest_named(&packet, labels.get(&pid).map_or("", String::as_str));
+                    self.ingest_named(&packet, labels.get(&pid).map_or("", String::as_str), |_| {});
                 }
                 if let Some(ts) = earliest
                     && matches!(self.source.as_str(), "helper" | "devHelper")

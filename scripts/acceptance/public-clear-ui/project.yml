@@ -1,0 +1,17 @@
+name: ReleasePrivacy
+options:
+  deploymentTarget:
+    macOS: "14.0"
+targets:
+  ReleasePrivacyUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.flamingoff.netglobe.acceptance.clear-ui
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "-"
+      GENERATE_INFOPLIST_FILE: YES
+    scheme:
+      testTargets:
+        - ReleasePrivacyUITests

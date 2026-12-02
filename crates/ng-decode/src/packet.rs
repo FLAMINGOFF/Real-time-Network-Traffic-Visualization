@@ -1,4 +1,4 @@
-use super::{Pktap, get, parse_pktap};
+use super::{CaptureLink, Pktap, get};
 use std::{
     collections::{HashMap, VecDeque},
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
@@ -87,6 +87,22 @@ fn ethernet(data: &[u8]) -> Result<(&[u8], u8), DecodeError> {
 fn network(data: &[u8], dlt: u32) -> Result<(&[u8], u8), DecodeError> {
     match dlt {
         1 => ethernet(data),
+        9 => {
+            // PPP may omit the HDLC address/control bytes and the high zero protocol byte.
+            let frame = data.strip_prefix(&[0xff, 0x03]).unwrap_or(data);
+            let (protocol, ip) = match frame {
+                [0x00, protocol, ip @ ..] | [protocol, ip @ ..] if protocol & 1 != 0 => {
+                    (*protocol, ip)
+                }
+                [] | [0x00] => return Err(DecodeError::Truncated),
+                _ => return Err(DecodeError::Unsupported),
+            };
+            match protocol {
+                0x21 => Ok((ip, 4)),
+                0x57 => Ok((ip, 6)),
+                _ => Err(DecodeError::Unsupported),
+            }
+        }
         0 | 108 => {
             let raw = get(data, 0)?;
             let af = if dlt == 0 {
@@ -120,20 +136,14 @@ impl Decoder {
     /// changes. A rejected observation does not consume decoder state.
     pub fn decode_if<'a>(
         &mut self,
-        dlt: u32,
+        link: impl Into<CaptureLink<'a>>,
         data: &'a [u8],
         ts_us: u64,
         keep: impl FnOnce(&Pktap<'_>, &[u8]) -> bool,
     ) -> Result<Option<Decoded<'a>>, DecodeError> {
-        let meta = if matches!(dlt, 149 | 258) {
-            parse_pktap(data)?
-        } else {
-            Pktap {
-                dlt,
-                ..Default::default()
-            }
-        };
-        let (ip, version) = network(&data[meta.length..], meta.dlt)?;
+        let meta = link.into().metadata(data)?;
+        let payload = data.get(meta.length..).ok_or(DecodeError::Truncated)?;
+        let (ip, version) = network(payload, meta.dlt)?;
         if !keep(&meta, ip) {
             return Ok(None);
         }

@@ -181,20 +181,7 @@ pub fn interfaces() -> io::Result<Vec<InterfaceInfo>> {
             let entry = map.entry(idx).or_insert_with(|| InterfaceInfo {
                 idx,
                 name: name.to_string(),
-                kind: if name.starts_with("lo") {
-                    IfaceKind::Loopback
-                } else if name.starts_with("utun")
-                    || name.starts_with("ipsec")
-                    || name.starts_with("ppp")
-                {
-                    IfaceKind::Tunnel
-                } else if name.starts_with("bridge") {
-                    IfaceKind::Bridge
-                } else if name.starts_with("en") {
-                    IfaceKind::Ethernet
-                } else {
-                    IfaceKind::Other
-                },
+                kind: super::interface_kind(&name),
                 up: i.ifa_flags & libc::IFF_UP as u32 != 0,
                 addrs: Vec::new(),
             });

@@ -1,0 +1,13 @@
+{
+  "macOS": "27.2",
+  "arch": "arm64",
+  "scope": "locally generated loopback TCP SYNs only",
+  "format": "pcapng",
+  "capturedStreamBytes": 804,
+  "requestedPacketCount": 4,
+  "childProcessesHadExitedBeforeEngineStart": true,
+  "flowPublishedBeforeFifoEof": true,
+  "kernelAttributedCurlFlows": 2,
+  "matchesExitedChildPid": true,
+  "matchesKernelCommandName": true
+}
