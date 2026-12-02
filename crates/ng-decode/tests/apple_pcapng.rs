@@ -1,5 +1,5 @@
 use ng_decode::{ApplePcapNg, PCAPNG_SECTION};
-use std::io::Cursor;
+use std::io::{Cursor, ErrorKind};
 
 // The section byte order applies to both the fixed fields and every option.
 fn block(tag: u32, body: &[u8], big: bool) -> Vec<u8> {
@@ -109,5 +109,32 @@ fn rejects_partial_blocks_unmatched_lengths_and_missing_process_references() {
     ] {
         let mut stream = ApplePcapNg::new(Cursor::new(damaged)).unwrap();
         assert!(stream.next_packet().is_err());
+    }
+}
+
+#[test]
+fn fuzz_seeds_reach_delegation_section_reset_and_late_errors() {
+    let delegated = include_bytes!("../../../fuzz/corpus/apple_pcapng/delegated");
+    let mixed = include_bytes!("../../../fuzz/corpus/apple_pcapng/section-reset");
+    for (data, has_second_section) in [(delegated.as_slice(), false), (mixed.as_slice(), true)] {
+        let mut stream = ApplePcapNg::new(data).unwrap();
+        let first = stream.next_packet().unwrap().unwrap();
+        assert_eq!((first.tap.pid, first.tap.comm), (111, "worker"));
+        assert_eq!((first.tap.epid, first.tap.ecomm), (222, "owner"));
+        if has_second_section {
+            let second = stream.next_packet().unwrap().unwrap();
+            assert_eq!((second.tap.pid, second.tap.comm), (333, "client"));
+            assert_eq!((second.tap.epid, second.tap.iface), (0, "ppp0"));
+        }
+        assert!(stream.next_packet().unwrap().is_none());
+    }
+    let unknown = include_bytes!("../../../fuzz/corpus/apple_pcapng/unknown-effective-index");
+    let truncated = include_bytes!("../../../fuzz/corpus/apple_pcapng/truncated-trailer");
+    for (data, kind) in [
+        (unknown.as_slice(), ErrorKind::InvalidData),
+        (truncated.as_slice(), ErrorKind::UnexpectedEof),
+    ] {
+        let mut stream = ApplePcapNg::new(data).unwrap();
+        assert_eq!(stream.next_packet().err().unwrap().kind(), kind);
     }
 }
