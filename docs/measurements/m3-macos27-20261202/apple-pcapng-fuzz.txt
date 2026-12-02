@@ -1,0 +1,39 @@
+2026-12-02 UTC, Apple M3 arm64, macOS 27.2 (26B123)
+cargo-fuzz 0.13.2, libfuzzer-sys 0.4.13, nightly-2026-03-05 (rustc 1.96.0-nightly b90dc1e59), default address sanitizer
+
+PR smoke command from the repository root
+FUZZ_SECONDS=20 bash scripts/fuzz-smoke.sh apple_pcapng
+
+Ten-minute command from fuzz/ with a separate writable copy of the four seed files
+corpus_copy=$(mktemp -d)
+cp corpus/apple_pcapng/{delegated,section-reset,truncated-trailer,unknown-effective-index} "$corpus_copy"/
+cargo fuzz run apple_pcapng "$corpus_copy" -- -max_total_time=600 -timeout=1 -rss_limit_mb=2048
+Both commands exited 0. Each started with the four synthetic seeds below.
+The ten-minute observation is a local run of the target with the nightly time budget.
+
+Seed file SHA-256
+0d49419388b02f1298557c3d8e9c1690c2d983185353fb4e8d04e4fc37288d65  delegated
+30f808e946f2adc5a98dd596edf8017bff75923b309426624a2366ed1367686d  section-reset
+89c83d5c8c5b54e5ee1760e689e476acead9517b8339ba23e96ddc24ac842c6f  truncated-trailer
+069317837417892aa239f0a782f281f14562d21d662f475be3d89c9e1ee5c15c  unknown-effective-index
+
+Local cargo fuzz list and the nightly workflow selection expression produced 15 total targets.
+Sorted group 0: apple_pcapng, ffi_query, pktap_header, socks.
+Passing test: fuzz_seeds_reach_delegation_section_reset_and_late_errors
+
+Unmodified libFuzzer start and finish records; full progression in apple-pcapng-fuzz.log.gz.
+[smoke, max_total_time=20]
+INFO: Seed: 1949537756
+INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
+INFO: seed corpus: files: 4 min: 176b max: 372b total: 963b rss: 36Mb
+#5	INITED cov: 214 ft: 349 corp: 4/963b exec/s: 0 rss: 37Mb
+#394973	DONE   cov: 346 ft: 812 corp: 161/25Kb lim: 2698 exec/s: 18808 rss: 155Mb
+Done 394973 runs in 21 second(s)
+
+[long, max_total_time=600]
+INFO: Seed: 1949493077
+INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
+INFO: seed corpus: files: 4 min: 176b max: 372b total: 963b rss: 36Mb
+#5	INITED cov: 214 ft: 349 corp: 4/963b exec/s: 0 rss: 37Mb
+#11268248	DONE   cov: 350 ft: 1332 corp: 299/150Kb lim: 4096 exec/s: 18749 rss: 463Mb
+Done 11268248 runs in 601 second(s)

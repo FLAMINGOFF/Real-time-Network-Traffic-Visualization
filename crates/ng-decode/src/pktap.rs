@@ -12,6 +12,32 @@ pub struct Pktap<'a> {
     pub ecomm: &'a str,
 }
 
+/// Capture files can carry PKTAP metadata either inline or separately from a link frame.
+#[derive(Clone, Copy)]
+pub enum CaptureLink<'a> {
+    Inline(u32),
+    Metadata(Pktap<'a>),
+}
+
+impl From<u32> for CaptureLink<'_> {
+    fn from(dlt: u32) -> Self {
+        Self::Inline(dlt)
+    }
+}
+
+impl<'a> CaptureLink<'a> {
+    pub fn metadata(self, frame: &'a [u8]) -> Result<Pktap<'a>, DecodeError> {
+        match self {
+            Self::Inline(149 | 258) => parse_pktap(frame),
+            Self::Inline(dlt) => Ok(Pktap {
+                dlt,
+                ..Pktap::default()
+            }),
+            Self::Metadata(tap) => Ok(tap),
+        }
+    }
+}
+
 fn name(bytes: &[u8]) -> &str {
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
     std::str::from_utf8(&bytes[..end]).unwrap_or("")
