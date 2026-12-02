@@ -47,32 +47,35 @@ The verified public 0.0.2 archive measured 2,890 / 2,043 / 3,398 ms from spawn t
 
 Separate native fixtures exercised startup paths that the demo does not normally need. A synthetic demo opened its bundled country MMDB on the engine worker in 4.826 ms. Creating an isolated local store took 3.019 ms to open SQLite, 10.699 ms to run the initial migration and 4.000 ms to read the time-zone table. Reopening that store with a saved city took 2.414 ms for SQLite and 1.717 ms for the city table. The existing schema skipped migration. The intervals nest inside engine creation or worker startup. The three fixture processes did not run the macOS window. [Raw interval pairs](measurements/m3-macos27-20261202/startup/rust-startup-fixtures.json)
 
-Three cache-purged trials for each instrumented arm64 build used the same M3, logged-in account, bundled map, Universal Rust library and helper. Each build was installed separately in `/Applications`, and its ad-hoc signature was verified. Each run launched the app as the ordinary user. The observer recorded wall time immediately before spawn and used Metal's physical presentation timestamp for the endpoint. The final two trials of the progressive renderer and all three final trials used one Standard Additions process per series to request `/usr/sbin/purge` before each individual spawn. Clocked intervals below are milliseconds. [Build and binary hashes](measurements/m3-macos27-20261202/startup/builds.json)
+Three cache-purged trials for each instrumented arm64 build used the same M3, logged-in account, bundled map, Universal Rust library and helper. Each build was installed separately in `/Applications`, and its ad-hoc signature was verified. Each run launched the app as the ordinary user. The observer recorded wall time immediately before spawn and used Metal's physical presentation timestamp for the endpoint. The final two trials of the progressive renderer and the last two three-trial series used one Standard Additions process per series to request `/usr/sbin/purge` before each individual spawn. Clocked intervals below are milliseconds. [Build and binary hashes](measurements/m3-macos27-20261202/startup/builds.json)
 
 | Build | First displayed globe, three launches | Trials ≤1,500 ms |
 | --- | --- | ---: |
 | Instrumented rendering baseline | 2,968 / 1,949 / 1,935 | 0/3 |
 | Async pipelines, empty globe and progressive UI | 1,987 / 1,811 / 1,901 | 0/3 |
 | Above plus deferred system services | 2,604 / 1,451 / 1,556 | 1/3 |
+| Integrated normal Release build with the synthetic measurement entry | 2,474 / 1,684 / 1,477 | 1/3 |
 
-The public 0.0.2 marker waited for a nonzero engine sequence. On the instrumented baseline the first globe and that marker coincided in all three trials. The progressive renderer uses the production land mask and globe shader, presents it before the first data sequence, and then installs traffic and controls. The final build displayed its first data-bearing frame at 3,138 / 1,835 / 1,856 ms. [Baseline events](measurements/m3-macos27-20261202/startup/instrumented-baseline.json) · [Progressive rendering events](measurements/m3-macos27-20261202/startup/progressive-renderer.json) · [Final events](measurements/m3-macos27-20261202/startup/deferred-services.json)
+The public 0.0.2 marker waited for a nonzero engine sequence. On the instrumented baseline the first globe and that marker coincided in all three trials. The progressive renderer uses the production land mask and globe shader, presents it before the first data sequence, and then installs traffic and controls. The final build displayed its first data-bearing frame at 2,808 / 2,000 / 1,810 ms. [Baseline events](measurements/m3-macos27-20261202/startup/instrumented-baseline.json) · [Progressive rendering events](measurements/m3-macos27-20261202/startup/progressive-renderer.json) · [Deferred services](measurements/m3-macos27-20261202/startup/deferred-services.json) · [Integrated build events](measurements/m3-macos27-20261202/startup/integrated-release-entry.json)
 
 | Final build phase | Trial 1 | Trial 2 | Trial 3 |
 | --- | ---: | ---: | ---: |
-| Spawn to Swift main | 1,262 | 334 | 487 |
-| Swift main to globe view attached to its window | 1,035 | 838 | 834 |
-| Attachment to first visible window | 199 | 188 | 143 |
-| Visible window to first globe on screen | 108 | 92 | 92 |
-| Workspace initialization (within the intervals above) | 8.0 | 16.1 | 12.0 |
-| Metal device creation | 0.2 | 0.2 | 0.2 |
-| Earth-mask PNG texture load | 65.2 | 42.0 | 20.6 |
-| Empty-globe render pipeline | 15.0 | 10.7 | 12.2 |
-| Traffic pipelines, asynchronous elapsed time | 548.6 | 382.2 | 38.3 |
-| UI cities JSON read and decode | 0.8 | 1.9 | 0.9 |
-| Native engine create / start | 4.7 / 0.1 | 5.5 / 0.1 | 8.0 / 0.1 |
-| Country MMDB open on the native worker | 3.3 | 3.5 | 3.2 |
+| Spawn to Swift main | 1,219 | 504 | 374 |
+| Swift main to globe view attached to its window | 909 | 900 | 821 |
+| Attachment to first visible window | 222 | 152 | 160 |
+| Visible window to first globe on screen | 125 | 128 | 122 |
+| Workspace initialization (within the intervals above) | 8.7 | 13.9 | 17.0 |
+| Metal device creation | 0.2 | 1.7 | 0.2 |
+| Earth-mask PNG texture load | 72.3 | 51.9 | 29.9 |
+| Empty-globe render pipeline | 10.0 | 8.9 | 11.7 |
+| Traffic pipelines, asynchronous elapsed time | 102.5 | 37.4 | 46.1 |
+| UI cities JSON read and decode | 1.2 | 1.0 | 0.9 |
+| Native engine create / start | 0.9 / 0.04 | 6.6 / 0.13 | 7.4 / 0.05 |
+| Country MMDB open on the native worker | 1.5 | 3.3 | 3.3 |
 
 Only the first four rows partition total launch time. Later rows overlap with window creation, presentation or background work. The staged reader only opens SQLite, runs a migration or reads the timezone table when the selected source requires it. To collect candidate event pairs, run `python3 scripts/measure-launch-stages.py /Applications/NetGlobe.app --purge-cache --samples 3 --output launch.json` with an instrumented bundle. After publication, independently verify the new ZIP against its release SHA-256, install the extracted application, and repeat the public-package command in the acceptance checklist. [Native GPU and reference tests](measurements/m3-macos27-20261202/startup/renderer-tests.txt)
+
+The same non-Debug integrated candidate then ran the synthetic Low @ 60 foreground command. All 722 submitted frames had GPU and actual presentation times. GPU p95 for globe, stars and transition was 3.590, 2.301 and 4.413 ms. This one-run smoke check verifies the command in the combined binary. The public-download repeat remains due after release. [Raw frames](measurements/m3-macos27-20261202/startup/integrated-low-foreground.json.gz) · [Summary](measurements/m3-macos27-20261202/startup/integrated-low-summary.json)
 
 ## Screen-space route detail on Apple M3, 2 December 2026
 

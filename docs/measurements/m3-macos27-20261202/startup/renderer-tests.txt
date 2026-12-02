@@ -1,16 +1,16 @@
 Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testAnIsolatedMissAndStaleOrUnpresentedFramesDoNotTriggerADowngrade]' passed (0.004 seconds).
 Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testDisplayBudgetScalesAtThirtyHzAndLowPowerDoesNotLearn]' passed (0.001 seconds).
-Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testFixedQualityAndHardwareThermalAndPausePolicies]' passed (0.001 seconds).
-Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testOverBudgetGPUOrDisplayDowngradesOneStepAfterAFullWindow]' passed (0.001 seconds).
+Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testFixedQualityAndHardwareThermalAndPausePolicies]' passed (0.000 seconds).
+Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testOverBudgetGPUOrDisplayDowngradesOneStepAfterAFullWindow]' passed (0.000 seconds).
 Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testRecoveryRequiresThirtyConsecutiveHeadroomWindowsAndCannotExceedDisplayCeiling]' passed (0.001 seconds).
-	 Executed 5 tests, with 0 failures (0 unexpected) in 0.007 (0.018) seconds
-Test Case '-[NetGlobeTests.RenderSnapshotTests testDenseGlobeMaterialTablePreservesStrokeOrderUpTo256Rows]' passed (0.059 seconds).
-Test Case '-[NetGlobeTests.RenderSnapshotTests testHighBloomPreservesCenterLineWhileResizing]' passed (0.407 seconds).
-Test Case '-[NetGlobeTests.RenderSnapshotTests testPreparedStarLabelMatchesSynchronousRenderingAndRejectsOtherScales]' passed (0.120 seconds).
-Test Case '-[NetGlobeTests.RenderSnapshotTests testRealMetalRenderingProducesAnImage]' passed (0.081 seconds).
-Test Case '-[NetGlobeTests.RenderSnapshotTests testRenderReferenceScenes]' passed (0.883 seconds).
-Test Case '-[NetGlobeTests.RenderSnapshotTests testTrafficRankingDoesNotInvalidateGlobeCurveSlots]' passed (0.001 seconds).
-	 Executed 6 tests, with 0 failures (0 unexpected) in 1.551 (1.552) seconds
-	 Executed 11 tests, with 0 failures (0 unexpected) in 1.557 (1.571) seconds
-	 Executed 11 tests, with 0 failures (0 unexpected) in 1.557 (1.573) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.006 (0.009) seconds
+Test Case '-[NetGlobeTests.RenderSnapshotTests testDenseGlobeMaterialTablePreservesStrokeOrderUpTo256Rows]' passed (0.011 seconds).
+Test Case '-[NetGlobeTests.RenderSnapshotTests testHighBloomPreservesCenterLineWhileResizing]' passed (0.306 seconds).
+Test Case '-[NetGlobeTests.RenderSnapshotTests testPreparedStarLabelMatchesSynchronousRenderingAndRejectsOtherScales]' passed (0.108 seconds).
+Test Case '-[NetGlobeTests.RenderSnapshotTests testRealMetalRenderingProducesAnImage]' passed (0.051 seconds).
+Test Case '-[NetGlobeTests.RenderSnapshotTests testRenderReferenceScenes]' passed (0.610 seconds).
+Test Case '-[NetGlobeTests.RenderSnapshotTests testTrafficRankingDoesNotInvalidateGlobeCurveSlots]' passed (0.000 seconds).
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.087 (1.088) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.093 (1.098) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.093 (1.098) seconds
 ** TEST SUCCEEDED **

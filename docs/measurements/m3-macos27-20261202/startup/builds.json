@@ -17,6 +17,8 @@
   "sourceWorkload": "Normal demo; preferLocal off, onboarding completed, same logged-in user; purge before every measured launch.",
   "progressiveRendererSource": "d2d1db840c569b7f818d0a5751f7fb9b8e19f7a7",
   "progressiveRendererBinarySHA256": "023bbaf0d5b8ec4e5e6a8acad037bbaa0359b0cbd4884b17f0bd314a1fba9c0a",
-  "candidateSource": "39fb782978d38ba535e99ba03faf95479aec1eb5",
-  "candidateBinarySHA256": "dfd2ae37cca18f715abd442185ae8f37570c29c26f51aaf8ea34601762e13534"
+  "deferredServicesSource": "39fb782978d38ba535e99ba03faf95479aec1eb5",
+  "deferredServicesBinarySHA256": "dfd2ae37cca18f715abd442185ae8f37570c29c26f51aaf8ea34601762e13534",
+  "candidateSource": "9421daba6a3db7537b405ae58a2ccb3535f82058",
+  "candidateBinarySHA256": "78f7cd08c978ebdd0142bf276f24ca522b6b8f0a717ebf7ddc5a1318452edae0"
 }
