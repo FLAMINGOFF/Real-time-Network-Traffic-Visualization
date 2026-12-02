@@ -1,5 +1,6 @@
 """Pair kernel timestamps for isolated loopback CONNECT packets to the first foreground drawable carrying each flow."""
 import argparse
+import gzip
 import hashlib
 import random
 import re
@@ -319,13 +320,33 @@ def run(app, count, work, pktap, immediate, verify_command):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app",type=Path)
-    parser.add_argument("output",type=Path)
+    parser.add_argument("--summarize", type=Path, metavar="TRACE",
+                        help="recompute p95 from archived JSON or JSON.gz without capturing traffic")
+    parser.add_argument("app",type=Path,nargs="?")
+    parser.add_argument("output",type=Path,nargs="?")
     parser.add_argument("--packets",type=int,default=30,choices=range(20,51),metavar="20–50")
     parser.add_argument("--pktap", action="store_true", help="use Apple PKTAP and its administrator prompt")
     parser.add_argument("--immediate", action="store_true", help="pass --immediate-mode to tcpdump")
     parser.add_argument("--verify-command", action="store_true", help="require the real app-generated tcpdump options to match")
     args=parser.parse_args()
+    if args.summarize:
+        if args.app or args.output:
+            parser.error("--summarize takes only a trace path")
+        path = args.summarize
+        opener = gzip.open if path.suffix == ".gz" else open
+        with opener(path, "rt", encoding="utf-8") as stream:
+            report = json.load(stream)
+        latencies = sorted((row["firstPresentedUnix"] - row["kernelUnixUs"] / 1_000_000) * 1000
+                           for row in report["packets"])
+        if not latencies or len(latencies) != report["matchedPackets"]:
+            parser.error("packet count differs from the recorded matches")
+        p95 = latencies[math.ceil(.95 * len(latencies)) - 1]
+        if not math.isclose(p95, report["nearestRankP95Ms"], abs_tol=0.001):
+            parser.error("recomputed p95 differs from the recorded value")
+        print(f"{len(latencies)} packets, p95 {p95:.3f} ms")
+        return
+    if not args.app or not args.output:
+        parser.error("capture requires an app and a new output path")
     if args.output.exists() or os.getuid()==0:
         parser.error("Use a new output file and an ordinary account with BPF access")
     with tempfile.TemporaryDirectory(prefix="ng-packet-", dir="/private/tmp") as tmp:
@@ -335,9 +356,13 @@ def main():
     if build_dir and (build_dir / "build-provenance.json").is_file():
         report["build"] = json.loads((build_dir / "build-provenance.json").read_bytes())
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    with args.output.open("x") as f:
-        json.dump(report,f,indent=2)
-        f.write("\n")
+    encoded = (json.dumps(report, indent=2) + "\n").encode("utf-8")
+    with args.output.open("xb") as stream:
+        if args.output.suffix == ".gz":
+            with gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as archive:
+                archive.write(encoded)
+        else:
+            stream.write(encoded)
     print(f"{report['matchedPackets']} packets, p95 {report['nearestRankP95Ms']:.3f} ms")
 
 

@@ -2,6 +2,7 @@
 """Measure the actual drawable of the synthetic macOS test window or time a process launch."""
 import argparse
 import json
+import gzip
 import math
 import os
 from pathlib import Path
@@ -147,6 +148,8 @@ if __name__ == "__main__":
     if args.command == "display":
         display(args.xctestrun, args.configuration)
     elif args.command == "summarize":
-        print(json.dumps(summarize(json.loads(args.raw.read_text())), indent=2))
+        opener = gzip.open if args.raw.suffix == ".gz" else open
+        with opener(args.raw, "rt", encoding="utf-8") as stream:
+            print(json.dumps(summarize(json.load(stream)), indent=2))
     else:
         print(json.dumps(launch(args.app, args.samples, args.purge_cache), indent=2))

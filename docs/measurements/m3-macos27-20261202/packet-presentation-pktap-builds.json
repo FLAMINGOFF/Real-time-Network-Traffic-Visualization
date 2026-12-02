@@ -43,7 +43,7 @@
   },
   "runs": [
     {
-      "file": "packet-presentation-pktap.json",
+      "file": "packet-presentation-pktap.json.gz",
       "reportSHA256": "6ebbc368da4bf5ed92949b79e3a22b26e5ac84c5171119cf39cdc35ad1c29012",
       "build": "comparison",
       "tcpdumpImmediateMode": false,
@@ -55,10 +55,11 @@
       "localKernelCopies": 60,
       "nearestRankP95KernelToDrawableMs": 1063.563585281372,
       "nearestRankP95KernelToRelayMs": 897.225,
-      "firstKernelTimestampUTC": "2026-12-02T05:18:04.925638+00:00"
+      "firstKernelTimestampUTC": "2026-12-02T05:18:04.925638+00:00",
+      "gzipSHA256": "8c9ffaa522aaf2de948328f3e80f559b47ccd50ef3ccff700c86091e19001ba0"
     },
     {
-      "file": "packet-presentation-pktap-immediate.json",
+      "file": "packet-presentation-pktap-immediate.json.gz",
       "reportSHA256": "fe2d85081e5f15b0883f62e5d6f5bb2e678393cad503d179000dbcd5ea644b31",
       "build": "comparison",
       "tcpdumpImmediateMode": true,
@@ -70,10 +71,11 @@
       "localKernelCopies": 60,
       "nearestRankP95KernelToDrawableMs": 239.64738845825195,
       "nearestRankP95KernelToRelayMs": 0.939,
-      "firstKernelTimestampUTC": "2026-12-02T05:20:58.347587+00:00"
+      "firstKernelTimestampUTC": "2026-12-02T05:20:58.347587+00:00",
+      "gzipSHA256": "a98f611a41034cd6dff57cb3f349dac4934c134c4e41789558d0906c432dd781"
     },
     {
-      "file": "packet-presentation-pktap-repeat.json",
+      "file": "packet-presentation-pktap-repeat.json.gz",
       "reportSHA256": "f9a68a7008d2a7027d0598620b401660b2eb447e83ce59c7f1c3aae1d6962ae8",
       "build": "comparison",
       "tcpdumpImmediateMode": false,
@@ -85,10 +87,11 @@
       "localKernelCopies": 60,
       "nearestRankP95KernelToDrawableMs": 1169.0340042114258,
       "nearestRankP95KernelToRelayMs": 950.877,
-      "firstKernelTimestampUTC": "2026-12-02T05:21:47.468115+00:00"
+      "firstKernelTimestampUTC": "2026-12-02T05:21:47.468115+00:00",
+      "gzipSHA256": "db998950365d9ac22e956da1c74dd78a3288fa9580008cca48b7a80fd96a7912"
     },
     {
-      "file": "packet-presentation-pktap-production.json",
+      "file": "packet-presentation-pktap-production.json.gz",
       "reportSHA256": "3632586c4a0748224a5283f4eb3fc7f95fd7979e5c613691614be647b12d1be4",
       "build": "production",
       "tcpdumpImmediateMode": true,
@@ -100,7 +103,8 @@
       "localKernelCopies": 60,
       "nearestRankP95KernelToDrawableMs": 254.67681884765625,
       "nearestRankP95KernelToRelayMs": 0.792,
-      "firstKernelTimestampUTC": "2026-12-02T05:24:36.830784+00:00"
+      "firstKernelTimestampUTC": "2026-12-02T05:24:36.830784+00:00",
+      "gzipSHA256": "0102166f2c2be855ee66d7b4000706c4005580cec3c5e4d7a7e6a00fb0fcd607"
     }
   ]
 }
