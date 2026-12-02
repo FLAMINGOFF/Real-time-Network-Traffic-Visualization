@@ -38,7 +38,7 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         # Only client SYNs to the listening socket owned by this process. No HTTP data is tapped.
         pcap_filter = f"tcp and src host 127.0.0.1 and dst host 127.0.0.1 and dst port {port} and tcp[tcpflags] & (tcp-syn|tcp-ack) = tcp-syn"
-        command = ["/usr/sbin/tcpdump", "-n", "-p", "-U", "-c", "4", "-i", "pktap,all",
+        command = ["/usr/sbin/tcpdump", "-n", "-p", "-U", "--immediate-mode", "-c", "4", "-i", "pktap,all",
                    "-s", "4096", "-w", "-", pcap_filter]
         if args.admin_prompt:
             script = ("on run argv\nwith timeout of 160 seconds\n"

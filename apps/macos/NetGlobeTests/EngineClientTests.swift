@@ -49,7 +49,8 @@ final class EngineClientTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: store) }
     let session = try TerminalCapture()
     defer { session.remove() }
-    XCTAssertTrue(session.command.contains(" -i pktap,all "))
+    XCTAssertTrue(
+      session.command.contains("/usr/sbin/tcpdump -n -p -U --immediate-mode -i pktap,all "))
     XCTAssertFalse(session.command.contains(" -y "))
     try await engine.open(.terminal(session), dataDirectory: store)
     var fd: Int32 = -1

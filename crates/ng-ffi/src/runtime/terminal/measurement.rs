@@ -157,7 +157,7 @@ fn measure_ten_minutes_of_terminal_tcp_attribution() {
         .to_string_lossy()
         .replace('\'', "'\"'\"'");
     eprintln!(
-        "Run this in a second Terminal; press Control-C there after the report is written:\n/usr/bin/sudo /usr/sbin/tcpdump -n -p -U -i pktap,all -s {} -w - | {{ /usr/bin/printf N; /bin/cat; }} > '{}'",
+        "Run this in a second Terminal; press Control-C there after the report is written:\n/usr/bin/sudo /usr/sbin/tcpdump -n -p -U --immediate-mode -i pktap,all -s {} -w - | {{ /usr/bin/printf N; /bin/cat; }} > '{}'",
         crate::sys::ng_capture_default_snaplen(),
         fifo
     );

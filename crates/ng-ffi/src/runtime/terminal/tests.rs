@@ -201,6 +201,7 @@ fn system_tcpdump_stream_matches_the_controlled_socket_before_eof() {
             "-n",
             "-p",
             "-U",
+            "--immediate-mode",
             "-i",
             if hosted { "pktap,lo0" } else { "lo0" },
             "-s",
