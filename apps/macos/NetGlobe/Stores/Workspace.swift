@@ -147,7 +147,9 @@ final class Workspace {
         do { try await Task.sleep(for: .seconds(1)) } catch { return }
       }
     }
-    activate(initial)
+    // Onboarding can choose a source (for example Terminal capture) before the first drawable
+    // or the launch fallback starts the workspace. Keep that choice instead of replacing it.
+    if generation == 0 { activate(initial) }
   }
 
   func startTerminalCapture() {
