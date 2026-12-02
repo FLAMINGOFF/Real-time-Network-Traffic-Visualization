@@ -39,7 +39,7 @@ jobs:
           targets=()
           while read -r name; do targets+=("$name"); done < <(cd fuzz && cargo fuzz list | sort | awk -v shard="$GROUP" '(NR-1)%4==shard')
           test "${#targets[@]}" -gt 0
-          FUZZ_SECONDS=600 bash scripts/fuzz-smoke.sh "${targets[@]}"
+          FUZZ_SECONDS=600 FUZZ_TIMEOUT=10 bash scripts/fuzz-smoke.sh "${targets[@]}"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
