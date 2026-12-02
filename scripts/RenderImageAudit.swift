@@ -126,10 +126,12 @@ let auditSize = CGSize(width: 1600, height: 1000)
     for (index, camera) in cameras.enumerated() {
       let (yaw, globe, stars) = camera
       for direction in index == 0 ? ["native", "upload", "download"] : ["native"] {
+        let candidate = GlobeSurface(frame: bounds, device: device)
+        // The production surface creates its Metal pipelines asynchronously.
+        await candidate.waitForRenderer()
         try autoreleasepool {
           let input = directionFrame(frame, direction: direction)
           let original = Original.GlobeSurface(frame: bounds, device: device)
-          let candidate = GlobeSurface(frame: bounds, device: device)
           try original.prepareAudit(input, yaw: yaw, zoom: globe, starZoom: stars)
           try candidate.prepareAudit(input, yaw: yaw, zoom: globe, starZoom: stars)
           for (i, time) in (index == 0 ? times : [0.639, 12]).enumerated() {
