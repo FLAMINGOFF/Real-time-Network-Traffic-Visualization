@@ -269,8 +269,10 @@ final class RenderSnapshotTests: XCTestCase {
         sourceSize: MTLSize(width: 1, height: 1, depth: 1), to: pixel, destinationOffset: 0,
         destinationBytesPerRow: 256, destinationBytesPerImage: 256)
       readback.endEncoding()
-      command.commit()
-      command.waitUntilCompleted()
+      await withCheckedContinuation { continuation in
+        command.addCompletedHandler { @Sendable _ in continuation.resume() }
+        command.commit()
+      }
       XCTAssertNil(command.error, name)
       XCTAssertGreaterThan(pixel.contents().load(as: UInt8.self), 0, name)
     }
