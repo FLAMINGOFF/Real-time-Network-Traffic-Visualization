@@ -75,40 +75,50 @@ final class GlobeSurface: MTKView {
   }
   // The performance XCTest attaches this observer only for its own visible window.
   var timingObserver: (@MainActor @Sendable (TimingEvent) -> Void)?
-  #if DEBUG
-    struct RenderWorkload: Codable, Equatable {
-      let sceneSamples, bloomLayers, configuredArcSegments: Int
-      let labelsEnabled: Bool
-      let installedGlobeRoutes, installedStarLinks: Int
-    }
+  struct RenderWorkload: Codable, Equatable {
+    let sceneSamples, bloomLayers, configuredArcSegments: Int
+    let labelsEnabled: Bool
+    let installedGlobeRoutes, installedStarLinks: Int
+  }
 
-    struct DrawDetail: Codable {
-      let tier: RenderTier
-      let fps, globeRoutes, starLinks: Int
+  struct DrawDetail: Codable {
+    let tier: RenderTier
+    let fps, globeRoutes, starLinks: Int
+  }
+  final class BenchmarkState {
+    let lowPower: Bool
+    let onWindow: (AdaptiveRenderQuality.Window) -> Void
+    var globeRoutes = 0
+    var starLinks = 0
+
+    init(lowPower: Bool, onWindow: @escaping (AdaptiveRenderQuality.Window) -> Void) {
+      self.lowPower = lowPower
+      self.onWindow = onWindow
     }
-    private var submittedGlobeRoutes = 0
-    private var submittedStarLinks = 0
-    var benchmarkDetail: DrawDetail {
+  }
+  // Only the explicit synthetic benchmark installs a recorder.
+  var benchmark: BenchmarkState?
+  var benchmarkDetail: DrawDetail? {
+    guard let benchmark else { return nil }
+    return
       DrawDetail(
-        tier: qualityControl.tier, fps: preferredFramesPerSecond, globeRoutes: submittedGlobeRoutes,
-        starLinks: submittedStarLinks)
-    }
-    var benchmarkLowPower = false
-    var qualityWindowObserver: ((AdaptiveRenderQuality.Window) -> Void)?
+        tier: qualityControl.tier, fps: preferredFramesPerSecond,
+        globeRoutes: benchmark.globeRoutes,
+        starLinks: benchmark.starLinks)
+  }
 
-    // The benchmark reads this synchronously on the draw event, after encode and
-    // before the main actor can install a newer scene or resize the attachments.
-    var benchmarkWorkload: RenderWorkload? {
-      guard let allocation = post?.benchmarkAllocation, let scene, routeBuffer != nil else {
-        return nil
-      }
-      return RenderWorkload(
-        sceneSamples: allocation.samples, bloomLayers: allocation.bloomLayers,
-        configuredArcSegments: arcSegments, labelsEnabled: drawLabels && labelRenderer != nil,
-        installedGlobeRoutes: scene.globeRouteCount,
-        installedStarLinks: scene.routes.count - scene.globeRouteCount)
+  // The benchmark reads this synchronously on the draw event, after encode and
+  // before the main actor can install a newer scene or resize the attachments.
+  var benchmarkWorkload: RenderWorkload? {
+    guard let allocation = post?.benchmarkAllocation, let scene, routeBuffer != nil else {
+      return nil
     }
-  #endif
+    return RenderWorkload(
+      sceneSamples: allocation.samples, bloomLayers: allocation.bloomLayers,
+      configuredArcSegments: arcSegments, labelsEnabled: drawLabels && labelRenderer != nil,
+      installedGlobeRoutes: scene.globeRouteCount,
+      installedStarLinks: scene.routes.count - scene.globeRouteCount)
+  }
   private var measuredDraw: UInt64 = 0
   private let drawableQueue = DispatchQueue(
     label: "io.github.flamingoff.netglobe.drawable", qos: .userInteractive)
@@ -436,10 +446,7 @@ final class GlobeSurface: MTKView {
     highContrast = contrast
     wantsBloom = bloom
     let process = ProcessInfo.processInfo
-    var lowPower = process.isLowPowerModeEnabled
-    #if DEBUG
-      lowPower = lowPower || benchmarkLowPower
-    #endif
+    let lowPower = process.isLowPowerModeEnabled || benchmark?.lowPower == true
     qualityControl.configure(
       preference: quality, appleGPU: device?.supportsFamily(.apple7) == true,
       displayHz: window?.screen?.maximumFramesPerSecond ?? 60,
@@ -663,9 +670,7 @@ final class GlobeSurface: MTKView {
         Task { @MainActor in observer(.presented(id, time)) }
       }
       command.addCompletedHandler { @Sendable command in
-        #if DEBUG
-          guard command.status == .completed else { return }
-        #endif
+        guard command.status == .completed else { return }
         let time = command.gpuEndTime - command.gpuStartTime
         Task { @MainActor in observer(.gpu(id, time)) }
       }
@@ -688,9 +693,7 @@ final class GlobeSurface: MTKView {
             let window = self.qualityControl.presented(at: time)
           else { return }
           if window.before != window.after { self.applyQuality() }
-          #if DEBUG
-            self.qualityWindowObserver?(window)
-          #endif
+          self.benchmark?.onWindow(window)
         }
       }
     }
@@ -1033,19 +1036,19 @@ final class GlobeSurface: MTKView {
       encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
     encoder.setDepthStencilState(overlayDepth)
-    #if DEBUG
-      submittedGlobeRoutes = 0
-      submittedStarLinks = 0
-    #endif
+    if let benchmark {
+      benchmark.globeRoutes = 0
+      benchmark.starLinks = 0
+    }
     if let scene, let routeBuffer, !scene.routes.isEmpty {
       encoder.setVertexBuffer(materials?.strokes ?? routeBuffer, offset: 0, index: 1)
       if let materials { encoder.setFragmentTexture(materials.texture, index: 2) }
       func draw(_ range: Range<Int>, segments: Int, style: MTLRenderPipelineState) {
         let count = arcSegments == 32 ? min(2000, range.count) : range.count
         if count > 0 {
-          #if DEBUG
-            if segments == 1 { submittedStarLinks = count } else { submittedGlobeRoutes = count }
-          #endif
+          if let benchmark {
+            if segments == 1 { benchmark.starLinks = count } else { benchmark.globeRoutes = count }
+          }
           encoder.setRenderPipelineState(style)
           encoder.drawPrimitives(
             type: .triangleStrip, vertexStart: 0,
@@ -1056,9 +1059,7 @@ final class GlobeSurface: MTKView {
       func drawGlobe(_ style: MTLRenderPipelineState) {
         encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
         if indexed, let stripIndices, let stripArguments {
-          #if DEBUG
-            submittedGlobeRoutes = scene.globeRouteCount
-          #endif
+          benchmark?.globeRoutes = scene.globeRouteCount
           encoder.setRenderPipelineState(style)
           encoder.drawIndexedPrimitives(
             type: .triangleStrip, indexType: .uint32, indexBuffer: stripIndices,

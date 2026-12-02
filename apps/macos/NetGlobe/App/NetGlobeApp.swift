@@ -6,16 +6,16 @@ import SwiftUI
 @main
 enum NetGlobeEntry {
   @MainActor static func main() {
-    if CommandLine.arguments.contains("--measure-presentation") {
-      #if DEBUG
-        PresentationBenchmark.launch()
-      #else
-        FileHandle.standardError.write(
-          Data("Build the benchmark-enabled application to run this measurement.\n".utf8))
-      #endif
+    let arguments = CommandLine.arguments.dropFirst()
+    if arguments.contains("--measure-presentation") {
+      guard arguments.count == 1 else {
+        FileHandle.standardError.write(Data("Use --measure-presentation by itself.\n".utf8))
+        exit(EX_USAGE)
+      }
+      PresentationBenchmark.launch()
       return
     }
-    guard CommandLine.arguments.dropFirst().contains("--unregister-helper") else {
+    guard arguments.contains("--unregister-helper") else {
       AppSignposts.beginLaunch()
       NetGlobeApp.main()
       return

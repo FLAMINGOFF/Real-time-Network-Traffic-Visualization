@@ -39,7 +39,7 @@ Three foreground runs per fixed tier used the same 1600 × 1000 scene, 100,000 a
 
 Fixed High and Medium exceeded 8 ms on the globe and in transition in all three runs. Low @ 30 had a 50.000 ms transition display p99 in each run. Fixed Low @ 60 reached GPU p95 1.521–5.716 ms across these scenes. The table reports display p99. The live controller uses display p95 so an isolated long interval can appear in the table without triggering a quality change. The Auto run rendered 791 frames at High @ 60, 2,208 frames at Medium @ 60. Its recorded changes were High @ 60 → Medium @ 60 at GPU p95 12.019 ms and display p95 16.667 ms (0 consecutive headroom windows). Medium @ 60 → High @ 60 at GPU p95 4.299 ms and display p95 16.667 ms (30 consecutive headroom windows). High @ 60 → Medium @ 60 at GPU p95 12.851 ms and display p95 16.667 ms (0 consecutive headroom windows). [All observation windows and frames](measurements/m3-macos27-20261202/dynamic-quality/auto.json.gz)
 
-Run `python3 scripts/measure-presentation.py foreground /path/to/NetGlobe.app /new/output --quality PROFILE` with the Release-optimized benchmark build described below. Supported profiles are `high`, `medium`, `low`, `low30` and `auto`. The default High command retains its strict 8 ms GPU, 2 ms draw and 16.7 ms display checks. Each profile validates the installed scene, actual render attachments, endpoint draw counts and frontmost-window state. `AdaptiveRenderQualityTests` exercises both downgrade signals, recovery hysteresis, cadence limits, power and manual choices. `RenderSnapshotTests.testRenderReferenceScenes` verifies all 11 existing references. [Native test results](measurements/m3-macos27-20261202/dynamic-quality/tests.txt)
+Run `python3 scripts/measure-presentation.py foreground /path/to/NetGlobe.app /new/output --quality PROFILE` with a Release app containing the presentation benchmark. Supported profiles are `high`, `medium`, `low`, `low30` and `auto`. The default High command retains its strict 8 ms GPU, 2 ms draw and 16.7 ms display checks. Each profile validates the installed scene, actual render attachments, endpoint draw counts and frontmost-window state. `AdaptiveRenderQualityTests` exercises both downgrade signals, recovery hysteresis, cadence limits, power and manual choices. `RenderSnapshotTests.testRenderReferenceScenes` verifies all 11 existing references. [Native test results](measurements/m3-macos27-20261202/dynamic-quality/tests.txt)
 
 ## Screen-space route detail on Apple M3, 2 December 2026
 
@@ -188,18 +188,28 @@ make xcframework
 python3 scripts/compare-render-images.py build/perf/image-errors.json
 ```
 
-For a physical display measurement, build the Release app with the measurement entry point enabled. The command below uses the project’s native toolchain and an ad-hoc signature. Use an unlocked desktop and keep the measurement window in front for twelve seconds.
+### Measure a public Universal Release
+
+Use the published tag that includes the presentation benchmark and the measurement script from that tag. The 0.0.2 binary predates the entry point. Download its successor’s Universal app archive and checksum manifest into a fresh directory. These commands check the archive digest, extract the signed app and run its explicit synthetic benchmark on the unlocked display. Set `version` to the tag being validated.
 
 ```sh
-make CONFIGURATION=Release project
-xcodebuild build-for-testing -project apps/macos/NetGlobe.xcodeproj -scheme NetGlobe \
-  -configuration Release -derivedDataPath build/PerformanceDerivedData \
-  ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO \
-  -destination "platform=macOS,arch=arm64" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
-python3 scripts/measure-presentation.py foreground \
-  build/PerformanceDerivedData/Build/Products/Release/NetGlobe.app build/perf/foreground-01
+results=$(mktemp -d)
+asset="NetGlobe-$version-macOS-universal.zip"
+gh release download "$version" --repo FLAMINGOFF/Real-time-Network-Traffic-Visualization \
+  --pattern "$asset" --pattern SHA256SUMS.txt --dir "$results"
+(cd "$results" && awk -v file="$asset" '$2 == file { print; found++ } END { if (found != 1) exit 1 }' \
+  SHA256SUMS.txt > app.sha256 && shasum -a 256 -c app.sha256)
+ditto -x -k "$results/$asset" "$results/unpacked"
+codesign --verify --strict --deep --all-architectures "$results/unpacked/NetGlobe.app"
+python3 scripts/measure-presentation.py foreground "$results/unpacked/NetGlobe.app" \
+  "$results/foreground" --quality high
 ```
+
+The script launches the shipped executable with `--measure-presentation` as its sole argument. This opens a standard 1600 × 1000 benchmark window and runs the built-in synthetic stress source in a private temporary directory. The report contains timing, synthetic sequence numbers, render settings and counts. The normal application opens through its usual entry point. Keep the benchmark window frontmost for the full run. The results directory retains `samples.json`, `summary.json` and the app log even when the High budget check returns failure. A release validation should record the tag and verified archive SHA-256 next to those results.
+
+A local Universal Release built with optimization and with both DEBUG and testability disabled verified the entry point after ad-hoc signing and ZIP extraction. All 725 draws returned GPU times and 721 returned presentation timestamps. The star-map draws numbered 287–290 lacked display timestamps. The strict checker reported these four missing presentations and the High GPU overruns on globe and transition. The packaged smoke produced timings for all three scenes. Post-publication acceptance uses the separately downloaded, verified tag. [Raw frames](measurements/m3-macos27-20261202/release-presentation-entry/release-smoke.json.gz) · [Build, hashes and per-scene sample counts](measurements/m3-macos27-20261202/release-presentation-entry/summary.json)
+
+For a local build, `make CONFIGURATION=Release app` produces the application with the same entry point. The `display` test-host measurement below uses a testable build.
 
 The foreground command verifies app activation, key-window status, the system’s frontmost process and 100,000 active flows with 5,000 routes. It switches from globe to stars at 2.5 seconds and back at 9.5 seconds. It writes the raw samples and summary to a new results directory, then checks all three budgets per scene. Main draw time includes work on the UI thread before and after the drawable request. The separate acquisition measurement covers the elapsed wait through delivery. Actual presentation intervals include missed refreshes. Synthetic frame age starts when the engine produces the frame. The XCTest entry point uses the same workload and sample collector.
 
