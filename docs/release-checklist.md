@@ -66,3 +66,7 @@ The published [0.0.1 release](https://github.com/FLAMINGOFF/Real-time-Network-Tr
 - [ ] Verify Cancel and Confirm through Preferences on a clean account and check the removal of a deliberately saved test credential from Keychain.
 
 The replacement dependency PR uses the same manifest and lockfile patch as the closed #16. The workspace and helper test output, all-target lint result and stable patch IDs identify the tested revision. [M3 test output](measurements/m3-macos27-20261202/dependency-upgrade.txt) · [Dependency PR](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/pull/22)
+
+## Terminal capture to screen, 2 December 2026
+
+The M3 observer paired each of 30 real, local HTTP CONNECT requests with the first foreground Metal drawable containing its flow. In the classic-pcap control, the p95 was 1,215.708 ms with ordinary delivery and 240.351 ms with immediate delivery. Both runs used the same measured executable. The PKTAP candidate has its own acceptance result. [Per-packet timestamps, build identity and reproduction](measurements/m3-macos27-20261202/packet-presentation.md)
