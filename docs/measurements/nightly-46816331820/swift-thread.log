@@ -1,0 +1,19 @@
+2026-12-02T05:47:37.7553430Z Sanitizer reached main
+2026-12-02T05:51:27.1137140Z Test Case '-[NetGlobeTests.CoreBuildTests testRustBuildMatchesAppBundle]' passed (0.011 seconds).
+2026-12-02T05:51:27.1553070Z Test Case '-[NetGlobeTests.EngineClientTests testAppAndAccessibleColorsMatchTheSharedPalette]' passed (0.004 seconds).
+2026-12-02T05:51:27.1560050Z Test Case '-[NetGlobeTests.EngineClientTests testFatalEngineEventIsConsumedOnceAndSeparateFromCommandErrors]' passed (0.002 seconds).
+2026-12-02T05:51:27.1564500Z Test Case '-[NetGlobeTests.EngineClientTests testMapOriginAndProjection]' passed (0.002 seconds).
+2026-12-02T05:51:27.4336030Z Test Case '-[NetGlobeTests.EngineClientTests testPrivacySettingsAreConfirmedByTheEngine]' passed (0.276 seconds).
+2026-12-02T05:51:32.1834380Z Test Case '-[NetGlobeTests.EngineClientTests testRepeatedEngineLifetime]' passed (4.774 seconds).
+2026-12-02T05:51:32.2520530Z Test Case '-[NetGlobeTests.EngineClientTests testSyntheticSourceSuppliesRenderableArcsAndAFlowPage]' passed (0.093 seconds).
+2026-12-02T05:51:32.7874340Z Test Case '-[NetGlobeTests.EngineClientTests testTerminalCapturePublishesBeforeEOFAndOpensAFreshSession]' passed (0.536 seconds).
+2026-12-02T05:51:32.7978980Z Test Case '-[NetGlobeTests.NotificationBudgetTests testRollingLimitsAndExpiry]' passed (0.003 seconds).
+2026-12-02T05:51:32.8270620Z Test Case '-[NetGlobeTests.PerfTests testLoad500ConnectionsFrom100k]' skipped (0.023 seconds).
+2026-12-02T05:51:32.8339210Z Test Case '-[NetGlobeTests.PerfTests testOffscreenStressGlobeWithLabels]' skipped (0.003 seconds).
+2026-12-02T05:51:32.8352510Z Test Case '-[NetGlobeTests.PerfTests testPresentedStressFrames]' skipped (0.003 seconds).
+2026-12-02T05:51:32.8362490Z Test Case '-[NetGlobeTests.PerfTests testUploadStressInstances]' skipped (0.002 seconds).
+2026-12-02T05:51:32.8394320Z Test Case '-[NetGlobeTests.PresentationProbeTests testCountsFirstActualPresentationOfEachLiveFrame]' passed (0.002 seconds).
+2026-12-02T05:51:36.0546880Z Test Case '-[NetGlobeTests.RenderSnapshotTests testRealMetalRenderingProducesAnImage]' passed (3.222 seconds).
+2026-12-02T05:52:32.4615150Z Test Case '-[NetGlobeTests.RenderSnapshotTests testRenderReferenceScenes]' passed (56.394 seconds).
+2026-12-02T05:52:32.4631960Z 	 Executed 16 tests, with 4 tests skipped and 0 failures (0 unexpected) in 65.351 (65.378) seconds
+2026-12-02T05:52:35.7884380Z ** TEST SUCCEEDED **
