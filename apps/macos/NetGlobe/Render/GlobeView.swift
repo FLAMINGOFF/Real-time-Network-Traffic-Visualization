@@ -411,6 +411,10 @@ final class GlobeSurface: MTKView {
 
   @objc private func updateVisibility() {
     let visible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
+    if visible && !AppSignposts.observedVisibleWindow {
+      AppSignposts.observedVisibleWindow = true
+      LaunchStage.point("first_window_visible")
+    }
     if isPaused == visible {
       lastDraw = ProcessInfo.processInfo.systemUptime
       isPaused = !visible

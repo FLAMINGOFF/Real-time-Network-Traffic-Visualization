@@ -15,6 +15,7 @@ import QuartzCore
     LaunchStage.point("first_globe_presented", at: time + wallMinusMedia)
   }
   static var observedWindow = false
+  static var observedVisibleWindow = false
   static func beginLaunch() {
     let before = CACurrentMediaTime()
     let wall = Date().timeIntervalSince1970
