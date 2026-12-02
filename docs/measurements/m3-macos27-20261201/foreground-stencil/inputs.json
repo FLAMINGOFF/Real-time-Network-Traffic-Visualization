@@ -1,0 +1,12 @@
+{
+  "GlobeView.swift": "1240c65c9c2cb7be524c285f629205884aafcfed614fa496acff0ee62e5db76c",
+  "Globe.metal": "e60f5a9854f2b99cdfadb38ade5ad572f885b4e1326c7fc67c4d09a2baf547a5",
+  "TrafficGeometry.swift": "80fd95be48a28f242cb72ddb4c286e8418b01699f4e0f732e064eb240935debb",
+  "GlobeLabels.swift": "b950248aeb9ac68678eddbadebf4170e94c1b5a48c27e1abc39f90b223059ee8",
+  "GlobePostProcessing.swift": "8f4507048bbea6ab5f5382dba6f93f45928ac65c5b174788bd4653e8fe877820",
+  "EngineClient.swift": "98451a8c943592a34a13e641cdf4cd1dc4f408e66b578869a39ea6fe86e22157",
+  "PerfTests.swift": "b9d41549ec2a0c496dca5791fe2f10b8afe2cf8b126e3897a570051bb0e941a3",
+  "measure-presentation.py": "c7c9326c7f663bbb6a891c426cbe6ba86eda26c99becc9f6b6d93525d8275f85",
+  "libnetglobe_core.a": "975d01c934f48b323aff3359b0b98e0637800f16cdef7f350ebbc3451e02affb",
+  "default.metallib": "6d370f9c377b44659c2fa835445e2beba080ce346ca5097e97fad480eaeeaa16"
+}

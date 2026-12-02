@@ -6,8 +6,12 @@ on:
     paths: &render-paths
       - ".github/workflows/snapshots.yml"
       - "scripts/ci/export-window-snapshot.py"
+      - "scripts/compare-render-images.py"
+      - "scripts/RenderImageAudit.swift"
       - "apps/macos/**/*.swift"
       - "apps/macos/**/*.metal"
+      - "apps/macos/NetGlobe/Render/**/*.h"
+      - "apps/macos/NetGlobe/Render/**/*.metalh"
       - "apps/macos/project.yml"
       - "assets/palette.json"
       - "assets/generated/earth-mask.png"
@@ -27,6 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -42,14 +47,19 @@ jobs:
           touch build/record-render-snapshots
           bash scripts/ci/sample-app-during-tests.sh make swift-test TEST_SELECTION='-resultBundlePath build/render-tests.xcresult -only-testing:NetGlobeTests/RenderSnapshotTests -only-testing:NetGlobeUITests/LaunchTests'
           python3 scripts/ci/export-window-snapshot.py build/render-tests.xcresult build/snapshots/window.png
-          for scene in globe-high globe-low stars transition accessible-palette reduced-motion increased-contrast stress-5k window; do
+          for scene in globe-high globe-low stars transition accessible-palette reduced-motion increased-contrast \
+              stress-5k dense-transition-025 dense-transition-075 dense-stars window; do
             test -s "build/snapshots/$scene.png"
           done
+      - name: Report differences across 231 original forward-renderer stress scenes
+        run: python3 scripts/compare-render-images.py build/snapshots/cases.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: netglobe-metal-snapshots
-          path: build/snapshots/*.png
+          path: |
+            build/snapshots/*.png
+            build/snapshots/cases.json
           if-no-files-found: error
           retention-days: 14
       - name: Preserve failing native test diagnostics

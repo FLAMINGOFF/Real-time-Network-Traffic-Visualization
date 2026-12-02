@@ -1,0 +1,234 @@
+{
+  "base": "42b19bcf86d3fa41b6e9b8f9dfb7a47de146fbb7",
+  "referenceOutliersChannelDeltaExceeds": 2,
+  "maximumOutlierFraction": 0.005,
+  "maximumMeanAbsoluteError": 0.5,
+  "arms": {
+    "control": {
+      "checkedOncePerScene": true,
+      "cases": [
+        {
+          "scene": "globe-high",
+          "outlierPixels": 320,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 20576,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.0002,
+          "meanAbsoluteError": 0.003215
+        },
+        {
+          "scene": "globe-low",
+          "outlierPixels": 322,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 9382,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.00020125,
+          "meanAbsoluteError": 0.0014659375
+        },
+        {
+          "scene": "stars",
+          "outlierPixels": 1055,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 71244,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.000659375,
+          "meanAbsoluteError": 0.011131875
+        },
+        {
+          "scene": "transition",
+          "outlierPixels": 0,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 5199,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.0,
+          "meanAbsoluteError": 0.00081234375
+        },
+        {
+          "scene": "accessible-palette",
+          "outlierPixels": 321,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 21084,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.000200625,
+          "meanAbsoluteError": 0.003294375
+        },
+        {
+          "scene": "reduced-motion",
+          "outlierPixels": 320,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 20578,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.0002,
+          "meanAbsoluteError": 0.0032153125
+        },
+        {
+          "scene": "increased-contrast",
+          "outlierPixels": 319,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 9410,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.000199375,
+          "meanAbsoluteError": 0.0014703125
+        },
+        {
+          "scene": "stress-5k",
+          "outlierPixels": 1647,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 252849,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.001029375,
+          "meanAbsoluteError": 0.03950765625
+        },
+        {
+          "scene": "dense-transition-025",
+          "outlierPixels": 156,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 226459,
+          "totalChannels": 6400000,
+          "outlierFraction": 9.75e-05,
+          "meanAbsoluteError": 0.03538421875
+        },
+        {
+          "scene": "dense-transition-075",
+          "outlierPixels": 2358,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 128109,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.00147375,
+          "meanAbsoluteError": 0.02001703125
+        },
+        {
+          "scene": "dense-stars",
+          "outlierPixels": 2478,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 135387,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.00154875,
+          "meanAbsoluteError": 0.02115421875
+        }
+      ]
+    },
+    "candidate": {
+      "checkedOncePerScene": true,
+      "cases": [
+        {
+          "scene": "globe-high",
+          "outlierPixels": 320,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 20576,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.0002,
+          "meanAbsoluteError": 0.003215
+        },
+        {
+          "scene": "globe-low",
+          "outlierPixels": 322,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 9382,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.00020125,
+          "meanAbsoluteError": 0.0014659375
+        },
+        {
+          "scene": "stars",
+          "outlierPixels": 1055,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 71244,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.000659375,
+          "meanAbsoluteError": 0.011131875
+        },
+        {
+          "scene": "transition",
+          "outlierPixels": 0,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 5199,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.0,
+          "meanAbsoluteError": 0.00081234375
+        },
+        {
+          "scene": "accessible-palette",
+          "outlierPixels": 321,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 21084,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.000200625,
+          "meanAbsoluteError": 0.003294375
+        },
+        {
+          "scene": "reduced-motion",
+          "outlierPixels": 320,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 20578,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.0002,
+          "meanAbsoluteError": 0.0032153125
+        },
+        {
+          "scene": "increased-contrast",
+          "outlierPixels": 319,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 9410,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.000199375,
+          "meanAbsoluteError": 0.0014703125
+        },
+        {
+          "scene": "stress-5k",
+          "outlierPixels": 3249,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 309136,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.002030625,
+          "meanAbsoluteError": 0.0483025
+        },
+        {
+          "scene": "dense-transition-025",
+          "outlierPixels": 2209,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 283254,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.001380625,
+          "meanAbsoluteError": 0.0442584375
+        },
+        {
+          "scene": "dense-transition-075",
+          "outlierPixels": 2358,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 128109,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.00147375,
+          "meanAbsoluteError": 0.02001703125
+        },
+        {
+          "scene": "dense-stars",
+          "outlierPixels": 2478,
+          "totalPixels": 1600000,
+          "absoluteChannelError": 135387,
+          "totalChannels": 6400000,
+          "outlierFraction": 0.00154875,
+          "meanAbsoluteError": 0.02115421875
+        }
+      ]
+    }
+  },
+  "referenceSHA256": {
+    "accessible-palette.png": "80a401f9b93b7ded5709935d619495f66804939338d0059eec806cc23ad70f11",
+    "dense-stars.png": "e5fba606ec5418e57acb2dcd72f600868825a8b596982cff0fe7a720a02242ea",
+    "dense-transition-025.png": "9dfac6b319b758f6707a51aefc5d627ff0e601ed2ca427f5c7dc3c3d303a2931",
+    "dense-transition-075.png": "18ff909718b00d9056766bcd66577cd59375a286f52e61e6d6005808982cd0a6",
+    "globe-high.png": "2dbc145f99a71a9050e999d98b4ce29ca791fa874d0a7655f8833001bc555002",
+    "globe-low.png": "9a153302244acaf3f1ed92d42bf1c8037e98014e4a9f579d4774fabd6843bd15",
+    "increased-contrast.png": "0c6885f515e4527d78096bbad33fb5ee7f0eba20fc0ca01dd2a9717a9a903699",
+    "reduced-motion.png": "6d446a9842fc3fb6a5dd3e2a11f6586f67d0816819d8339b535745f6b53901b7",
+    "stars.png": "15d8c5873a9147693cb99e2e8e5a2d2d650fd0562a49686f7b602ad41a587450",
+    "stress-5k.png": "b28f483e750a6730691f9a6024a8b8497fe7081780502734c87f41469aded1cd",
+    "transition.png": "47ff6dfcbdab3ad89c0fe9599f97559dd7fde7dc9800c8e249614ddcc91a4c47"
+  },
+  "candidateSources": {
+    "apps/macos/NetGlobe/Render/Globe.metal": "ea281a8d01125afc059766cdfbee930e042e81321c7be7e7b5f39b94060082c9",
+    "apps/macos/NetGlobe/Render/GlobeView.swift": "a38dcd82ae6d65b252816ced1dd1062ec127234f6789efb63587bf0a646e2ac2",
+    "apps/macos/NetGlobe/Render/AdaptiveGlobeStrips.h": "7f41b9b2cbcbc20aa4b0379172426dbf27ba88e3c192e717a1a4674452ae57fa"
+  }
+}

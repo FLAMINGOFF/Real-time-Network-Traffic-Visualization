@@ -19,3 +19,15 @@ GitHub Releases is the distribution channel. Each public tag identifies one sour
 For live capture with the public app, the user authorizes the system capture command for one session. NetGlobe reads the packet stream as the logged-in user. The separately signed daemon retains its existing peer identity requirements for deployments that use it. The original 0.0.1 GUI supports demo and replay, and its CLI supports live capture. [Capture protocol](protocol.md)
 
 The integrated branch history predates the milestone-by-milestone review process. The verification register links each requirement to executable checks or recorded measurements and lists outstanding manual evidence. Maintainers can reproduce any historical source tree using its Git tag or commit. [Verification register](verification.zh-CN.md) · [Fixture provenance](../fixtures/SOURCES.md)
+
+## 2026-12-02 · M3 GPU budget for dense traffic
+
+At the previous review, three foreground runs put globe GPU p95 at 10.461–10.809 ms and transition at 12.130–12.731 ms. Earlier experiments covered compact material uploads and reduced-resolution bloom. A single-sample analytic coverage trial produced 18.857% outlier pixels in the stored dense-globe view against its 0.5% limit. This round kept four-sample coverage and compacted projected ribbons where both edges stay within 0.40 physical pixels. The conservative path retains full detail near the globe silhouette and when the camera leaves its home position or default zoom. Dynamic projection and compositing during transitions still consume part of the frame budget. Individual stage times for these foreground runs were not measured.
+
+The three new GPU p95 ranges were 7.315–8.975 ms for globe, 3.218–4.286 ms for stars and 10.877–12.112 ms for transition. Draw p95 and display p99 met their targets in every run. The 8 ms GPU requirement remains open. Optimization stops at this review point. Frank will decide whether to accept the measured deviation for release. The 11 committed image references remain the required visual check, and the original 231-scene comparison provides diagnostic data. [Foreground data and visual comparisons](perf.md#screen-space-route-detail-on-apple-m3-2-december-2026)
+
+### 2026-12-02 · Frank 已接受，条件见下
+
+Frank accepted the measured fixed-High GPU deviation above on condition that the default Auto mode responds to sustained GPU or display pressure, recovers detail after stability returns, and publishes per-quality M3 measurements. The 11 stored image references keep their existing tolerances.
+
+The accepted adjustment to §14.11 uses consecutive, nonoverlapping one-second observation windows. At 60 Hz a window with GPU p95 above 8 ms or displayed interval p95 above 16.7 ms requests the next lower tier. The original tier ladder, ten-second adjustment cooldown and slower recovery remain. Recovery requires thirty consecutive windows with enough GPU headroom for the next tier and stable presentation at the current cadence. Fixed High, Medium and Low retain their requested detail subject to thermal and power limits. [Policy, verification and per-tier measurements](perf.md#automatic-render-quality-on-apple-m3)

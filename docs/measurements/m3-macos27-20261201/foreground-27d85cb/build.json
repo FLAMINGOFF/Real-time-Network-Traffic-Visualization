@@ -1,0 +1,58 @@
+{
+  "revision": "27d85cbd8b3cb2a4f93f714ff60eb9b9f23dfc64",
+  "gitTree": "1d2a4e49ff1f6ab285c5d798841812d7184cea7b",
+  "sourceFileCount": 378,
+  "sourceFileSetSHA256": "a4b3dd619488e3ece9226752729b65b4ff431f00638e348107628d32342b51a0",
+  "linkedStaticArchiveSHA256": "e6b9ba637b9578e7bba608f1e028595f032204f06b5d39f4870536e5beee3d6c",
+  "bundleFileSetSHA256": "8db807ab48ea00ca3df30482a1e6d6f436a932a8388b317ff26dc0bcf34c642e",
+  "signing": {
+    "app": {
+      "Identifier": "io.github.flamingoff.netglobe",
+      "Format": "app bundle with Mach-O thin (arm64)",
+      "CDHash": "77dc4ea27d642b0974528932bc99d7c58b86cca4",
+      "Signature": "adhoc",
+      "TeamIdentifier": "not set"
+    },
+    "helper": {
+      "Identifier": "io.github.flamingoff.netglobe.helper",
+      "Format": "Mach-O thin (arm64)",
+      "CDHash": "1ee6ce11b0fb0b28dbb0a66d59245d59ccb22905",
+      "Signature": "adhoc",
+      "TeamIdentifier": "not set"
+    }
+  },
+  "architectures": {
+    "app": "arm64",
+    "helper": "x86_64 arm64"
+  },
+  "tools": {
+    "xcode": "Xcode 16.2\nBuild version 16C5032a",
+    "xcodegen": "Version: 2.49.0",
+    "macOS": "27.2",
+    "macOSBuild": "26B123",
+    "sdk": "15.2",
+    "swift": "Apple Swift version 6.0.3 (swiftlang-6.0.3.1.10 clang-1600.0.30.1)",
+    "rustToolchain": "1.94.0"
+  },
+  "buildSettings": {
+    "configuration": "Release",
+    "SwiftOptimization": "-O -whole-module-optimization",
+    "ARCHS": "arm64",
+    "ONLY_ACTIVE_ARCH": "YES",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG",
+    "ENABLE_TESTABILITY": "YES",
+    "CODE_SIGN_STYLE": "Manual",
+    "CODE_SIGN_IDENTITY": "-",
+    "DEVELOPMENT_TEAM": "",
+    "ENABLE_HARDENED_RUNTIME": "NO",
+    "NG_BUILD_NUMBER": 0,
+    "RustFFIProfile": "ffi, arm64+x86_64",
+    "RustHelperProfile": "release, arm64+x86_64"
+  },
+  "lockedRegistryArchivesSHA256": "62e720965fbf6fc407dc99bcc13eecd50768b6a172ec758b3ab01019ad13d265",
+  "executableSHA256": "98298b683a5df5cfc9cbdd3245cbc7eeb426aa62587fe7974dccb4aa3fe3d764",
+  "metallibSHA256": "6d370f9c377b44659c2fa835445e2beba080ce346ca5097e97fad480eaeeaa16",
+  "helperSHA256": "cd3ffbf7b8baacb310ec45a77a91d89b81a9a24e0c78e35d7f9e9e3174f0d9d3",
+  "lockedRegistryArchiveCount": 172,
+  "measurementDriverSHA256": "4ed6dc6aa104934cc54d51583e4d6bc38982bd540e68e568ccde928b104a922e"
+}

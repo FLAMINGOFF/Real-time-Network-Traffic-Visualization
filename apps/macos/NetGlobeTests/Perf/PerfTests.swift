@@ -112,83 +112,9 @@ final class PerfTests: XCTestCase {
       FileManager.default.fileExists(
         atPath: build.appendingPathComponent("measure-drawables").path),
       "Opt in on a Mac with an active display using scripts/measure-presentation.py display.")
-    guard let screen = NSScreen.main, let device = MTLCreateSystemDefaultDevice() else {
-      throw XCTSkip("A visible macOS desktop and Metal device are required")
-    }
-
-    let scale = screen.backingScaleFactor
-    let rect = NSRect(x: 0, y: 0, width: 1600 / scale, height: 1000 / scale)
-    let window = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.title = "NetGlobe synthetic presentation test"
-    let renderer = GlobeSurface(frame: rect, device: device)
-    _ = try XCTUnwrap(renderer.device)
-    XCTAssertNil(renderer.failure)
-    window.contentView = renderer
-    window.center()
-    window.makeKeyAndOrderFront(nil)
-    defer {
-      renderer.isPaused = true
-      renderer.timingObserver = nil
-      window.close()
-    }
-
-    let engine = EngineClient()
-    var frame = try await stressFrame(engine)
-    var draws: [UInt64: DrawSample] = [:]
-    var gpu: [UInt64: Double] = [:]
-    var presents: [UInt64: Double] = [:]
-    var producer: [UInt64: UInt64] = [frame.sequence: frame.timeUs]
-    renderer.update(
-      frame: frame, selection: nil, hidden: [], focused: nil, search: "", stars: false,
-      paused: false, reduced: false, autoRotate: false, alternate: false, reset: 1,
-      home: nil, quality: "high", bloom: true, labels: true)
-    renderer.timingObserver = { event in
-      switch event {
-      case .draw(let id, let seq, let blend, let seconds):
-        draws[id] = DrawSample(id: id, sequence: seq, blend: blend, drawMs: seconds * 1000)
-      case .gpu(let id, let seconds):
-        if seconds > 0 { gpu[id] = seconds * 1000 }
-      case .presented(let id, let time):
-        if time > 0 { presents[id] = time }
-      }
-    }
-    let before = CACurrentMediaTime()
-    let wallMinusMedia = Date().timeIntervalSince1970 - (CACurrentMediaTime() + before) / 2
-    let started = CACurrentMediaTime()
-    while CACurrentMediaTime() - started < 12 {
-      if let next = await engine.frame(after: frame.sequence) { frame = next }
-      producer[frame.sequence] = frame.timeUs
-      let stars = (2.5..<9.5).contains(CACurrentMediaTime() - started)
-      renderer.update(
-        frame: frame, selection: nil, hidden: [], focused: nil, search: "", stars: stars,
-        paused: false, reduced: false, autoRotate: false, alternate: false, reset: 1,
-        home: nil, quality: "high", bloom: true, labels: true)
-      try await Task.sleep(for: .milliseconds(100))
-    }
-    renderer.isPaused = true
-    try await Task.sleep(for: .milliseconds(300))
-    await engine.close()
-
-    let samples = draws.keys.sorted().map { id in
-      var row = draws[id]!
-      row.gpuMs = gpu[id]
-      row.presented = presents[id].map { $0 - started }
-      if let shown = presents[id], let time = producer[row.sequence], time > 0 {
-        row.syntheticAgeMs = ((shown + wallMinusMedia) - Double(time) / 1_000_000) * 1000
-      }
-      return row
-    }
-    let raw = DrawableRun(
-      gpu: device.name, drawableWidth: Int(renderer.drawableSize.width),
-      drawableHeight: Int(renderer.drawableSize.height),
-      displayWidth: Int(screen.frame.width * scale),
-      displayHeight: Int(screen.frame.height * scale),
-      displayHz: screen.maximumFramesPerSecond,
-      lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
-      thermalState: ProcessInfo.processInfo.thermalState.rawValue, samples: samples)
-    let data = try JSONEncoder().encode(raw)
-    try data.write(to: build.appendingPathComponent("presented-stress.json"), options: .atomic)
+    let result = try await PresentationBenchmark.run(
+      output: build.appendingPathComponent("presented-stress.json"), requireForeground: false)
+    let samples = result.samples
     XCTAssertGreaterThan(samples.filter { $0.presented != nil }.count, 30)
     XCTAssertGreaterThan(samples.filter { $0.gpuMs != nil }.count, 30)
     for group in [
@@ -199,19 +125,4 @@ final class PerfTests: XCTestCase {
     }
   }
 
-}
-
-private struct DrawSample: Codable {
-  let id, sequence: UInt64
-  let blend: Float
-  let drawMs: Double
-  var gpuMs, presented, syntheticAgeMs: Double?
-}
-
-private struct DrawableRun: Codable {
-  let gpu: String
-  let drawableWidth, drawableHeight, displayWidth, displayHeight, displayHz: Int
-  let lowPowerMode: Bool
-  let thermalState: Int
-  let samples: [DrawSample]
 }

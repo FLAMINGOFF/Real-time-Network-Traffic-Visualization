@@ -12,7 +12,7 @@ struct RouteGPU { float4 start, end, color, rates, anchorStart, anchorEnd; };
 struct NodeGPU { float4 position, color, style, anchor; };
 struct SkyVertex { float4 position [[position]]; float2 ndc; };
 struct Surface { float4 color [[color(0)]]; float depth [[depth(any)]]; };
-struct LineVertex { float4 position [[position]]; float4 color; float4 effects; float t; };
+struct LineVertex { float4 position [[position]]; half4 color [[flat]]; half2 directions [[flat]]; float t; };
 struct PointVertex { float4 position [[position]]; float size [[point_size]]; float4 color; float kind; };
 
 float3 rotate(float3 p, float4 r) {
@@ -36,8 +36,7 @@ float noise2(float2 p) {
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
 }
-fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
-                             texture2d<float> land [[texture(0)]]) {
+Surface shadeSky(SkyVertex in, constant Uniforms &u, texture2d<float> land) {
     float2 uv = in.ndc;
     float2 coord = in.position.xy / u.screen.z;
     float spark = step(0.992, noise2(floor(coord / 8.0)))
@@ -74,48 +73,189 @@ fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[b
     float4 cp = clip(hit,u);
     return {float4(mix(surface, space, fade), 1), (u.lens.w > .001 ? 1.0 : cp.z/cp.w)};
 }
-
-float3 curve(RouteGPU r, float t) {
-    if (r.rates.w > .5) return mix(r.start.xyz, r.end.xyz, t);
-    float3 a = normalize(r.start.xyz), b = normalize(r.end.xyz);
-    float d = clamp(dot(a, b), -1.0, 1.0), angle = acos(d);
-    float3 perp = b - d*a;
-    if (dot(perp,perp) < 1e-9) {
-        perp = cross(abs(a.y) < .9 ? float3(0,1,0) : float3(1,0,0), a);
-    }
-    float3 v = cos(t*angle)*a + sin(t*angle)*normalize(perp);
-    float height = mix(length(r.start.xyz), length(r.end.xyz), t);
-    return v * (height + (.035 + .19*angle/M_PI_F)*sin(t*M_PI_F));
+fragment Surface skyFragment(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                             texture2d<float> land [[texture(0)]]) {
+    return shadeSky(in,u,land);
 }
-float4 pathClip(RouteGPU r, float t, constant Uniforms &u) {
-    float3 v = curve(r,t);
-    if (r.rates.w > .5) {
-        float3 target = v-u.starView.xyz;
-        float3 anchor = rotate(mix(r.anchorStart.xyz,r.anchorEnd.xyz,t),u.rotation);
-        v = u.options.z > .5 ? target : mix(anchor,target,u.lens.w);
-    } else { v = rotate(v,u.rotation); }
-    return clip(v,u);
+struct SkyLayer { float4 color [[color(0)]]; float depth [[color(1)]]; };
+fragment SkyLayer storeSky(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                           texture2d<float> land [[texture(0)]]) {
+    Surface result = shadeSky(in,u,land);
+    return {result.color,result.depth};
+}
+fragment Surface loadSky(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                         texture2d<half,access::read> color [[texture(0)]],
+                         texture2d<float,access::read> depth [[texture(1)]]) {
+    uint2 xy = uint2(in.position.xy);
+    return {float4(color.read(xy)), u.lens.w == 1 ? 1.0f : depth.read(xy).r};
+}
+
+
+struct GlobeCurve { float4 start, tangent, endRadius; };
+struct ProjectedArcPoint { float4 position; float2 normal; };
+float4 globeClip(GlobeCurve r, float t, constant Uniforms &u) {
+    float angle = r.tangent.w;
+    float3 v = cos(t*angle)*r.start.xyz + sin(t*angle)*r.tangent.xyz;
+    float height = mix(r.start.w, r.endRadius.x, t);
+    v *= height + (.035 + .19*angle/M_PI_F)*sin(t*M_PI_F);
+    return clip(rotate(v, u.rotation), u);
+}
+float2 ribbonNormal(float4 a, float4 b, constant Uniforms &u) {
+    float2 tangent = (b.xy/b.w - a.xy/a.w)*u.screen.xy;
+    return float2(-tangent.y,tangent.x)/max(length(tangent),.001);
+}
+fragment Surface clearColorLoadGlobeDepth(SkyVertex in [[stage_in]],
+                                         texture2d<float,access::read> depth [[texture(1)]]) {
+    return {float4(0), depth.read(uint2(in.position.xy)).r};
+}
+fragment half4 shadeReverseBackground(SkyVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                                      texture2d<float> land [[texture(0)]]) {
+    return half4(shadeSky(in,u,land).color);
+}
+fragment half4 readGlobeBackground(SkyVertex in [[stage_in]],
+                                  texture2d<half,access::read> color [[texture(0)]]) {
+    return half4(color.read(uint2(in.position.xy)).rgb,1.0h);
+}
+
+kernel void projectGlobeArcs(constant Uniforms &u [[buffer(0)]],
+                             const device GlobeCurve *curves [[buffer(1)]],
+                             device ProjectedArcPoint *projected [[buffer(2)]],
+                             constant uint &count [[buffer(3)]],
+                             uint id [[thread_position_in_grid]]) {
+    if (id >= count) return;
+    uint stride = uint(u.options.x) + 1;
+    GlobeCurve curve = curves[id / stride];
+    float t = float(id % stride) / u.options.x;
+    projected[id] = {globeClip(curve,t,u),
+                     ribbonNormal(globeClip(curve,max(0.0,t-.01),u),
+                                  globeClip(curve,min(1.0,t+.01),u),u)};
+}
+inline float4 ribbonPosition(float4 p, float2 normal, uint side, float width, constant Uniforms &u) {
+    p.xy += normal * (side == 0 ? -1.0 : 1.0) * max(width, 2.0*u.options.y) * u.screen.z/u.screen.xy * p.w;
+    return p;
+}
+LineVertex ribbon(RouteGPU r, uint side, float t, float4 p, float2 normal,
+                  float fade, constant Uniforms &u) {
+    p = ribbonPosition(p, normal, side, r.start.w, u);
+    return {p,half4(float4(r.color.rgb,fade*r.color.a)),half2(step(float2(.001),r.rates.xy)),t};
+}
+inline LineVertex globeRouteAt(uint vertexID, uint instance, constant Uniforms &u,
+    const device RouteGPU *routes, const device ProjectedArcPoint *projected) {
+    RouteGPU r = routes[instance];
+    uint step = vertexID / 2;
+    ProjectedArcPoint point = projected[uint(r.rates.z) * (uint(u.options.x) + 1) + step];
+    float t = float(step)/u.options.x;
+    float fade = u.options.z > .5 ? 1.0-u.lens.w : 1.0-smoothstep(0.0,.5,u.lens.w);
+    return ribbon(r,vertexID%2,t,point.position,point.normal,fade,u);
 }
 vertex LineVertex routeVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
-    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]]) {
-    RouteGPU r = routes[instance];
-    float t = float(vertexID/2)/u.options.x;
-    float4 p = pathClip(r,t,u), a = pathClip(r,max(0.0,t-.01),u), b = pathClip(r,min(1.0,t+.01),u);
-    float2 tangent = (b.xy/b.w - a.xy/a.w)*u.screen.xy;
-    float2 normal = float2(-tangent.y,tangent.x)/max(length(tangent),.001);
-    p.xy += normal * (vertexID%2 == 0 ? -1.0 : 1.0) * max(r.start.w,2.0*u.options.y) * u.screen.z/u.screen.xy * p.w;
-    float fade = r.rates.w > .5 ? smoothstep(.5,1.0,u.lens.w) : 1.0-smoothstep(0.0,.5,u.lens.w);
-    if (u.options.z > .5) fade = r.rates.w > .5 ? u.lens.w : 1.0-u.lens.w;
-    float opacity = fade*r.color.a;
-    return {p,float4(r.color.rgb,opacity),float4(r.rates.xy,u.screen.w,r.end.w),t};
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
+    const device ProjectedArcPoint *projected [[buffer(2)]]) {
+    if (u.options.w > .5f) return globeRouteAt(vertexID & 255u, vertexID >> 8, u, routes, projected);
+    return globeRouteAt(vertexID,instance,u,routes,projected);
 }
-fragment float4 routeFragment(LineVertex in [[stage_in]]) {
-    float t = in.t, time = in.effects.z;
-    float up = pow(max(0.0, cos(2*M_PI_F*(3*t-time*.65))),18.0) * step(.001,in.effects.x);
-    float down = pow(max(0.0, cos(2*M_PI_F*(4*t+time*.52+.43))),22.0) * step(.001,in.effects.y);
-    float3 c = mix(in.color.rgb, float3(1.55,1.82,2.0), max(up,down)*.86);
-    float alpha = in.color.a*(.66+.34*max(up,down));
-    return float4(c*alpha,alpha);
+vertex LineVertex reverseRouteVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
+    const device ProjectedArcPoint *projected [[buffer(2)]], constant uint &count [[buffer(3)]]) {
+    if (u.options.w > .5f) return globeRouteAt(vertexID & 255u, vertexID >> 8, u, routes, projected);
+    // Reverse the instance and the entire strip, including triangle order at ribbon folds.
+    uint lastVertex = 2u * uint(u.options.x) + 1u;
+    return globeRouteAt(lastVertex - vertexID,count - 1u - instance,u,routes,projected);
+}
+inline LineVertex starLinkAt(uint vertexID, uint instance, constant Uniforms &u,
+                             const device RouteGPU *routes) {
+    RouteGPU r = routes[instance];
+    float3 a = r.start.xyz-u.starView.xyz, b = r.end.xyz-u.starView.xyz;
+    if (u.options.z <= .5) {
+        a = mix(rotate(r.anchorStart.xyz,u.rotation),a,u.lens.w);
+        b = mix(rotate(r.anchorEnd.xyz,u.rotation),b,u.lens.w);
+    }
+    float t = float(vertexID/2);
+    float fade = u.options.z > .5 ? u.lens.w : smoothstep(.5,1.0,u.lens.w);
+    // A star link is a straight ribbon in both coordinate systems. Its screen normal
+    // is constant, and perspective interpolation supplies t for the animated pulses.
+    float2 normal = ribbonNormal(clip(mix(a,b,max(0.0,t-.01)),u),clip(mix(a,b,min(1.0,t+.01)),u),u);
+    return ribbon(r,vertexID%2,t,clip(mix(a,b,t),u),normal,fade,u);
+}
+vertex LineVertex starLinkVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]]) {
+    return starLinkAt(vertexID,instance,u,routes);
+}
+vertex LineVertex reverseStarLinkVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+    constant Uniforms &u [[buffer(0)]], const device RouteGPU *routes [[buffer(1)]],
+    constant uint &end [[buffer(3)]]) {
+    return starLinkAt(3u-vertexID,end-1u-instance,u,routes);
+}
+// Upload and download pulses are periodic in the route parameter t. Evaluate them once per
+// table column when many globe routes share the same colour and pair of direction flags.
+inline float2 routePulses(float t, float time) {
+    float2 wave = max(float2(0), cos(2*M_PI_F*float2(3*t-time*.65, 4*t+time*.52+.43)));
+    float2 p2 = wave*wave, p4 = p2*p2, p8 = p4*p4;
+    float2 p18 = p8*p8*p2;
+    return float2(p18.x, p18.y*p4.y);
+}
+inline half4 routeColor(half4 color, float2 pulses, half2 directions) {
+    half pulse = half(max(pulses.x * float(directions.x), pulses.y * float(directions.y)));
+    half3 c = mix(color.rgb, half3(1.55h,1.82h,2.0h), pulse*.86h);
+    half alpha = color.a*(.66h+.34h*pulse);
+    return half4(c*alpha,alpha);
+}
+[[early_fragment_tests]] fragment half4 routeFragment(LineVertex in [[stage_in]],
+                                                       constant Uniforms &u [[buffer(0)]]) {
+    return routeColor(in.color, routePulses(in.t, u.screen.w), in.directions);
+}
+
+struct GlobeMaterialStroke { float width; uint curve, row; };
+struct GlobeMaterial { float4 color; uint directions; };
+struct MaterialVertex { float4 position [[position]]; float t; float row [[flat]]; };
+
+kernel void shadeGlobeMaterials(const device GlobeMaterial *materials [[buffer(0)]],
+                                constant float &time [[buffer(1)]],
+                                texture2d<half, access::write> table [[texture(0)]],
+                                uint x [[thread_position_in_grid]]) {
+    if (x >= table.get_width()) return;
+    float2 pulses = routePulses(float(x) / float(table.get_width()), time);
+    // Only the globe endpoint uses the table, so its per-route fade is exactly one.
+    for (uint row = 0; row < table.get_height(); ++row) {
+        GlobeMaterial material = materials[row];
+        half2 directions = half2(material.directions & 1u, (material.directions >> 1u) & 1u);
+        table.write(routeColor(half4(material.color), pulses, directions), uint2(x, row));
+    }
+}
+inline MaterialVertex materialVertexAt(uint vertexID, uint instance, constant Uniforms &u,
+                                       const device GlobeMaterialStroke *strokes,
+                                       const device ProjectedArcPoint *points) {
+    GlobeMaterialStroke stroke = strokes[instance];
+    uint step = vertexID / 2;
+    ProjectedArcPoint knot = points[stroke.curve * (uint(u.options.x) + 1) + step];
+    float4 p = ribbonPosition(knot.position, knot.normal, vertexID & 1u, stroke.width, u);
+    return {p, float(step) / u.options.x, float(stroke.row)};
+}
+vertex MaterialVertex globeMaterialVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+                                          constant Uniforms &u [[buffer(0)]],
+                                          const device GlobeMaterialStroke *strokes [[buffer(1)]],
+                                          const device ProjectedArcPoint *points [[buffer(2)]]) {
+    if (u.options.w > .5f) return materialVertexAt(vertexID & 255u, vertexID >> 8, u, strokes, points);
+    return materialVertexAt(vertexID, instance, u, strokes, points);
+}
+vertex MaterialVertex reverseGlobeMaterialVertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
+                                                 constant Uniforms &u [[buffer(0)]],
+                                                 const device GlobeMaterialStroke *strokes [[buffer(1)]],
+                                                 const device ProjectedArcPoint *points [[buffer(2)]],
+                                                 constant uint &count [[buffer(3)]]) {
+    if (u.options.w > .5f) return materialVertexAt(vertexID & 255u, vertexID >> 8, u, strokes, points);
+    uint lastVertex = 2u * uint(u.options.x) + 1u;
+    return materialVertexAt(lastVertex - vertexID, count - 1u - instance, u, strokes, points);
+}
+[[early_fragment_tests]] fragment half4 globeMaterialColor(MaterialVertex in [[stage_in]],
+                                                           texture2d<half> table [[texture(2)]]) {
+    constexpr sampler linearPhase(coord::normalized, s_address::repeat, t_address::clamp_to_edge,
+                                  filter::linear);
+    float2 uv = float2(in.t + 0.5f / float(table.get_width()), (in.row + 0.5f) / float(table.get_height()));
+    return table.sample(linearPhase, uv, level(0));
+}
+[[early_fragment_tests]] fragment half4 globeTailColor(constant float4 &premultiplied [[buffer(4)]]) {
+    return half4(premultiplied);
 }
 vertex PointVertex nodeVertex(uint id [[vertex_id]], constant Uniforms &u [[buffer(0)]],
                               const device NodeGPU *nodes [[buffer(1)]]) {
@@ -141,18 +281,67 @@ fragment float4 nodeFragment(PointVertex in [[stage_in]], float2 coord [[point_c
     return float4(mix(in.color.rgb,float3(1.8),.38*(1.0-dist))*alpha,alpha);
 }
 
-kernel void extractHighlights(texture2d<float,access::sample> scene [[texture(0)]],
-                              texture2d<float,access::write> dst [[texture(1)]],
+float3 bloomHighlight(texture2d<float, access::sample> scene, float2 uv) {
+    constexpr sampler linearFilter(coord::normalized, address::clamp_to_edge, filter::linear);
+    float3 color = scene.sample(linearFilter, uv, level(0)).rgb;
+    float brightness = max(color.r, max(color.g, color.b));
+    float knee = clamp(brightness - .5f, 0.f, 1.f);
+    float weight = max(brightness - 1.f, .5f * knee * knee) / max(brightness, .0001f);
+    return color * weight;
+}
+
+kernel void extractHighlights(texture2d<float, access::sample> scene [[texture(0)]],
+                              texture2d<float, access::write> dst [[texture(1)]],
                               uint2 pixel [[thread_position_in_grid]]) {
     if (pixel.x >= dst.get_width() || pixel.y >= dst.get_height()) return;
-    constexpr sampler linearFilter(coord::normalized,address::clamp_to_edge,filter::linear);
-    float2 uv = (float2(pixel)+.5)/float2(dst.get_width(),dst.get_height());
-    float3 c = scene.sample(linearFilter,uv,level(0)).rgb;
-    float l = max(c.r,max(c.g,c.b));
-    float knee = clamp(l-.5,0.0,1.0);
-    float weight = max(l-1.0,.5*knee*knee)/max(l,.0001);
-    dst.write(float4(c*weight,1),pixel);
+    float2 uv = (float2(pixel) + .5f) / float2(dst.get_width(), dst.get_height());
+    dst.write(float4(bloomHighlight(scene, uv), 1), pixel);
 }
+
+// Apply the nonlinear brightness threshold on the original grid before averaging. The four
+// quadrants select the original sample centers even when a reduced dimension rounds down.
+float3 reducedBloomHighlight(texture2d<float, access::sample> scene, uint2 pixel,
+                             uint2 reducedSize, uint2 originalSize) {
+    float2 center = (float2(pixel) + .5f) / float2(reducedSize);
+    float2 offset = .25f / float2(reducedSize);
+    float3 sum = 0;
+    for (uint y = 0; y < 2; y++) {
+        for (uint x = 0; x < 2; x++) {
+            float2 uv = center + offset * (float2(x, y) * 2.f - 1.f);
+            uint2 sourcePixel = min(uint2(uv * float2(originalSize)), originalSize - 1);
+            float2 sourceCenter = (float2(sourcePixel) + .5f) / float2(originalSize);
+            sum += bloomHighlight(scene, sourceCenter);
+        }
+    }
+    return sum * .25f;
+}
+
+kernel void extractBloomPyramid(texture2d<float, access::sample> scene [[texture(0)]],
+                                texture2d<float, access::write> narrow [[texture(1)]],
+                                texture2d<float, access::write> wide [[texture(2)]],
+                                uint2 cell [[thread_position_in_grid]]) {
+    uint2 sceneSize(scene.get_width(), scene.get_height());
+    uint2 narrowSize(narrow.get_width(), narrow.get_height());
+    uint2 wideSize(wide.get_width(), wide.get_height());
+    uint2 originalNarrow = max(sceneSize / 2, 1u);
+    uint2 originalWide = max(sceneSize / 4, 1u);
+    uint2 origin = 2 * cell;
+    if (all(cell < wideSize)) {
+        float3 c = reducedBloomHighlight(scene, cell, wideSize, originalWide);
+        wide.write(float4(c, 1), cell);
+    }
+    if (any(origin >= narrowSize)) return;
+    for (uint y = 0; y < 2; y++) {
+        for (uint x = 0; x < 2; x++) {
+            uint2 pixel = origin + uint2(x, y);
+            if (all(pixel < narrowSize)) {
+                float3 c = reducedBloomHighlight(scene, pixel, narrowSize, originalNarrow);
+                narrow.write(float4(c, 1), pixel);
+            }
+        }
+    }
+}
+
 fragment float4 compositeGlobe(SkyVertex in [[stage_in]], texture2d<float> scene [[texture(0)]],
                                texture2d<float> narrow [[texture(1)]],texture2d<float> wide [[texture(2)]],
                                constant uint &count [[buffer(0)]]) {
@@ -184,3 +373,5 @@ fragment float4 labelFragment(LabelVertex in [[stage_in]], texture2d<float> atla
     float outline = coverage.g * .8 * (1.0 - ink);
     return float4(float3(.88,.92,.96) * ink + float3(.002,.003,.006) * outline, ink + outline);
 }
+
+#include "AdaptiveGlobeStrips.h"

@@ -3,7 +3,8 @@ import OSLog
 import QuartzCore
 
 @MainActor enum AppSignposts {
-  static let render = OSSignposter(subsystem: "io.github.flamingoff.netglobe", category: "render")
+  nonisolated static let render = OSSignposter(
+    subsystem: "io.github.flamingoff.netglobe", category: "render")
   static let app = OSSignposter(subsystem: "io.github.flamingoff.netglobe", category: "app")
   private(set) static var launch: OSSignpostIntervalState?
   private(set) static var wallMinusMedia = 0.0
@@ -29,7 +30,7 @@ import QuartzCore
     let session: Int
     let seq, timeUs: UInt64
   }
-  private var session = 0
+  private(set) var session = 0
   private var live = false
   private var entries: [UInt64: (presented: Double, millis: Double)] = [:]
 

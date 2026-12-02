@@ -13,6 +13,131 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
 
+## Automatic render quality on Apple M3
+
+The default Auto setting observes command-buffer GPU duration and consecutive drawable presentation timestamps in one-second windows. The nearest-rank p95 of either signal can drop one tier. At 60 Hz the thresholds are 8 ms GPU or 16.7 ms display. At 120 Hz the GPU limit is 6.25 ms and the display limit is 8.35 ms. Low @ 30 compares display intervals with 33.4 ms. Changes are at least 10 seconds apart. Recovery requires 30 consecutive windows within the current display cadence and below 35% of the next tier’s GPU frame budget. Missing GPU evidence, hidden windows, pause and reduced motion cannot accrue recovery credit. Manual High, Medium and Low keep their selected quality and cadence under nominal power and temperature. Serious thermal pressure lowers one tier and prevents recovery. Critical temperature or system Low Power Mode caps the renderer at Low @ 30.
+
+Three foreground runs per fixed tier used the same 1600 × 1000 scene, 100,000 active flows, 5,000 installed globe routes and 3,000 installed star links. High submitted 5,000 globe routes at 64 configured segments, 4× coverage and two bloom levels. Medium submitted 5,000 at 48 segments, 4× and one bloom level. Low submitted the last 2,000 globe routes at 32 segments, 1× and no bloom. The star-map endpoint submitted 3,000 links at High and Medium and 2,000 at Low. The 30 Hz test supplied the low-power flag to the production tier selector inside the benchmark process. System Low Power Mode was off. All thirteen runs reported fair thermal state (1). The built-in 60 Hz display supported High @ 60. High @ 120 hardware selection is covered by unit tests. The single Auto run included additional transitions followed by a sustained star-map interval to exercise recovery. Across all runs, 10,579 submitted draws completed on the GPU and presented in the foreground. [Raw foreground recordings](measurements/m3-macos27-20261202/dynamic-quality/) · [Actual attachments, per-draw instance counts and source hashes](measurements/m3-macos27-20261202/dynamic-quality/summary.json)
+
+| Quality and requested Hz | Scene | GPU p95 (ms) | Main draw p95 (ms) | Display interval p99 (ms) |
+| --- | --- | ---: | ---: | ---: |
+| High @ 60 | Globe | 9.657–9.762 | 1.131–1.278 | 16.667–16.667 |
+| High @ 60 | Star map | 5.185–5.453 | 0.935–0.979 | 16.667–16.667 |
+| High @ 60 | Transition | 12.337–12.778 | 0.798–0.879 | 16.667–16.668 |
+| Medium @ 60 | Globe | 9.737–9.874 | 1.123–1.163 | 16.667–16.667 |
+| Medium @ 60 | Star map | 3.663–4.878 | 0.868–0.927 | 16.667–16.667 |
+| Medium @ 60 | Transition | 9.980–13.192 | 0.704–0.804 | 16.667–16.667 |
+| Low @ 60 | Globe | 4.050–4.995 | 0.718–0.923 | 16.667–16.667 |
+| Low @ 60 | Star map | 1.521–2.355 | 0.560–0.580 | 16.667–16.667 |
+| Low @ 60 | Transition | 5.088–5.716 | 0.412–0.453 | 16.667–16.667 |
+| Low @ 30 | Globe | 3.392–3.656 | 1.002–1.216 | 33.334–33.334 |
+| Low @ 30 | Star map | 1.792–2.551 | 0.686–0.751 | 33.334–33.334 |
+| Low @ 30 | Transition | 4.051–4.328 | 0.391–0.480 | 50.000–50.000 |
+| Auto | Globe | 9.829 | 1.194 | 16.667 |
+| Auto | Star map | 4.408 | 0.911 | 16.667 |
+| Auto | Transition | 13.008 | 0.755 | 16.667 |
+
+Fixed High and Medium exceeded 8 ms on the globe and in transition in all three runs. Low @ 30 had a 50.000 ms transition display p99 in each run. Fixed Low @ 60 reached GPU p95 1.521–5.716 ms across these scenes. The table reports display p99. The live controller uses display p95 so an isolated long interval can appear in the table without triggering a quality change. The Auto run rendered 791 frames at High @ 60, 2,208 frames at Medium @ 60. Its recorded changes were High @ 60 → Medium @ 60 at GPU p95 12.019 ms and display p95 16.667 ms (0 consecutive headroom windows). Medium @ 60 → High @ 60 at GPU p95 4.299 ms and display p95 16.667 ms (30 consecutive headroom windows). High @ 60 → Medium @ 60 at GPU p95 12.851 ms and display p95 16.667 ms (0 consecutive headroom windows). [All observation windows and frames](measurements/m3-macos27-20261202/dynamic-quality/auto.json.gz)
+
+Run `python3 scripts/measure-presentation.py foreground /path/to/NetGlobe.app /new/output --quality PROFILE` with a Release app containing the presentation benchmark. Supported profiles are `high`, `medium`, `low`, `low30` and `auto`. The default High command retains its strict 8 ms GPU, 2 ms draw and 16.7 ms display checks. Each profile validates the installed scene, actual render attachments, endpoint draw counts and frontmost-window state. `AdaptiveRenderQualityTests` exercises both downgrade signals, recovery hysteresis, cadence limits, power and manual choices. `RenderSnapshotTests.testRenderReferenceScenes` verifies all 11 existing references. [Native test results](measurements/m3-macos27-20261202/dynamic-quality/tests.txt)
+
+## Screen-space route detail on Apple M3, 2 December 2026
+
+Three independent foreground launches measured source `1685661` on an 8 GiB M3 running macOS 27.2. Every frame contained the 100,000-flow workload. Every completed draw reported 5,000 globe routes, 3,000 star links, four scene samples, two bloom layers, enabled labels and a configured 64-segment curve. The normal app window presented all 716, 721 and 718 submitted frames respectively at 1600 × 1000 on the 60 Hz display. Low Power Mode was off and the reported thermal state was nominal throughout.
+
+| Scene | GPU p95 in runs 1 / 2 / 3 (ms) | Main-thread draw p95 range (ms) | Display interval p99 range (ms, rounded) |
+| --- | --- | --- | --- |
+| Globe | 7.315 / 8.864 / 8.975 | 1.095–1.212 | 16.667–16.667 |
+| Star map | 3.218 / 4.286 / 3.473 | 0.903–0.941 | 16.667–16.667 |
+| Transition | 12.112 / 11.295 / 10.877 | 0.785–0.936 | 16.667–16.667 |
+
+All three star-map GPU measurements and all nine draw and display measurements met their budgets. Globe exceeded 8 ms in two runs and transition exceeded it in all three. The full rendering hashes were matched to the frozen source used to build the measured app. [Per-frame traces, build hashes and per-run percentiles](measurements/m3-macos27-20261202/adaptive-strips/summary.json)
+
+`RenderSnapshotTests.testRenderReferenceScenes` passed all 11 committed references with the existing two-channel-level outlier boundary, 0.5% outlier limit and 0.5 mean error limit. In the 5,000-route globe scene 3,249 of 1,600,000 pixels exceeded two channel levels, with mean absolute error 0.04830. `AdaptiveGlobeStripTests.testIndirectStripKeepsAllRoutesAndReversesEntirePainterOrder` verified both drawing orders across a 64-route workgroup boundary. The separate 231-scene forward-renderer comparison now reports historical differences. [Reference-image errors and reference hashes](measurements/m3-macos27-20261202/adaptive-strips/fixed-images.json) · [Native test results](measurements/m3-macos27-20261202/adaptive-strips/tests.txt)
+
+## Star-label preparation on Apple M3, 1 December 2026
+
+Commit `ff0150d` lets the background scene builder rasterize prospective star labels before the first draw of a new traffic update. The main thread retains placement and uploads the labels it actually displays. Each update can prepare up to 24 names and 512 KiB of bitmaps. [Source hashes and signed application identity](measurements/m3-macos27-20261201/star-labels-ff0150d/summary.json)
+
+Three consecutive 60 Hz foreground runs on the Apple M3 used 100,000 flows, 5,000 globe routes and 3,000 star links at 1600×1000. Every completed frame reported High quality, four scene samples, 64 arc segments, two bloom levels and enabled labels. All 2,167 draws completed on the GPU and presented. Each of the three star-map draw p95s was below the 1.45 ms historical maximum. All modes met the 2 ms draw and 16.7 ms display limits. The globe and transition exceeded the 8 ms GPU budget in every run. [First run, 724 frames](measurements/m3-macos27-20261201/star-labels-ff0150d/run-1.json.gz) · [Second run, 722 frames](measurements/m3-macos27-20261201/star-labels-ff0150d/run-2.json.gz) · [Third run, 721 frames](measurements/m3-macos27-20261201/star-labels-ff0150d/run-3.json.gz)
+
+| Scene | GPU p95 range | Main-thread draw p95 range | Display interval p99 range |
+| --- | ---: | ---: | ---: |
+| Globe | 10.461–10.809 ms | 1.050–1.240 ms | 16.66696–16.66700 ms |
+| Star map | 4.372–4.626 ms | 0.877–0.922 ms | 16.66700–16.66712 ms |
+| Transition | 12.130–12.731 ms | 0.645–0.840 ms | 16.66696–16.66712 ms |
+
+A separate offscreen experiment alternated preparation off, on, on, off in a single native executable. Each run used the same 95 traffic updates after its initial scene. Across 1,140 draws, preparation reduced the first draw after an update from 1.624 to 0.888 ms p95. Repeated draw p95 changed from 0.659 to 0.681 ms. The p95 delay between submitting a new sequence and installing it increased from 8.043 to 9.628 ms. The worker supplied 1,348 of 1,380 newly uploaded label bitmaps. [Raw samples, build manifest and reproduction scripts](measurements/m3-macos27-20261201/star-labels-ff0150d/offscreen-abba.tar.gz)
+
+`testPreparedStarLabelMatchesSynchronousRenderingAndRejectsOtherScales` compared the asynchronously prepared and synchronously drawn text pixel for pixel at 2× and 1×. All six rendering tests passed, including the 11 stored reference images. All 231 comparisons with the original forward renderer passed. The largest outlier fraction was 0.3085%, and the largest mean channel error was 0.086235 or less on the 0–255 scale. [Six native test results](measurements/m3-macos27-20261201/star-labels-ff0150d/tests.txt) · [Per-case image errors](measurements/m3-macos27-20261201/star-labels-ff0150d/image-errors.json.gz)
+
+## Dense globe routes and two-layer bloom on Apple M3, 1 December 2026
+
+Commit `9ec14e8` samples a color table for dense globe strokes at the globe endpoint. For eligible opaque styles it estimates the color behind saturated samples. The High profile retains four scene samples, both HDR bloom layers and label rendering. The bloom pass thresholds the original sampling positions before downsampling to quarter and eighth resolution. Filter radii account for the new pixel sizes. [Renderer source and signed build fingerprints](measurements/m3-macos27-20261201/foreground-9ec14e8/summary.json)
+
+Three consecutive foreground runs drew 100,000 active flows and 5,000 globe routes on a 1600×1000 drawable at 60 Hz. All 2,159 submitted frames produced both GPU completion and display timestamps. The 2 ms draw and 16.7 ms presentation limits passed in each scene. The globe and transition exceeded 8 ms GPU p95 in every run. [First run, 718 frames](measurements/m3-macos27-20261201/foreground-9ec14e8/run-1.json.gz) · [Second run, 718 frames](measurements/m3-macos27-20261201/foreground-9ec14e8/run-2.json.gz) · [Third run, 723 frames](measurements/m3-macos27-20261201/foreground-9ec14e8/run-3.json.gz)
+
+| Scene | GPU p95 range | Main-thread draw p95 range | Display interval p99 range |
+| --- | ---: | ---: | ---: |
+| Globe | 8.519–10.671 ms | 1.199–1.262 ms | 16.66704–16.66725 ms |
+| Star map | 3.478–4.461 ms | 1.418–1.556 ms | 16.66704–16.66721 ms |
+| Transition | 10.115–12.675 ms | 0.739–0.790 ms | 16.66700–16.66725 ms |
+
+Star-map draw p95 exceeded the previous three-run maximum of 1.45 ms twice. A separate interleaved comparison ran the earlier signed app, the candidate twice, then the earlier app again. The candidate recorded 1.305 and 1.352 ms on the star-map main thread, and both controls were above 1.42 ms. Transition GPU p95 varied substantially across these four runs. All four recordings had complete presentation timestamps. [First control](measurements/m3-macos27-20261201/foreground-9ec14e8/pair-1-baseline.json.gz) · [First candidate](measurements/m3-macos27-20261201/foreground-9ec14e8/pair-2-candidate.json.gz) · [Second candidate](measurements/m3-macos27-20261201/foreground-9ec14e8/pair-3-candidate.json.gz) · [Final control](measurements/m3-macos27-20261201/foreground-9ec14e8/pair-4-baseline.json.gz)
+
+| Run order | Globe GPU p95 | Star map GPU p95 | Transition GPU p95 |
+| --- | ---: | ---: | ---: |
+| Control | 11.874 ms | 5.605 ms | 14.075 ms |
+| Candidate | 10.462 ms | 5.247 ms | 13.615 ms |
+| Candidate | 10.378 ms | 3.846 ms | 10.038 ms |
+| Control | 12.169 ms | 5.738 ms | 13.806 ms |
+
+`RenderSnapshotTests.testRenderReferenceScenes` passed all 11 checked-in reference images. `testDenseGlobeMaterialTablePreservesStrokeOrderUpTo256Rows` verified compact stroke order, direction flags and fallback at 257 materials. All 231 scenes in `RenderImageAudit` passed against the original 4× forward renderer. The largest outlier fraction was 0.3085% and the largest mean absolute channel difference was 0.086235 or less. The raw comparison records the checkout parent before the source commit. The per-file hashes match the committed renderer and the foreground build. [Per-case results](measurements/m3-macos27-20261201/foreground-9ec14e8/image-errors.json.gz)
+
+The hosted macOS 26.7.2 comparison also passed 231/231 on a paravirtualized GPU. Each renderer source hash matched the M3 build. Its largest outlier fraction was 0.288375% and its largest mean absolute channel difference was 0.07400125. [Hosted comparison job](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46615667549/job/142531975628) · [Hosted per-case data](measurements/macos26-46615667549/image-errors.json.gz)
+
+In `9d48d04`, High uses the original bloom grids whenever halving would omit a source row or column. At 1600×1000 both source grids halve exactly and use the same filters as the timed build. `testHighBloomPreservesCenterLineWhileResizing` exercised seven consecutive drawable sizes on M3, including 1606×1000 and 1×1. The five rendering tests passed, as did all 231 comparisons with the original forward renderer. The foreground timings above were collected on `9ec14e8`. [Rendering tests](measurements/m3-macos27-20261201/bloom-resize-9d48d04/tests.txt) · [Per-case image data](measurements/m3-macos27-20261201/bloom-resize-9d48d04/image-errors.json.gz)
+
+## Dense-route material trial on Apple M3, 1 December 2026
+
+A local candidate cached premultiplied stroke colors in a texture for the stationary globe and estimated the remaining color behind samples that reached the dense globe route layer limit. It used the same 1600×1000 High configuration, 4× MSAA, two bloom levels, labels, 100,000 flows and 5,000 globe routes. All 2,171 submitted draws completed and presented in three foreground runs. Each completed draw reported the High workload. The app verified window focus at every workload update. The globe and transition still exceed the 8 ms GPU budget. [Build fingerprints and individual run summaries](measurements/m3-macos27-20261201/foreground-material-trial/summary.json) · [Exact candidate patch against `39e6e2a`, gzip](measurements/m3-macos27-20261201/foreground-material-trial/candidate.patch.gz)
+
+| Scene | GPU p95 range | Main draw p95 range | Presented interval p99 range |
+| --- | ---: | ---: | ---: |
+| Globe | 9.894–10.201 ms | 1.075–1.313 ms | 16.66721 ms |
+| Star map | 3.736–4.878 ms | 1.251–1.335 ms | 16.66700–16.66717 ms |
+| Transition | 11.534–12.294 ms | 0.745–0.871 ms | 16.66700–16.66729 ms |
+
+`RenderSnapshotTests.testRenderReferenceScenes` passed the 11 checked-in references. `RenderImageAudit` passed all 231 comparisons against the original forward renderer. The largest fraction of pixels exceeding two channel levels was 0.0415625%. The largest mean absolute channel difference was 0.050637. [Individual image errors, gzip](measurements/m3-macos27-20261201/foreground-material-trial/image-errors.json.gz) · [724 foreground samples, gzip](measurements/m3-macos27-20261201/foreground-material-trial/run-1.json.gz) · [723 foreground samples, gzip](measurements/m3-macos27-20261201/foreground-material-trial/run-2.json.gz) · [724 foreground samples, gzip](measurements/m3-macos27-20261201/foreground-material-trial/run-3.json.gz)
+
+## Foreground presentation on Apple M3, 1 December 2026
+
+Commit `3f8a67f` assigns stable curve slots to places as their traffic rankings change. An independently rebuilt app ran the 100,000-flow stress workload on the M3 at 60 Hz with a 1600×1000 drawable. Each of 720 completed GPU draws recorded a four-sample scene texture, two bloom layers, enabled labels, 5,000 installed globe routes and 3,000 installed star links. Every draw produced a system presentation timestamp. The window remained active, visible and frontmost for all 113 updates. Low Power Mode was off and the thermal state was nominal. [Raw frames](measurements/m3-macos27-20261201/foreground-3f8a67f/samples.json) · [Workload and percentiles](measurements/m3-macos27-20261201/foreground-3f8a67f/summary.json) · [Source and signed binary hashes](measurements/m3-macos27-20261201/foreground-3f8a67f/build.json)
+
+| Scene | Frames | Main draw p95 | GPU p95 | Presented interval p99 |
+|---|---:|---:|---:|---:|
+| Globe | 229 | 1.19 ms | 11.16 ms | 16.66704 ms |
+| Star map | 349 | 1.44 ms | 4.96 ms | 16.66712 ms |
+| Transition | 142 | 0.74 ms | 11.90 ms | 16.66704 ms |
+
+Two additional foreground runs of the same signed app presented every submitted frame (717/717 and 716/716). Globe GPU p95 was 11.16 and 11.08 ms. Transition GPU p95 was 12.43 and 11.49 ms. The slowest scene in either run had a main-thread p95 of 1.45 ms and an interval p99 of 16.66734 ms or less. Each repeated run used the same per-draw High checks. [Repeat summaries](measurements/m3-macos27-20261201/foreground-3f8a67f/repeats.json) · [First raw recording, gzip](measurements/m3-macos27-20261201/foreground-3f8a67f/repeat-a.json.gz) · [Second raw recording, gzip](measurements/m3-macos27-20261201/foreground-3f8a67f/repeat-b.json.gz)
+
+The public renderer passed 231 image comparisons against the original native 4× forward renderer using the Rust stress scene. The comparisons covered animation time, traffic direction, globe and star zoom, rotation, and both transition directions. At most 0.034625% of pixels differed by more than two channel levels, within the 0.5% limit. [Per-image differences](measurements/m3-macos27-20261201/foreground-3f8a67f/image-errors.json)
+
+The reproducible comparison builds the forward renderer and its earth texture from `bcec25d` alongside the candidate. On the M3, all 231 comparisons at `1d62921` passed. The largest mean absolute channel difference was 0.050637 on the 0–255 scale. Each case records both error metrics, and the report includes the source hashes and camera settings. The native snapshots workflow runs the same comparison and uploads `cases.json`. [M3 comparison report](measurements/m3-macos27-20261201/foreground-3f8a67f/forward-comparison.json)
+
+All three scenes met the 2 ms main-thread and 16.7 ms presentation budgets. The globe and transition exceeded the 8 ms GPU budget. The previous 724-frame run on `27d85cb` measured GPU p95 at 11.28 ms for the globe, 3.68 ms for the star map and 11.38 ms for transitions. [Previous frames](measurements/m3-macos27-20261201/foreground-27d85cb/samples.json) · [Previous percentiles](measurements/m3-macos27-20261201/foreground-27d85cb/summary.json) · [Previous build](measurements/m3-macos27-20261201/foreground-27d85cb/build.json)
+
+A Release-optimized AppKit window ran the production Metal surface and Rust engine for 12 seconds. High quality used 4× MSAA, both bloom layers and labels on a 1600×1000 drawable at 60 Hz. All 114 workload updates reported 100,000 flows, 5,000 routes and an active, visible, key window belonging to the frontmost process. All 723 submitted frames produced a GPU completion and a drawable presentation timestamp. This experiment used the scalar glyph-outline filter. [Raw timestamps](measurements/m3-macos27-20261201/foreground-stencil/samples.json) · [Distributions and foreground checks](measurements/m3-macos27-20261201/foreground-stencil/summary.json) · [Source and binary hashes](measurements/m3-macos27-20261201/foreground-stencil/inputs.json)
+
+| Scene | Frames | Main draw p95 | GPU p95 | Presented interval p99 |
+|---|---:|---:|---:|---:|
+| Globe | 230 | 1.51 ms | 11.19 ms | 16.66704 ms |
+| Star map | 350 | 3.31 ms | 4.85 ms | 16.66700 ms |
+| Transition | 143 | 0.92 ms | 12.27 ms | 16.66712 ms |
+
+The frame interval passed in all three scenes. Globe and transition GPU time and star-map main-thread draw time exceeded their budgets. The draw timer sums work on the main thread across drawable request and delivery. The interval uses consecutive system-reported presentation timestamps. In this recording, `acquisitionMs` covers main-thread request overhead. The independent image comparison against the original 4× renderer also covered dense transitions at blend 0.25 and 0.75 and the dense star map. Their outlier fractions were 0.0012%, 0.1459% and 0.1473% against the existing 0.5% limit. [Per-image measurements](measurements/m3-macos27-20261201/foreground-stencil/dense-image-errors.json)
+
 ## Resident engine and CPU frame publication on Apple M3, 1 December 2026
 
 The engine groups 64 adjacent flows for maintenance. A group whose rates have decayed to zero sleeps until its earliest timeout or parser deadline. A packet or swap removal wakes the affected group. A DNS update rescans the flow table. Rule evaluation and ordered one-second totals keep their existing schedule. The frame publisher reads the current counters and adds traffic in the original order. A bounded per-flow hint can reuse routing and display metadata while the row revision and search are unchanged. Historical windows cache a compact active-count index and validate it after route removal.
@@ -56,7 +181,37 @@ python3 scripts/measure-cpu.py compare build/perf/baseline build/perf/candidate 
 
 The comparison runs baseline, candidate, candidate, baseline. Each fresh process maintains 100,000 UDP flows for 720 individually timed calls to `advance`. Each call follows 1,000 rotating packet updates. The frame benchmarks use the actual publisher and update 5,000 of 100,000 resident flows between timed publications. For each Criterion workload the JSON records the iteration count and elapsed nanoseconds for each sample. Divide elapsed time by iterations for a sample mean. The report also records source and binary hashes and system-wide swap-in counters.
 
-On a Mac with an active display and the project build tools installed, run the following from the checkout. The display test opens a 1600×1000-pixel stress window for twelve seconds, polls new synthetic engine frames, switches to stars at 2.5 seconds, and returns to the globe at 9.5 seconds. The default test build uses optimized Swift and Rust in the Release configuration and enables test introspection and the existing snapshot test helpers. The isolated ad-hoc XCTest host disables hardened runtime so it can load the test bundle. The renderer requests High quality with labels and bloom. The output includes actual drawable timestamps, GPU command-buffer execution times, main-thread draw times and first-presentation age for each observed engine sequence. The draw timer includes drawable acquisition. Interval percentiles include missed refreshes. The synthetic timing starts at engine production. A capture-to-screen acceptance test also needs a timestamp from the capture source.
+To reproduce the 231 image comparisons, use a Metal-capable Mac and a checkout containing commit `bcec25d`. The script uses one synthetic stress frame for both renderers and writes a new JSON report. Its exit status checks the case count and both image thresholds.
+
+```sh
+make xcframework
+python3 scripts/compare-render-images.py build/perf/image-errors.json
+```
+
+### Measure a public Universal Release
+
+Use the published tag that includes the presentation benchmark and the measurement script from that tag. The 0.0.2 binary predates the entry point. Download its successor’s Universal app archive and checksum manifest into a fresh directory. These commands check the archive digest, extract the signed app and run its explicit synthetic benchmark on the unlocked display. Set `version` to the tag being validated.
+
+```sh
+results=$(mktemp -d)
+asset="NetGlobe-$version-macOS-universal.zip"
+gh release download "$version" --repo FLAMINGOFF/Real-time-Network-Traffic-Visualization \
+  --pattern "$asset" --pattern SHA256SUMS.txt --dir "$results"
+(cd "$results" && awk -v file="$asset" '$2 == file { print; found++ } END { if (found != 1) exit 1 }' \
+  SHA256SUMS.txt > app.sha256 && shasum -a 256 -c app.sha256)
+ditto -x -k "$results/$asset" "$results/unpacked"
+codesign --verify --strict --deep --all-architectures "$results/unpacked/NetGlobe.app"
+python3 scripts/measure-presentation.py foreground "$results/unpacked/NetGlobe.app" \
+  "$results/foreground" --quality high
+```
+
+The script launches the shipped executable with `--measure-presentation` as its sole argument. This opens a standard 1600 × 1000 benchmark window and runs the built-in synthetic stress source in a private temporary directory. The report contains timing, synthetic sequence numbers, render settings and counts. The normal application opens through its usual entry point. Keep the benchmark window frontmost for the full run. The results directory retains `samples.json`, `summary.json` and the app log even when the High budget check returns failure. A release validation should record the tag and verified archive SHA-256 next to those results.
+
+A local Universal Release built with optimization and with both DEBUG and testability disabled verified the entry point after ad-hoc signing and ZIP extraction. All 725 draws returned GPU times and 721 returned presentation timestamps. The star-map draws numbered 287–290 lacked display timestamps. The strict checker reported these four missing presentations and the High GPU overruns on globe and transition. The packaged smoke produced timings for all three scenes. Post-publication acceptance uses the separately downloaded, verified tag. [Raw frames](measurements/m3-macos27-20261202/release-presentation-entry/release-smoke.json.gz) · [Build, hashes and per-scene sample counts](measurements/m3-macos27-20261202/release-presentation-entry/summary.json)
+
+For a local build, `make CONFIGURATION=Release app` produces the application with the same entry point. The `display` test-host measurement below uses a testable build.
+
+The foreground command verifies app activation, key-window status, the system’s frontmost process and 100,000 active flows with 5,000 routes. It switches from globe to stars at 2.5 seconds and back at 9.5 seconds. It writes the raw samples and summary to a new results directory, then checks all three budgets per scene. Main draw time includes work on the UI thread before and after the drawable request. The separate acquisition measurement covers the elapsed wait through delivery. Actual presentation intervals include missed refreshes. Synthetic frame age starts when the engine produces the frame. The XCTest entry point uses the same workload and sample collector.
 
 ```sh
 python3 scripts/measure-presentation.py display

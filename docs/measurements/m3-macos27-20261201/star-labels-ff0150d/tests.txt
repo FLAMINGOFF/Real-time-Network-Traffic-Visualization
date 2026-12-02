@@ -1,0 +1,10 @@
+NetGlobeTests.RenderSnapshotTests
+ff0150d2295cf0c7b85e87110a20f460c628639a
+Apple M3 / macOS 27.2
+testDenseGlobeMaterialTablePreservesStrokeOrderUpTo256Rows passed (0.013 seconds)
+testHighBloomPreservesCenterLineWhileResizing passed (0.032 seconds)
+testPreparedStarLabelMatchesSynchronousRenderingAndRejectsOtherScales passed (0.114 seconds)
+testRealMetalRenderingProducesAnImage passed (0.047 seconds)
+testRenderReferenceScenes passed (0.528 seconds)
+testTrafficRankingDoesNotInvalidateGlobeCurveSlots passed (0.001 seconds)
+6 tests, 0 failures

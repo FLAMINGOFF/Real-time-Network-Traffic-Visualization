@@ -1,0 +1,35 @@
+[
+  {
+    "blend" : 0.25,
+    "height" : 1000,
+    "meanAbsoluteChannelError" : 0.01088453125,
+    "outlierCount" : 19,
+    "outlierFraction" : 1.1875e-05,
+    "reverseLayers" : 17,
+    "samples" : 4,
+    "scene" : "dense-transition-025",
+    "width" : 1600
+  },
+  {
+    "blend" : 0.75,
+    "height" : 1000,
+    "meanAbsoluteChannelError" : 0.0155565625,
+    "outlierCount" : 2334,
+    "outlierFraction" : 0.00145875,
+    "reverseLayers" : 17,
+    "samples" : 4,
+    "scene" : "dense-transition-075",
+    "width" : 1600
+  },
+  {
+    "blend" : 1,
+    "height" : 1000,
+    "meanAbsoluteChannelError" : 0.0104565625,
+    "outlierCount" : 2357,
+    "outlierFraction" : 0.001473125,
+    "reverseLayers" : 6,
+    "samples" : 4,
+    "scene" : "dense-stars",
+    "width" : 1600
+  }
+]
