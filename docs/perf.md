@@ -13,6 +13,12 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
 
+## Native startup phases on Apple M3, 2 December 2026
+
+The verified public 0.0.2 archive measured 2,890 / 2,043 / 3,398 ms from spawn to its reported presentation after three independent disk-cache purges. These samples identify the shipping baseline. The public binary predates phase tracing. [Archive digest, procedure and raw times](https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/blob/b87ef49/docs/measurements/m3-macos27-20261202/public-0.0.2-cold-launch.json)
+
+Separate native fixtures exercised startup paths that the demo does not normally need. A synthetic demo opened its bundled country MMDB on the engine worker in 4.826 ms. Creating an isolated local store took 3.019 ms to open SQLite, 10.699 ms to run the initial migration and 4.000 ms to read the time-zone table. Reopening that store with a saved city took 2.414 ms for SQLite and 1.717 ms for the city table. The existing schema skipped migration. The intervals nest inside engine creation or worker startup. The three fixture processes did not run the macOS window. [Raw interval pairs](measurements/m3-macos27-20261202/startup/rust-startup-fixtures.json)
+
 ## Screen-space route detail on Apple M3, 2 December 2026
 
 Three independent foreground launches measured source `1685661` on an 8 GiB M3 running macOS 27.2. Every frame contained the 100,000-flow workload. Every completed draw reported 5,000 globe routes, 3,000 star links, four scene samples, two bloom layers, enabled labels and a configured 64-segment curve. The normal app window presented all 716, 721 and 718 submitted frames respectively at 1600 × 1000 on the 60 Hz display. Low Power Mode was off and the reported thermal state was nominal throughout.
