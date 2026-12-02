@@ -1,0 +1,10 @@
+Apple M3, macOS 27.2 (26B123), arm64 Release with testability, 2026-12-02.
+NetGlobeTests/AdaptiveRenderQualityTests and NetGlobeTests/RenderSnapshotTests/testRenderReferenceScenes
+11 checked-in PNG references, <=0.5% pixels outside two levels, mean channel error <=0.5.
+
+Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testAnIsolatedMissAndStaleOrUnpresentedFramesDoNotTriggerADowngrade]' passed (0.024 seconds).
+Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testDisplayBudgetScalesAtThirtyHzAndLowPowerDoesNotLearn]' passed (0.002 seconds).
+Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testFixedQualityAndHardwareThermalAndPausePolicies]' passed (0.004 seconds).
+Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testOverBudgetGPUOrDisplayDowngradesOneStepAfterAFullWindow]' passed (0.002 seconds).
+Test Case '-[NetGlobeTests.AdaptiveRenderQualityTests testRecoveryRequiresThirtyConsecutiveHeadroomWindowsAndCannotExceedDisplayCeiling]' passed (0.002 seconds).
+Test Case '-[NetGlobeTests.RenderSnapshotTests testRenderReferenceScenes]' passed (1.661 seconds).

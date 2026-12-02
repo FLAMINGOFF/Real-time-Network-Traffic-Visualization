@@ -5,9 +5,32 @@
   @MainActor enum PresentationBenchmark {
     struct BenchmarkError: Error, CustomStringConvertible { let description: String }
 
-    static let expectedWorkload = GlobeSurface.RenderWorkload(
-      sceneSamples: 4, bloomLayers: 2, configuredArcSegments: 64, labelsEnabled: true,
-      installedGlobeRoutes: 5_000, installedStarLinks: 3_000)
+    enum Profile: String {
+      case high, medium, low, low30, auto
+
+      var preference: String { self == .low30 ? "low" : rawValue }
+
+      func matches(_ row: DrawSample) -> Bool {
+        guard let workload = row.workload, let detail = row.detail else { return false }
+        let tier = detail.tier
+        switch self {
+        case .high: guard tier == .high120 || tier == .high60 else { return false }
+        case .medium: guard tier == .medium60 else { return false }
+        case .low: guard tier == .low60 else { return false }
+        case .low30: guard tier == .low30 else { return false }
+        case .auto: break
+        }
+        let limit = tier >= .low60 ? 2_000 : 5_000
+        let links = min(limit, 3_000)
+        return workload.sceneSamples == tier.samples && workload.bloomLayers == tier.bloom
+          && workload.configuredArcSegments == tier.segments && workload.labelsEnabled
+          && workload.installedGlobeRoutes == 5_000 && workload.installedStarLinks == 3_000
+          && detail.fps == tier.fps && (detail.globeRoutes == 0 || detail.globeRoutes == limit)
+          && (detail.starLinks == 0 || detail.starLinks == links)
+          && (row.blend != 0 || detail.globeRoutes == limit)
+          && (row.blend != 1 || detail.starLinks == links)
+      }
+    }
 
     static var ownApplicationIsFrontmost: Bool {
       NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -38,8 +61,13 @@
           }
           let dir = URL(fileURLWithPath: path, isDirectory: true)
           do {
+            let name = ProcessInfo.processInfo.environment["NETGLOBE_BENCH_QUALITY"] ?? "high"
+            guard let profile = Profile(rawValue: name) else {
+              throw BenchmarkError(description: "Unknown benchmark quality")
+            }
             _ = try await run(
-              output: dir.appendingPathComponent("samples.json"), requireForeground: true)
+              output: dir.appendingPathComponent("samples.json"), requireForeground: true,
+              profile: profile)
           } catch {
             let message = Data((String(describing: error) + "\n").utf8)
             FileHandle.standardError.write(message)
@@ -49,7 +77,9 @@
       }
     }
 
-    static func run(output: URL, requireForeground: Bool) async throws -> DrawableRun {
+    static func run(output: URL, requireForeground: Bool, profile: Profile = .high) async throws
+      -> DrawableRun
+    {
       guard let screen = NSScreen.main, let device = MTLCreateSystemDefaultDevice() else {
         throw BenchmarkError(description: "A visible desktop and Metal device are required.")
       }
@@ -71,6 +101,9 @@
         for host in hostWindows { host.orderOut(nil) }
       }
       let renderer = GlobeSurface(frame: rect, device: device)
+      renderer.benchmarkLowPower = profile == .low30
+      var windows: [AdaptiveRenderQuality.Window] = []
+      renderer.qualityWindowObserver = { windows.append($0) }
       await renderer.waitForRenderer()
       defer {
         renderer.isPaused = true
@@ -123,7 +156,7 @@
         renderer.update(
           frame: frame, selection: nil, hidden: [], focused: nil, search: "", stars: false,
           paused: false, reduced: false, autoRotate: false, alternate: false, reset: 1,
-          home: nil, quality: "high", bloom: true, labels: true)
+          home: nil, quality: profile.preference, bloom: true, labels: true)
         var foregroundDraws = 0
         renderer.timingObserver = { [weak renderer] event in
           switch event {
@@ -133,6 +166,7 @@
             }
             draws[id] = DrawSample(
               id: id, sequence: seq, blend: blend, workload: renderer?.benchmarkWorkload,
+              detail: renderer?.benchmarkDetail,
               drawMs: seconds * 1000,
               acquisitionMs: acquisition * 1000)
           case .gpu(let id, let seconds):
@@ -155,7 +189,8 @@
         var sheets = 0
         var regular = 0
         var allWorkloadsMatch = true
-        while CACurrentMediaTime() - started < 12 {
+        let duration = profile == .auto ? 50.0 : 12.0
+        while CACurrentMediaTime() - started < duration {
           updates += 1
           if NSApp.isActive { active += 1 }
           if window.isKeyWindow { key += 1 }
@@ -168,12 +203,18 @@
           allWorkloadsMatch =
             allWorkloadsMatch && frame.active == 100_000 && frame.routes.count == 5_000
           producer[frame.sequence] = frame.timeUs
-          let stars = (2.5..<9.5).contains(CACurrentMediaTime() - started)
+          let elapsed = CACurrentMediaTime() - started
+          // Exercise dense transitions, then leave a 30-window stable star-map interval for recovery.
+          let stars =
+            profile == .auto
+            ? ((2.5..<4).contains(elapsed) || (5.5..<7).contains(elapsed)
+              || (8.5..<47.5).contains(elapsed))
+            : (2.5..<9.5).contains(elapsed)
           let updateStart = CACurrentMediaTime()
           renderer.update(
             frame: frame, selection: nil, hidden: [], focused: nil, search: "", stars: stars,
             paused: false, reduced: false, autoRotate: false, alternate: false, reset: 1,
-            home: nil, quality: "high", bloom: true, labels: true)
+            home: nil, quality: profile.preference, bloom: true, labels: true)
           if frame.sequence != lastSequence {
             sceneUpdateMs.append((CACurrentMediaTime() - updateStart) * 1000)
             lastSequence = frame.sequence
@@ -200,7 +241,8 @@
           && sheets == 0 && regular == updates && foregroundDraws == draws.count && updates > 0
           && !draws.isEmpty
         let raw = DrawableRun(
-          gpu: device.name, drawableWidth: Int(renderer.drawableSize.width),
+          quality: profile.rawValue, qualityWindows: windows, gpu: device.name,
+          drawableWidth: Int(renderer.drawableSize.width),
           drawableHeight: Int(renderer.drawableSize.height),
           displayWidth: Int(screen.frame.width * scale),
           displayHeight: Int(screen.frame.height * scale),
@@ -221,9 +263,9 @@
           throw BenchmarkError(
             description: "Foreground or workload precondition failed; raw samples preserved.")
         }
-        guard !samples.isEmpty, samples.allSatisfy({ $0.workload == expectedWorkload }) else {
+        guard !samples.isEmpty, samples.allSatisfy(profile.matches) else {
           throw BenchmarkError(
-            description: "Incomplete High workload on a draw. Raw samples preserved.")
+            description: "Incomplete requested workload on a draw. Raw samples preserved.")
         }
         return raw
       } catch {
@@ -236,6 +278,7 @@
     let id, sequence: UInt64
     let blend: Float
     var workload: GlobeSurface.RenderWorkload?
+    var detail: GlobeSurface.DrawDetail?
     let drawMs, acquisitionMs: Double
     var gpuMs, presented, syntheticAgeMs: Double?
   }
@@ -245,6 +288,8 @@
       let activeUpdates, keyUpdates, frontmostUpdates, visibleUpdates: Int
       let withSheetOrModal, regularUpdates, drawsActiveKeyVisible: Int
     }
+    let quality: String
+    let qualityWindows: [AdaptiveRenderQuality.Window]
     let gpu: String
     let drawableWidth, drawableHeight, displayWidth, displayHeight, displayHz: Int
     let lowPowerMode: Bool

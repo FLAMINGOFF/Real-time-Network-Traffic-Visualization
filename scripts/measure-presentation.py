@@ -132,7 +132,7 @@ def display(xctestrun, configuration):
         marker.unlink()
 
 
-def foreground(app, output):
+def foreground(app, output, quality="high"):
     """Launch the actual benchmark-enabled .app with LaunchServices in its own foreground window."""
     output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix="netglobe-presentation.", dir="/private/tmp") as work:
@@ -146,7 +146,8 @@ def foreground(app, output):
         stderr.touch()
         opened = subprocess.run(
             ["open", "-n", "-W", "--stderr", str(stderr), "--env",
-             f"NETGLOBE_BENCH_OUTPUT={results}", str(staged_app), "--args", "--measure-presentation"])
+             f"NETGLOBE_BENCH_OUTPUT={results}", "--env", f"NETGLOBE_BENCH_QUALITY={quality}",
+             str(staged_app), "--args", "--measure-presentation"])
         for name in ("samples.json", "failure.txt", "app.log"):
             if (results / name).exists():
                 (output / name).write_bytes((results / name).read_bytes())
@@ -163,7 +164,13 @@ def foreground(app, output):
     summary = summarize(raw)
     (output / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
-    check_display_budgets(summary)
+    if raw.get("quality", "high") != quality:
+        raise RuntimeError("The measured binary did not select the requested quality")
+    if quality == "high":
+        check_display_budgets(summary)
+    elif any(summary[key] != len(raw["samples"])
+             for key in ("completedGpuSamples", "presentedDrawables")):
+        raise RuntimeError("Incomplete GPU or presentation samples for the selected quality")
 
 
 def launch(app, samples):
@@ -216,6 +223,8 @@ if __name__ == "__main__":
                       help="Return failure if any High-quality display budget or sample check fails")
     fg = sub.add_parser("foreground", help="Run the benchmark-enabled native app without XCTest")
     fg.add_argument("app", type=Path)
+    fg.add_argument("--quality", choices=("auto", "high", "medium", "low", "low30"), default="high",
+                    help="low30 exercises the production low-power cap without changing system settings")
     fg.add_argument("output", type=Path, help="New results directory")
     cold = sub.add_parser("launch")
     cold.add_argument("app", type=Path)
@@ -224,7 +233,7 @@ if __name__ == "__main__":
     if args.command == "display":
         display(args.xctestrun, args.configuration)
     elif args.command == "foreground":
-        foreground(args.app, args.output)
+        foreground(args.app, args.output, args.quality)
     elif args.command == "summarize":
         summary = summarize(json.loads(args.raw.read_text()))
         print(json.dumps(summary, indent=2))
