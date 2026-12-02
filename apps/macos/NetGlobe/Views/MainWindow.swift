@@ -40,7 +40,7 @@ struct MainWindow: View {
       }
       GeometryReader { geometry in
         HStack(spacing: 0) {
-          sidebar.frame(width: 228)
+          Group { if model.started { sidebar } else { Color.clear } }.frame(width: 228)
           Divider()
           ZStack(alignment: .trailing) {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -55,52 +55,55 @@ struct MainWindow: View {
         }
       }
       Divider()
-      ActivityBar(model: model).frame(height: 64)
+      Group { if model.started { ActivityBar(model: model) } else { Color.clear } }.frame(
+        height: 64)
     }
     .toolbar {
-      ToolbarItem(placement: .navigation) {
-        Menu {
-          Button("Synthetic demo") { model.activate(.demo("demo")) }
-          Button("Demo with alerts") { model.activate(.demo("alerts")) }
-          Button("Open capture…") { model.chooseReplay() }
-          Divider()
-          Button("Capture with Terminal…") { model.startTerminalCapture() }
-            .accessibilityIdentifier("startTerminalCapture")
-          Button("Local capture") {
-            model.helper.refresh()
-            if model.helper.canAuthenticate && model.helper.status == .enabled {
-              model.activate(.helper)
-            } else {
-              openSettings()
+      if model.started {
+        ToolbarItem(placement: .navigation) {
+          Menu {
+            Button("Synthetic demo") { model.activate(.demo("demo")) }
+            Button("Demo with alerts") { model.activate(.demo("alerts")) }
+            Button("Open capture…") { model.chooseReplay() }
+            Divider()
+            Button("Capture with Terminal…") { model.startTerminalCapture() }
+              .accessibilityIdentifier("startTerminalCapture")
+            Button("Local capture") {
+              model.helper.refresh()
+              if model.helper.canAuthenticate && model.helper.status == .enabled {
+                model.activate(.helper)
+              } else {
+                openSettings()
+              }
             }
+            #if DEBUG
+              Button("Development capture helper") { model.activate(.devHelper) }
+            #endif
+          } label: {
+            Label(model.source.title, systemImage: "waveform.path.ecg")
           }
-          #if DEBUG
-            Button("Development capture helper") { model.activate(.devHelper) }
-          #endif
-        } label: {
-          Label(model.source.title, systemImage: "waveform.path.ecg")
         }
-      }
-      ToolbarItemGroup {
-        Picker("View", selection: $model.tab) {
-          ForEach(WorkspaceTab.allCases, id: \.self) { tab in Text(tab.title).tag(tab) }
-        }.pickerStyle(.segmented).accessibilityIdentifier("viewPicker")
-        Picker("Time window", selection: $model.window) {
-          Text("Now").tag("live")
-          Text("5 min").tag("5m")
-          Text("1 hour").tag("1h")
-        }.fixedSize()
-        Button {
-          model.animationPaused.toggle()
-        } label: {
-          Image(systemName: model.animationPaused ? "play.fill" : "pause.fill")
-        }.accessibilityLabel("Pause or resume animation")
-        Button {
-          model.inspectorVisible.toggle()
-        } label: {
-          Image(systemName: "sidebar.right")
+        ToolbarItemGroup {
+          Picker("View", selection: $model.tab) {
+            ForEach(WorkspaceTab.allCases, id: \.self) { tab in Text(tab.title).tag(tab) }
+          }.pickerStyle(.segmented).accessibilityIdentifier("viewPicker")
+          Picker("Time window", selection: $model.window) {
+            Text("Now").tag("live")
+            Text("5 min").tag("5m")
+            Text("1 hour").tag("1h")
+          }.fixedSize()
+          Button {
+            model.animationPaused.toggle()
+          } label: {
+            Image(systemName: model.animationPaused ? "play.fill" : "pause.fill")
+          }.accessibilityLabel("Pause or resume animation")
+          Button {
+            model.inspectorVisible.toggle()
+          } label: {
+            Image(systemName: "sidebar.right")
+          }
+          .accessibilityLabel("Toggle inspector")
         }
-        .accessibilityLabel("Toggle inspector")
       }
     }
     .background {
@@ -225,7 +228,9 @@ struct MainWindow: View {
         GlobeView(
           model: model, reducedMotion: reduced, autoRotate: autoRotate, alternate: alternate,
           quality: quality, contrast: contrast == .increased, bloom: bloom, labels: labels,
-          home: CityCatalog.coordinate(for: homeCity), hover: $hover, renderError: $renderError)
+          home: model.cities.first { $0.id == homeCity }.map {
+            Coordinate(latitude: $0.lat, longitude: $0.lon)
+          }, hover: $hover, renderError: $renderError)
         if let renderError {
           ContentUnavailableView(
             "Globe unavailable", systemImage: "globe", description: Text(verbatim: renderError))

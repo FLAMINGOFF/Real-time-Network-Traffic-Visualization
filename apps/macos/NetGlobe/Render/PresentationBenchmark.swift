@@ -71,6 +71,7 @@
         for host in hostWindows { host.orderOut(nil) }
       }
       let renderer = GlobeSurface(frame: rect, device: device)
+      await renderer.waitForRenderer()
       defer {
         renderer.isPaused = true
         renderer.timingObserver = nil

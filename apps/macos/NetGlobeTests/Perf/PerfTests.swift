@@ -64,6 +64,7 @@ final class PerfTests: XCTestCase {
     let frame = try await stressFrame(engine)
     await engine.close()
     let renderer = GlobeSurface(frame: .zero, device: device)
+    await renderer.waitForRenderer()
     XCTAssertNil(renderer.failure)
     renderer.isPaused = true
     return (renderer, frame)

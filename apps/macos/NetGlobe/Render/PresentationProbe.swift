@@ -8,6 +8,12 @@ import QuartzCore
   static let app = OSSignposter(subsystem: "io.github.flamingoff.netglobe", category: "app")
   private(set) static var launch: OSSignpostIntervalState?
   private(set) static var wallMinusMedia = 0.0
+  private(set) static var sawTraffic = false
+  static func firstTraffic(at time: Double) {
+    guard !sawTraffic else { return }
+    sawTraffic = true
+    LaunchStage.point("first_data_sequence_presented", at: time + wallMinusMedia)
+  }
   private(set) static var sawGlobe = false
   static func firstGlobe(at time: Double) {
     guard !sawGlobe, time > 0 else { return }

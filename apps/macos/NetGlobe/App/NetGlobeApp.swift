@@ -65,6 +65,14 @@ struct NetGlobeApp: App {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "main")
           }
+        }
+        .task {
+          // A hidden window or a non-globe tab may never receive a drawable.
+          // Keep background/menu-bar sessions functional in that case.
+          guard !model.started else { return }
+          if model.tab == .globe || model.tab == .stars {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+          }
           model.begin()
         }
     }

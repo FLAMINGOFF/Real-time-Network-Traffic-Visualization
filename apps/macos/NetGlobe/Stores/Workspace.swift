@@ -40,6 +40,7 @@ final class Workspace {
   var inspectorVisible = true
   var cameraReset = 0
   var window = "live"
+  var cities: [City] = []
   var started = false
   @ObservationIgnored private var poller: Task<Void, Never>?
   @ObservationIgnored let presentation = PresentationProbe()
@@ -70,6 +71,9 @@ final class Workspace {
   func begin() {
     guard !started else { return }
     started = true
+    Task {
+      cities = await Task.detached(priority: .utility) { CityCatalog.load() }.value
+    }
     helper.refresh()
     var initial: TrafficSource =
       UserDefaults.standard.bool(forKey: "capture.preferLocal") && helper.canAuthenticate

@@ -71,7 +71,7 @@ struct HomeLocationPicker: View {
   var body: some View {
     Picker("Home location", selection: $city) {
       Text("Use source or time zone").tag("")
-      ForEach(CityCatalog.all) { city in
+      ForEach(model.cities) { city in
         Text(verbatim: city.name + " · " + city.country).tag(city.id)
       }
     }.onChange(of: city) { _, city in model.sendHome(city) }

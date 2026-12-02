@@ -2,6 +2,28 @@ import MetalKit
 import SwiftUI
 import simd
 
+// Metal publishes a fully initialized resource at completion. The older supported SDKs
+// lack Sendable annotations. Its sole consumer is the renderer on the main actor.
+private struct PreparedMetal<Resource>: @unchecked Sendable {
+  let value: Resource
+}
+
+@MainActor func prepareMetal<Resource>(
+  _ start: (@escaping @Sendable (Resource?, Error?) -> Void) -> Void
+) async throws -> Resource {
+  let prepared: PreparedMetal<Resource> = try await withCheckedThrowingContinuation {
+    continuation in
+    start { resource, error in
+      if let resource {
+        continuation.resume(returning: PreparedMetal(value: resource))
+      } else {
+        continuation.resume(throwing: error ?? CocoaError(.coderInvalidValue))
+      }
+    }
+  }
+  return prepared.value
+}
+
 private struct Uniforms {
   var rotation, lens, screen, options, starView: SIMD4<Float>
 }
@@ -50,8 +72,10 @@ struct GlobeView: NSViewRepresentable {
     let surface = GlobeSurface(frame: .zero, device: device)
     surface.onPick = { model.select($0) }
     surface.onHover = { hover = $0 }
-    if let failure = surface.failure {
-      Task { @MainActor in renderError = failure }
+    surface.onFirstDisplay = { model.begin() }
+    surface.onFailure = { message in
+      renderError = message
+      model.begin()
     }
     return surface
   }
@@ -223,7 +247,19 @@ final class GlobeSurface: MTKView {
   private var materialTable: MTLTexture?
   private var routeBuffer: MTLBuffer?
   private var pointBuffer: MTLBuffer?
-  var failure: String?
+  private(set) var failure: String? {
+    didSet { if let failure { onFailure?(failure) } }
+  }
+  var onFailure: ((String) -> Void)?
+  var onFirstDisplay: (() -> Void)?
+  private var preparation: Task<Void, Never>?
+  private var emptyGlobe: MTLRenderPipelineState?
+  private var submittedFirstGlobe = false
+  private var rendererReady = false
+
+  func waitForRenderer() async {
+    await preparation?.value
+  }
   var onPick: ((Selection?) -> Void)?
   var onHover: ((String) -> Void)?
   weak var probe: PresentationProbe?
@@ -251,6 +287,10 @@ final class GlobeSurface: MTKView {
     setAccessibilityLabel(String(localized: "Network globe"))
     setAccessibilityHelp(
       String(localized: "Use the Connections view for an accessible traffic table."))
+    preparation = Task { [weak self] in await self?.prepareRenderer(device) }
+  }
+
+  private func prepareRenderer(_ device: MTLDevice?) async {
     guard let device, let library = device.makeDefaultLibrary(),
       let map = Bundle.main.url(forResource: "earth-mask", withExtension: "png")
     else {
@@ -260,18 +300,29 @@ final class GlobeSurface: MTKView {
     do {
       commandQueue = device.makeCommandQueue()
       let mask = LaunchStage.begin("earth_mask_png")
-      texture = try MTKTextureLoader(device: device).newTexture(
-        URL: map,
-        options: [
-          .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft.rawValue,
-        ])
+      texture = try await prepareMetal { completion in
+        MTKTextureLoader(device: device).newTexture(
+          URL: map,
+          options: [
+            .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft.rawValue,
+          ], completionHandler: completion)
+      }
       LaunchStage.end(mask)
+      let first = MTLRenderPipelineDescriptor()
+      first.vertexFunction = library.makeFunction(name: "skyVertex")
+      first.fragmentFunction = library.makeFunction(name: "shadeReverseBackground")
+      first.colorAttachments[0].pixelFormat = colorPixelFormat
+      let bootstrap = LaunchStage.begin("empty_globe_pipeline")
+      emptyGlobe = try await prepareMetal { done in
+        device.makeRenderPipelineState(descriptor: first, completionHandler: done)
+      }
+      LaunchStage.end(bootstrap)
       let compilation = LaunchStage.begin("metal_pipelines")
       defer { LaunchStage.end(compilation) }
       func pipeline(
         _ vertex: String, _ fragment: String, samples: Int, blend: Bool,
         stencil: Bool = false, under: Bool = false
-      ) throws
+      ) async throws
         -> MTLRenderPipelineState
       {
         let p = MTLRenderPipelineDescriptor()
@@ -293,39 +344,45 @@ final class GlobeSurface: MTKView {
           attachment.sourceAlphaBlendFactor = .oneMinusDestinationAlpha
           attachment.destinationAlphaBlendFactor = .one
         }
-        return try device.makeRenderPipelineState(descriptor: p)
+        return try await prepareMetal { done in
+          device.makeRenderPipelineState(descriptor: p, completionHandler: done)
+        }
       }
       // The reverse pipelines use separate depth32Float and stencil8 attachments.
       let supportsRouteStencil =
         device.supportsFamily(.apple7) && device.supportsTextureSampleCount(4)
       if supportsRouteStencil,
         let shader = library.makeFunction(name: "shadeGlobeMaterials"),
-        let shade = try? device.makeComputePipelineState(function: shader),
-        let forward = try? pipeline(
+        let shade = try? await prepareMetal({ done in
+          device.makeComputePipelineState(function: shader, completionHandler: done)
+        }),
+        let forward = try? await pipeline(
           "globeMaterialVertex", "globeMaterialColor", samples: 4, blend: true),
-        let reverse = try? pipeline(
+        let reverse = try? await pipeline(
           "reverseGlobeMaterialVertex", "globeMaterialColor", samples: 4, blend: true,
           stencil: true, under: true)
       {
         materialPipelines = MaterialPipelines(shade: shade, forward: forward, reverse: reverse)
       }
       for count in [1, 4] where device.supportsTextureSampleCount(count) {
-        pipelines[count] = try Pipelines(
+        pipelines[count] = try await Pipelines(
           globe: pipeline("skyVertex", "skyFragment", samples: count, blend: false),
           cachedSky: pipeline("skyVertex", "loadSky", samples: count, blend: false),
           routes: pipeline("routeVertex", "routeFragment", samples: count, blend: true),
           links: pipeline("starLinkVertex", "routeFragment", samples: count, blend: true),
           points: pipeline("nodeVertex", "nodeFragment", samples: count, blend: true))
       }
-      stripPipelines = StripPipelines(device: device, library: library)
+      stripPipelines = await StripPipelines(device: device, library: library)
       guard let projection = library.makeFunction(name: "projectGlobeArcs") else {
         failure = String(localized: "Metal or map resources are unavailable.")
         return
       }
-      projectArcs = try device.makeComputePipelineState(function: projection)
-      skyCache = try SkyCache(device: device, library: library)
-      post = try GlobePostProcessing(device: device, library: library)
-      labelRenderer = try GlobeLabels(device: device, library: library)
+      projectArcs = try await prepareMetal { done in
+        device.makeComputePipelineState(function: projection, completionHandler: done)
+      }
+      skyCache = try await SkyCache(device: device, library: library)
+      post = try await GlobePostProcessing(device: device, library: library)
+      labelRenderer = try await GlobeLabels(device: device, library: library)
       let depth = MTLDepthStencilDescriptor()
       depth.depthCompareFunction = .always
       depth.isDepthWriteEnabled = true
@@ -343,20 +400,20 @@ final class GlobeSurface: MTKView {
         counted.frontFaceStencil = face
         counted.backFaceStencil = face
         if let stencil = device.makeDepthStencilState(descriptor: counted),
-          let seed = try? pipeline(
+          let seed = try? await pipeline(
             "skyVertex", "clearColorLoadGlobeDepth", samples: 4, blend: false, stencil: true),
-          let routes = try? pipeline(
+          let routes = try? await pipeline(
             "reverseRouteVertex", "routeFragment", samples: 4, blend: true, stencil: true,
             under: true),
-          let links = try? pipeline(
+          let links = try? await pipeline(
             "reverseStarLinkVertex", "routeFragment", samples: 4, blend: true, stencil: true,
             under: true),
-          let background = try? pipeline(
+          let background = try? await pipeline(
             "skyVertex", "readGlobeBackground", samples: 4, blend: true, stencil: true, under: true),
-          let uncached = try? pipeline(
+          let uncached = try? await pipeline(
             "skyVertex", "shadeReverseBackground", samples: 4, blend: true, stencil: true,
             under: true),
-          let points = try? pipeline(
+          let points = try? await pipeline(
             "nodeVertex", "nodeFragment", samples: 4, blend: true, stencil: true)
         {
           reverseRoutes = ReverseRoutes(
@@ -370,13 +427,15 @@ final class GlobeSurface: MTKView {
           matching.frontFaceStencil = full
           matching.backFaceStencil = full
           if let stencil = device.makeDepthStencilState(descriptor: matching),
-            let tail = try? pipeline(
+            let tail = try? await pipeline(
               "skyVertex", "globeTailColor", samples: 4, blend: true, stencil: true, under: true)
           {
             tailPass = TailPass(pipeline: tail, stencil: stencil)
           }
         }
       }
+      rendererReady = true
+      if let scene, !scene.globeMaterials.isEmpty { materialUploadPending = true }
     } catch { failure = error.localizedDescription }
   }
 
@@ -636,26 +695,51 @@ final class GlobeSurface: MTKView {
         if autoRotate && !stars && now - lastInput > 30 { camera.longitude += dt * 0.035 }
       }
     }
-    guard
-      encode(
-        command: command, target: drawable.texture, size: drawableSize,
-        scale: Float(window?.backingScaleFactor ?? 1),
-        blend: blend, time: clock)
-    else { return }
-    let frameForProbe = displayedProbeFrame.flatMap {
-      probe?.needsDisplayTime($0) == true ? $0 : nil
+    let showingEmptyGlobe = !rendererReady || !submittedFirstGlobe
+    if showingEmptyGlobe {
+      guard let emptyGlobe, let texture else { return }
+      let pass = MTLRenderPassDescriptor()
+      pass.colorAttachments[0].texture = drawable.texture
+      pass.colorAttachments[0].loadAction = .dontCare
+      pass.colorAttachments[0].storeAction = .store
+      guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+      var uniforms = globeUniforms(
+        size: drawableSize, scale: Float(window?.backingScaleFactor ?? 1),
+        blend: 0, time: clock)
+      encoder.setRenderPipelineState(emptyGlobe)
+      encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+      encoder.setFragmentTexture(texture, index: 0)
+      encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+      encoder.endEncoding()
+      submittedFirstGlobe = true
+    } else {
+      guard
+        encode(
+          command: command, target: drawable.texture, size: drawableSize,
+          scale: Float(window?.backingScaleFactor ?? 1), blend: blend, time: clock)
+      else { return }
     }
-    let hasTrafficSequence = (key?.seq ?? 0) > 0
-    if !AppSignposts.sawGlobe || frameForProbe != nil
-      || (AppSignposts.launch != nil && hasTrafficSequence)
+    let frameForProbe =
+      showingEmptyGlobe
+      ? nil
+      : displayedProbeFrame.flatMap {
+        probe?.needsDisplayTime($0) == true ? $0 : nil
+      }
+    let hasTrafficSequence = !showingEmptyGlobe && (key?.seq ?? 0) > 0
+    if onFirstDisplay != nil || !AppSignposts.sawGlobe || frameForProbe != nil
+      || (hasTrafficSequence && !AppSignposts.sawTraffic)
     {
       let currentProbe = probe
-      drawable.addPresentedHandler { @Sendable presented in
+      drawable.addPresentedHandler { @Sendable [weak self] presented in
         let timestamp = presented.presentedTime
         guard timestamp > 0 else { return }
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
+          let firstDisplay = self?.onFirstDisplay
+          self?.onFirstDisplay = nil
           AppSignposts.firstGlobe(at: timestamp)
-          if hasTrafficSequence { AppSignposts.didPresent(at: timestamp) }
+          if hasTrafficSequence { AppSignposts.firstTraffic(at: timestamp) }
+          AppSignposts.didPresent(at: timestamp)
+          firstDisplay?()
           if let frameForProbe {
             currentProbe?.record(
               frameForProbe, presented: timestamp, wallMinusMedia: AppSignposts.wallMinusMedia)
@@ -689,7 +773,7 @@ final class GlobeSurface: MTKView {
       }
     }
     command.commit()
-    if (key?.seq ?? 0) > 0 { hasDrawnScene = true }
+    if hasTrafficSequence { hasDrawnScene = true }
     if let observer {
       observer(
         .draw(
@@ -843,13 +927,16 @@ final class GlobeSurface: MTKView {
 
   private struct StripPipelines {
     let classify, count, sum, emit: MTLComputePipelineState
-    init?(device: MTLDevice, library: MTLLibrary) {
-      func pipeline(_ name: String) -> MTLComputePipelineState? {
+    @MainActor init?(device: MTLDevice, library: MTLLibrary) async {
+      func pipeline(_ name: String) async -> MTLComputePipelineState? {
         guard let function = library.makeFunction(name: name) else { return nil }
-        return try? device.makeComputePipelineState(function: function)
+        return try? await prepareMetal { done in
+          device.makeComputePipelineState(function: function, completionHandler: done)
+        }
       }
-      guard let classify = pipeline("classifyAdaptive"), let count = pipeline("countAdaptive"),
-        let sum = pipeline("sumAdaptive"), let emit = pipeline("emitAdaptive")
+      guard let classify = await pipeline("classifyAdaptive"),
+        let count = await pipeline("countAdaptive"),
+        let sum = await pipeline("sumAdaptive"), let emit = await pipeline("emitAdaptive")
       else { return nil }
       self.classify = classify
       self.count = count
@@ -970,15 +1057,8 @@ final class GlobeSurface: MTKView {
     return true
   }
 
-  private func encode(
-    command: MTLCommandBuffer, target: MTLTexture, size: CGSize, scale: Float,
-    blend: Float, time: Float
-  ) -> Bool {
-    guard let pipeline = pipelines[samples], let texture, let post,
-      let scenePass = post.begin(
-        width: target.width, height: target.height, samples: samples, bloomLevels: bloomLevels)
-    else { return false }
-    var uniforms = Uniforms(
+  private func globeUniforms(size: CGSize, scale: Float, blend: Float, time: Float) -> Uniforms {
+    Uniforms(
       rotation: camera.rotation,
       lens: SIMD4(
         Float(size.width / max(1, size.height)),
@@ -987,6 +1067,17 @@ final class GlobeSurface: MTKView {
         Float(size.width), Float(size.height), scale, time),
       options: SIMD4(Float(arcSegments), highContrast ? 1 : 0, reduced ? 1 : 0, 0),
       starView: SIMD4(camera.starPan.x, camera.starPan.y, 0, 0))
+  }
+
+  private func encode(
+    command: MTLCommandBuffer, target: MTLTexture, size: CGSize, scale: Float,
+    blend: Float, time: Float
+  ) -> Bool {
+    guard let pipeline = pipelines[samples], let texture, let post,
+      let scenePass = post.begin(
+        width: target.width, height: target.height, samples: samples, bloomLevels: bloomLevels)
+    else { return false }
+    var uniforms = globeUniforms(size: size, scale: scale, blend: blend, time: time)
     let drawGlobeRoutes = blend < (reduced ? 1 : 0.5) && (scene?.globeRouteCount ?? 0) > 0
     if drawGlobeRoutes && !project(&uniforms, command: command) { return false }
     let linkCount = (scene?.routes.count ?? 0) - (scene?.globeRouteCount ?? 0)
@@ -1370,14 +1461,16 @@ final class GlobeSurface: MTKView {
   private var layer: Layer?
   private var writer: MTLCommandBuffer?
 
-  init(device: MTLDevice, library: MTLLibrary) throws {
+  init(device: MTLDevice, library: MTLLibrary) async throws {
     self.device = device
     let desc = MTLRenderPipelineDescriptor()
     desc.vertexFunction = library.makeFunction(name: "skyVertex")
     desc.fragmentFunction = library.makeFunction(name: "storeSky")
     desc.colorAttachments[0].pixelFormat = .rgba16Float
     desc.colorAttachments[1].pixelFormat = .r32Float
-    pipeline = try device.makeRenderPipelineState(descriptor: desc)
+    pipeline = try await prepareMetal { done in
+      device.makeRenderPipelineState(descriptor: desc, completionHandler: done)
+    }
   }
 
   func textures(
