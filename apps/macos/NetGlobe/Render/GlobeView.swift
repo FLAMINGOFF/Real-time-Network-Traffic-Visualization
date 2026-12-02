@@ -82,6 +82,20 @@ final class GlobeSurface: MTKView {
       let installedGlobeRoutes, installedStarLinks: Int
     }
 
+    struct DrawDetail: Codable {
+      let tier: RenderTier
+      let fps, globeRoutes, starLinks: Int
+    }
+    private var submittedGlobeRoutes = 0
+    private var submittedStarLinks = 0
+    var benchmarkDetail: DrawDetail {
+      DrawDetail(
+        tier: qualityControl.tier, fps: preferredFramesPerSecond, globeRoutes: submittedGlobeRoutes,
+        starLinks: submittedStarLinks)
+    }
+    var benchmarkLowPower = false
+    var qualityWindowObserver: ((AdaptiveRenderQuality.Window) -> Void)?
+
     // The benchmark reads this synchronously on the draw event, after encode and
     // before the main actor can install a newer scene or resize the attachments.
     var benchmarkWorkload: RenderWorkload? {
@@ -103,7 +117,12 @@ final class GlobeSurface: MTKView {
   private var requestMainSeconds = 0.0
 
   override var isPaused: Bool {
-    didSet { if isPaused { drawableEpoch &+= 1 } }
+    didSet {
+      if isPaused {
+        drawableEpoch &+= 1
+        if !oldValue { qualityControl.resetSamples() }
+      }
+    }
   }
 
   override func viewDidChangeBackingProperties() {
@@ -164,11 +183,8 @@ final class GlobeSurface: MTKView {
   private var arcSegments = 64
   private var samples = 1
   private var bloomLevels = 2
-  private var automatic = false
-  private var adaptiveTier = -1
-  private var lastAdjustment = 0.0
-  private var gpuSampleCount = 0
-  private var gpuTimes: [(time: Double, duration: Double)] = []
+  private var qualityControl = AdaptiveRenderQuality()
+  private var wantsBloom = true
   private var highContrast = false
   private var scene: SceneGeometry? {
     didSet { labelRenderer?.invalidateLayout() }
@@ -418,23 +434,18 @@ final class GlobeSurface: MTKView {
     self.reduced = reduced
     self.autoRotate = autoRotate
     highContrast = contrast
-    let hz = window?.screen?.maximumFramesPerSecond ?? 60
-    let fast = hz >= 120 && device?.supportsFamily(.apple7) == true
-    if adaptiveTier < 0 {
-      adaptiveTier = fast ? 0 : (device?.supportsFamily(.apple7) == true ? 1 : 2)
-    }
-    automatic = quality == "auto"
-    var tier =
-      automatic ? adaptiveTier : (quality == "low" ? 3 : (quality == "medium" ? 2 : (fast ? 0 : 1)))
+    wantsBloom = bloom
     let process = ProcessInfo.processInfo
-    if process.thermalState == .serious { tier = min(4, tier + 1) }
-    if process.isLowPowerModeEnabled || process.thermalState == .critical { tier = 4 }
-    arcSegments = tier >= 3 ? 32 : (tier == 2 ? 48 : 64)
-    samples = tier < 3 && pipelines[4] != nil ? 4 : 1
-    bloomLevels = (contrast || !bloom || tier >= 3) ? 0 : (tier == 2 ? 1 : 2)
-    let targetFPS =
-      (paused || reduced) ? 20 : (tier >= 4 ? 30 : (tier == 0 && fast ? 120 : 60))
-    if preferredFramesPerSecond != targetFPS { preferredFramesPerSecond = targetFPS }
+    var lowPower = process.isLowPowerModeEnabled
+    #if DEBUG
+      lowPower = lowPower || benchmarkLowPower
+    #endif
+    qualityControl.configure(
+      preference: quality, appleGPU: device?.supportsFamily(.apple7) == true,
+      displayHz: window?.screen?.maximumFramesPerSecond ?? 60,
+      lowPower: lowPower, serious: process.thermalState == .serious,
+      critical: process.thermalState == .critical, animating: !paused && !reduced)
+    applyQuality()
     if frame.sequence > 0 && resetKey != reset {
       resetKey = reset
       let origin = home ?? frame.home
@@ -659,16 +670,31 @@ final class GlobeSurface: MTKView {
         Task { @MainActor in observer(.gpu(id, time)) }
       }
     }
-    command.present(drawable)
-    if automatic {
-      gpuSampleCount += 1
-      if gpuSampleCount % 4 == 0 {
-        command.addCompletedHandler { @Sendable [weak self] completed in
-          let duration = completed.gpuEndTime - completed.gpuStartTime
-          if duration > 0 { Task { @MainActor in self?.recordGPU(duration) } }
+    if qualityControl.monitors {
+      let epoch = qualityControl.epoch
+      command.addCompletedHandler { @Sendable [weak self] command in
+        guard command.status == .completed else { return }
+        let end = command.gpuEndTime
+        let duration = end - command.gpuStartTime
+        Task { @MainActor in
+          guard let self, self.qualityControl.epoch == epoch else { return }
+          self.qualityControl.recordGPU(ended: end, duration: duration)
+        }
+      }
+      drawable.addPresentedHandler { @Sendable [weak self] drawable in
+        let time = drawable.presentedTime
+        Task { @MainActor in
+          guard let self, self.qualityControl.epoch == epoch,
+            let window = self.qualityControl.presented(at: time)
+          else { return }
+          if window.before != window.after { self.applyQuality() }
+          #if DEBUG
+            self.qualityWindowObserver?(window)
+          #endif
         }
       }
     }
+    command.present(drawable)
     command.commit()
     if (key?.seq ?? 0) > 0 { hasDrawnScene = true }
     if let observer {
@@ -679,31 +705,13 @@ final class GlobeSurface: MTKView {
     }
   }
 
-  private func recordGPU(_ duration: Double) {
-    let now = ProcessInfo.processInfo.systemUptime
-    gpuTimes.append((now, duration))
-    gpuTimes.removeAll { now - $0.time > 31 }
-    guard !reduced && !animationStopped && now - lastAdjustment >= 10, let first = gpuTimes.first
-    else {
-      return
-    }
-    let hz = window?.screen?.maximumFramesPerSecond ?? 60
-    func p95(_ seconds: Double) -> Double {
-      let recent = gpuTimes.filter { now - $0.time <= seconds }.map(\.duration).sorted()
-      return recent[Int(Double(recent.count - 1) * 0.95)]
-    }
-    if adaptiveTier < 4, now - first.time >= 5,
-      p95(5) > 0.75 / Double(max(1, preferredFramesPerSecond))
-    {
-      adaptiveTier += 1
-      lastAdjustment = now
-    } else if adaptiveTier > (hz >= 120 && device?.supportsFamily(.apple7) == true ? 0 : 1),
-      now - first.time >= 30, ProcessInfo.processInfo.thermalState != .serious,
-      p95(30) < 0.35 / Double(adaptiveTier == 1 ? 120 : 60)
-    {
-      adaptiveTier -= 1
-      lastAdjustment = now
-    }
+  private func applyQuality() {
+    let tier = qualityControl.tier
+    arcSegments = tier.segments
+    samples = tier.samples == 4 && pipelines[4] != nil ? 4 : 1
+    bloomLevels = highContrast || !wantsBloom ? 0 : tier.bloom
+    let fps = animationStopped || reduced ? 20 : tier.fps
+    if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
   }
 
   // All apps flying to the same place use the same centerline and screen normal.
@@ -1025,12 +1033,19 @@ final class GlobeSurface: MTKView {
       encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
     encoder.setDepthStencilState(overlayDepth)
+    #if DEBUG
+      submittedGlobeRoutes = 0
+      submittedStarLinks = 0
+    #endif
     if let scene, let routeBuffer, !scene.routes.isEmpty {
       encoder.setVertexBuffer(materials?.strokes ?? routeBuffer, offset: 0, index: 1)
       if let materials { encoder.setFragmentTexture(materials.texture, index: 2) }
       func draw(_ range: Range<Int>, segments: Int, style: MTLRenderPipelineState) {
         let count = arcSegments == 32 ? min(2000, range.count) : range.count
         if count > 0 {
+          #if DEBUG
+            if segments == 1 { submittedStarLinks = count } else { submittedGlobeRoutes = count }
+          #endif
           encoder.setRenderPipelineState(style)
           encoder.drawPrimitives(
             type: .triangleStrip, vertexStart: 0,
@@ -1041,6 +1056,9 @@ final class GlobeSurface: MTKView {
       func drawGlobe(_ style: MTLRenderPipelineState) {
         encoder.setVertexBuffer(projectedBuffer, offset: 0, index: 2)
         if indexed, let stripIndices, let stripArguments {
+          #if DEBUG
+            submittedGlobeRoutes = scene.globeRouteCount
+          #endif
           encoder.setRenderPipelineState(style)
           encoder.drawIndexedPrimitives(
             type: .triangleStrip, indexType: .uint32, indexBuffer: stripIndices,
