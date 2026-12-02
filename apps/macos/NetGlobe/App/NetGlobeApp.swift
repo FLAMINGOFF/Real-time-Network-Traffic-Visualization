@@ -40,7 +40,11 @@ enum NetGlobeEntry {
 
 struct NetGlobeApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-  @State private var model = Workspace()
+  @State private var model = {
+    let setup = LaunchStage.begin("workspace_init")
+    defer { LaunchStage.end(setup) }
+    return Workspace()
+  }()
   @Environment(\.openWindow) private var openWindow
   @AppStorage("ui.menuBar") private var menuBar = true
 
@@ -123,6 +127,9 @@ struct NetGlobeApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    LaunchStage.point("application_finished_launching")
+  }
   var model: Workspace?
   var reopen: (() -> Void)?
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

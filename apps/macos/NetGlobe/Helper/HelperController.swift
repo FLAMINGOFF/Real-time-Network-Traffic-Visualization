@@ -5,7 +5,7 @@ import ServiceManagement
 @MainActor @Observable
 final class HelperController {
   static let plist = "io.github.flamingoff.netglobe.helper.plist"
-  private let service = SMAppService.daemon(plistName: plist)
+  @ObservationIgnored private lazy var service = SMAppService.daemon(plistName: HelperController.plist)
   var status = SMAppService.Status.notRegistered
   var issue: String?
   var busy = false

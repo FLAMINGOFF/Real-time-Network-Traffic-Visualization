@@ -71,6 +71,7 @@ final class Workspace {
   func begin() {
     guard !started else { return }
     started = true
+    notifications.registerCategories()
     Task {
       cities = await Task.detached(priority: .utility) { CityCatalog.load() }.value
     }
