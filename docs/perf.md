@@ -77,6 +77,45 @@ Only the first four rows partition total launch time. Later rows overlap with wi
 
 The same non-Debug integrated candidate then ran the synthetic Low @ 60 foreground command. All 722 submitted frames had GPU and actual presentation times. GPU p95 for globe, stars and transition was 3.590, 2.301 and 4.413 ms. This one-run smoke check verifies the command in the combined binary. The public-download repeat remains due after release. [Raw frames](measurements/m3-macos27-20261202/startup/integrated-low-foreground.json.gz) · [Summary](measurements/m3-macos27-20261202/startup/integrated-low-summary.json)
 
+### Matched SwiftUI control and ten-launch distributions
+
+On the same 8 GiB Apple M3 running macOS 27.2, source `ed5f36a` produced two Release-optimized Universal executables installed in `/Applications`. Both were stripped with `strip -D`, signed ad hoc and verified for arm64 and x86_64. The control reproduces the main Window, Settings, Diagnostics Window and MenuBarExtra. Its main window contains a single MTKView that clears a drawable. NetGlobe displays the production earth mask and globe shader. The launch arguments selected the synthetic demo, skipped onboarding and enabled the menu bar. Each endpoint comes from the first visible Metal drawable’s physical presentation timestamp. [Control source](../tools/launch-control/LaunchControl.swift) · [Observer and purge procedure](../scripts/compare-cold-launch.py)
+
+Each of the ten pairs had its own purge before **each application**. The order alternated between control-first and NetGlobe-first. The ordinary-user timing process spawned each app immediately after the system confirmed the purge. Ten separate warm NetGlobe processes followed a single untimed-for-acceptance primer. The median averages the two middle samples and p90 is the ninth sorted sample. The first series overlapped a local test compilation during the first six launches. The complete series was excluded before starting the repeat. [Excluded preflight](measurements/m3-macos27-20261202/startup/paired-launch-preflight.json.gz) · [Acceptance series with executable hashes and every timestamp](measurements/m3-macos27-20261202/startup/paired-launch.json.gz)
+
+| Application and cache state | n | Median (ms) | p90 (ms) | Maximum (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| SwiftUI control, cold | 10 | 1,526.85 | 1,815.92 | 2,435.20 |
+| NetGlobe, cold | 10 | 1,817.48 | 1,889.84 | 2,355.82 |
+| NetGlobe, warm | 10 | 360.46 | 454.19 | 485.01 |
+
+| Cold trial in each app’s launch order (ms) | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SwiftUI control | 2,435.2 | 1,524.6 | 1,815.9 | 1,495.5 | 1,471.2 | 1,405.5 | 1,529.1 | 1,507.3 | 1,703.7 | 1,772.5 |
+| NetGlobe | 1,839.0 | 1,635.3 | 1,837.0 | 2,355.8 | 1,874.8 | 1,798.0 | 1,889.8 | 1,734.8 | 1,770.3 | 1,698.2 |
+
+| Independent cold phase medians (ms) | SwiftUI control | NetGlobe |
+| --- | ---: | ---: |
+| Spawn to Swift main | 426.32 | 544.66 |
+| Swift main to view attached to window | 970.23 | 985.47 |
+| Attached to visible window | 50.78 | 171.87 |
+| Visible window to displayed drawable | 94.32 | 93.35 |
+
+NetGlobe’s cold median exceeded the control by **290.63 ms**. The minimal control itself spent a median 970 ms between Swift main and attaching its view. The matched scenes support the decision to accept shared system and framework startup cost under the 300 ms allowance. NetGlobe reached the absolute 1,500 ms target in 0/10 cold trials. The public release still requires its own ten-launch verification. [Acceptance conditions](decisions.md#2026-12-02--conditional-acceptance-of-the-m3-cold-launch-deviation)
+
+The presented-handler callback starts the workspace immediately on the main actor. Across the ten cold NetGlobe processes the measured interval from displayed globe to workspace start was 0.51–1.17 ms (median 0.68 ms). The first data-bearing frame appeared a median 357.71 ms after workspace start and 2,145.29 ms after spawn. A hidden or menu-bar-only session has a two-second application-level fallback after launch. The first drawable, a Metal failure or a non-rendering tab can start the engine earlier. Shutdown cancels the fallback. [Raw workspace and first-data signposts](measurements/m3-macos27-20261202/startup/paired-launch.json.gz)
+
+The stripped Universal NetGlobe executable measured 14,394,752 bytes, and the two-architecture Rust static archive used at link time measured 80,367,992 bytes. The Rust FFI inherits ThinLTO and one codegen unit. Both the public 0.0.2 archive and this candidate stripped their main executables. Their final link commands omit `-dead_strip`. Archive size alone does not measure how much Rust code the linker included in either executable. [Per-architecture sizes, flags and public archive job](measurements/m3-macos27-20261202/startup/link-audit.json.gz)
+
+The M3 passed 14 native tests in `PresentationProbeTests`, `RenderSnapshotTests` and `AdaptiveRenderQualityTests`. These cover inline startup, cancellation and timeout, the 11 committed image references and the bloom texture readback. [Individual XCTest results](measurements/m3-macos27-20261202/startup/paired-launch-tests.json.gz)
+
+To repeat, build the control with `bash tools/launch-control/build.sh`. Install the signed Universal candidate and control in `/Applications`, then run the following from a logged-in desktop. Keep local builds and tests idle until the observer finishes.
+
+```sh
+python3 scripts/compare-cold-launch.py /Applications/NetGlobe-Startup-R6.app \
+  launch-comparison.json.gz --control /Applications/NetGlobe-StartupControl-R6.app --samples 10
+```
+
 ## Screen-space route detail on Apple M3, 2 December 2026
 
 Three independent foreground launches measured source `1685661` on an 8 GiB M3 running macOS 27.2. Every frame contained the 100,000-flow workload. Every completed draw reported 5,000 globe routes, 3,000 star links, four scene samples, two bloom layers, enabled labels and a configured 64-segment curve. The normal app window presented all 716, 721 and 718 submitted frames respectively at 1600 × 1000 on the 60 Hz display. Low Power Mode was off and the reported thermal state was nominal throughout.
