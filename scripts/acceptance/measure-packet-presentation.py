@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import random
+import re
 import selectors
 import shlex
 import json
@@ -119,6 +120,9 @@ def relay(stream, path, output, sources, destination, address, stop, pktap, deta
                         opts=dict(pcapng_options(body[20+((n+3) & ~3):]))
                         packet(body[20:20+n],link,((high<<32)+low)*1_000_000//ticks+offset*1_000_000,0x8001 in opts or 0x8003 in opts)
                     pipe.write(h+tail)
+                # A counted writer can exit immediately after the last EPB. Keep the session
+                # running until its next ordinary engine tick has reached the screen.
+                stop.wait(20)
             else:
                 h=stream.read(24)
                 if len(h)!=24 or h[:4] not in (b"\xd4\xc3\xb2\xa1",b"\xa1\xb2\xc3\xd4"):
@@ -142,7 +146,7 @@ def relay(stream, path, output, sources, destination, address, stop, pktap, deta
             output.append({"error":str(exc)})
 
 
-def run(app, count, work, pktap, immediate):
+def run(app, count, work, pktap, immediate, verify_command):
     address = "127.0.0.1"
     clients = [socket.socket() for _ in range(count)]
     accepted = []
@@ -163,7 +167,7 @@ def run(app, count, work, pktap, immediate):
         c.settimeout(2)
         sources[c.getsockname()[1]] = i
     binary = app / "Contents/MacOS/NetGlobe"
-    environment = {**os.environ, "NETGLOBE_PACKET_PROBE": str(work)}
+    environment = {**os.environ, "NETGLOBE_PACKET_PROBE": str(work), "NETGLOBE_MEASURE_LAUNCH": "1"}
     options = ["-onboarding.completed", "YES", "-ui.menuBar", "NO", "-ui.quality", "high",
                "-ui.autoRotate", "NO", "-ApplePersistenceIgnoreState", "YES"]
     packets, stop = [], threading.Event()
@@ -173,6 +177,33 @@ def run(app, count, work, pktap, immediate):
         try:
             wait_for(lambda: (work/"pipe").is_file(), 14, "The terminal capture session did not start")
             subprocess.run(["open", "-a", app], check=True)
+            baseline = {}
+            if pktap:
+                # The public launch probe records a CAMetalDrawable even when Terminal is
+                # waiting for its first pcapng block and thus has no "running" sequence yet.
+                # No packet can reach this newly created store before the capture is opened.
+                def first_presented():
+                    match = re.search(r"NETGLOBE_FIRST_PRESENTED ([0-9.]+)", (work / "app.log").read_text(errors="replace"))
+                    return float(match.group(1)) if match else None
+                launch_time = wait_for(first_presented, 12, "The application did not present its initial empty scene")
+                def frontmost():
+                    asn = subprocess.check_output(["/usr/bin/lsappinfo", "front"], text=True).strip()
+                    if not asn:
+                        return False
+                    info = subprocess.check_output(["/usr/bin/lsappinfo", "info", "-only", "pid", asn], text=True)
+                    return bool(re.search(r"(?<![0-9])" + str(application.pid) + r"(?![0-9])", info))
+                wait_for(frontmost, 5, "The isolated observer was not frontmost before the capture")
+                baseline = {"initialDrawableUnix": launch_time, "frontmostBeforeCapture": True,
+                            "captureOpenedAfterInitialDrawable": True, "isolatedStore": True}
+            native_args = None
+            if verify_command:
+                pieces = shlex.split((work/"command").read_text())
+                start = pieces.index("/usr/sbin/tcpdump") + 1
+                native_args = pieces[start:pieces.index("|", start)]
+                expected = ["-n", "-p", "-U"] + (["--immediate-mode"] if immediate else []) + [
+                    "-i", "pktap,all", "-s", "4096", "-w", "-"]
+                if native_args != expected:
+                    raise RuntimeError("The generated production terminal arguments differ from the measured capture")
             pipe = Path((work/"pipe").read_text())
             filt = (f"ip and tcp and src host {address} and dst host {address} and dst port {port}"
                     " and tcp[((tcp[12] & 0xf0) >> 2):4] = 0x434f4e4e and (" +
@@ -241,7 +272,10 @@ def run(app, count, work, pktap, immediate):
             rendered = sorted(frames(work/"frames"), key=lambda f:f["presentedUnix"])
             if [r["ordinal"] for r in packets] != list(range(1,count+1)):
                 raise RuntimeError("Independent capture lost or reordered a test connection")
-            if not any(f["contributingFlows"] == 0 and f["activeKeyVisible"] for f in rendered):
+            has_running_zero = any(f["contributingFlows"] == 0 and f["activeKeyVisible"] for f in rendered)
+            if baseline and baseline["initialDrawableUnix"] >= packets[0]["kernelUnixUs"] / 1_000_000:
+                raise RuntimeError("The initial empty drawable did not precede every packet")
+            if not baseline and not has_running_zero:
                 raise RuntimeError("No visible zero-flow baseline")
             flow_counts = [f["contributingFlows"] for f in rendered]
             if max(flow_counts) != count or any(b < a for a,b in zip(flow_counts, flow_counts[1:])):
@@ -261,7 +295,9 @@ def run(app, count, work, pktap, immediate):
             p95=sorted(r["latencyMs"] for r in rows)[math.ceil(.95*len(rows))-1]
             return {"capture":"terminal FIFO, system tcpdump -U", "tcpdumpImmediateMode":immediate,
                     "captureInterface":"pktap,all" if pktap else "lo0", "stream":details,
+                    "verifiedNativeTcpdumpArguments":native_args,
                     "clockDomain":"kernel Unix microseconds and CAMetalDrawable.presentedTime converted to Unix",
+                    "emptyScene":{**baseline, "runningEmptySceneAlsoPresented":has_running_zero},
                     "profile":"globe High, LAN shown, default application Workspace 100 ms poll",
                     "matchedPackets":len(rows),"nearestRankP95Ms":p95,"targetMs":300,"metTarget":p95<=300,
                     "modes":"local HTTP CONNECT listener that never forwards, one distinct TCP connection and one request per captured packet",
@@ -273,7 +309,6 @@ def run(app, count, work, pktap, immediate):
                 capture.terminate()
                 capture.wait(timeout=4)
             if pktap and 'peer' in locals():
-                peer.shutdown(socket.SHUT_RDWR)
                 peer.close()
                 capture_socket.close()
             application.terminate()
@@ -289,11 +324,16 @@ def main():
     parser.add_argument("--packets",type=int,default=30,choices=range(20,51),metavar="20–50")
     parser.add_argument("--pktap", action="store_true", help="use Apple PKTAP and its administrator prompt")
     parser.add_argument("--immediate", action="store_true", help="pass --immediate-mode to tcpdump")
+    parser.add_argument("--verify-command", action="store_true", help="require the real app-generated tcpdump options to match")
     args=parser.parse_args()
     if args.output.exists() or os.getuid()==0:
         parser.error("Use a new output file and an ordinary account with BPF access")
     with tempfile.TemporaryDirectory(prefix="ng-packet-", dir="/private/tmp") as tmp:
-        report=run(args.app.resolve(),args.packets,Path(tmp),args.pktap,args.immediate)
+        report=run(args.app.resolve(),args.packets,Path(tmp),args.pktap,args.immediate,args.verify_command)
+    built = args.app.resolve()
+    build_dir = next((parent.parent for parent in built.parents if parent.name == "DerivedData"), None)
+    if build_dir and (build_dir / "build-provenance.json").is_file():
+        report["build"] = json.loads((build_dir / "build-provenance.json").read_bytes())
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open("x") as f:
         json.dump(report,f,indent=2)

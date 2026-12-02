@@ -8,10 +8,24 @@ The relay read each captured packet’s kernel timestamp, identified the pre-bou
 | --- | ---: | --- | ---: | --- |
 | Classic pcap on `lo0`, `DLT_NULL`, tcpdump `-U` | 30/30 | Active, key, visible | 1215.708 ms | Fail |
 | Same app, capture and sockets with tcpdump `--immediate-mode` | 30/30 | Active, key, visible | 240.351 ms | Pass |
+| Apple PKTAP, default `-U`, first run | 30/30 | Active, key, visible | 1063.564 ms | Fail |
+| Apple PKTAP, `--immediate-mode` | 30/30 | Active, key, visible | 239.647 ms | Pass |
+| Apple PKTAP, default `-U`, repeat | 30/30 | Active, key, visible | 1169.034 ms | Fail |
+| Apple PKTAP, final app-generated command at `7c843c6` | 30/30 | Active, key, visible | 254.677 ms | Pass |
 
 Both classic-pcap runs used the same instrumented Release observer and the cached legacy terminal reader. The renderer, terminal client and app polling sources are byte-identical to the public 0.0.2 tag before observer instrumentation. The native static archive SHA-256 is recorded with each run. Its original build commit was not recorded, so the evidence identifies the two runs by the observed executable and archive digests. Cold launch has a separate public-download measurement. The local HTTP requests are controlled business traffic, and the timestamps come from real kernel capture and real window presentation.
 
 The [classic input](packet-presentation.json) and [classic immediate delivery](packet-presentation-classic-immediate.json) reports include the raw packet timestamps, frame sequence, included flow count, and first-drawable timestamp used for each sample. Application port numbers, process IDs, IP addresses, HTTP requests and process names are omitted.
+
+## Apple PKTAP
+
+The first three PKTAP runs used the same native Release observer and the same Release Rust archive built from capture commit `a0d4f9206bb571cdacc61ca8280393ca502cdad3`. Each stream was Apple pcapng. Its interface description identified link type 0 (BSD loopback) with 1,000,000 timestamp ticks per second. Every controlled CONNECT produced two kernel copies and carried an Apple process option. The report pairs each connection once using the earliest matching captured timestamp.
+
+The two default runs measured kernel-to-relay p95 of 897.225 and 950.877 ms. The immediate-delivery run measured 0.939 ms for this segment. Each end-to-end percentile in the table comes directly from 30 paired kernel and drawable timestamps. Batching allowed multiple packets to share a drawable. The observer kept the FIFO open until the final presented sequence, even if the counted tcpdump had already exited. In the repeat and immediate runs, the stock launch signpost verified a first drawable from a fresh empty store before starting capture, and the observer's process was confirmed frontmost.
+
+The [default traces](packet-presentation-pktap.json), [repeat default traces](packet-presentation-pktap-repeat.json) and [immediate traces](packet-presentation-pktap-immediate.json) contain the relay timestamps, copy counts and process-option observations. The test's TCP filter and finite count constrain the measurement to traffic owned by the harness.
+
+The final run rebuilt the Release framework from the detached production command commit `7c843c68832af504fdca4c4ef496aabcd407cefc`. Its static archive was byte-identical to the initial one. The native observer obtained the command directly from `TerminalCapture.command` and verified each tcpdump argument before collecting any sample. All 30 requests had two loopback observations with Apple process metadata. The program measured 254.677 ms end to end at p95. The two immediate-delivery runs measured 239.647–254.677 ms. The two default runs measured 1063.564–1169.034 ms. The [production trace](packet-presentation-pktap-production.json) includes the exact verified command. The [build and sample manifest](packet-presentation-pktap-builds.json) identifies both Swift trees, Metal libraries, Rust archives and individual JSON digests.
 
 ## Reproduction
 
@@ -25,7 +39,7 @@ python3 scripts/acceptance/measure-packet-presentation.py \
   build/packet-default.json --pktap
 python3 scripts/acceptance/measure-packet-presentation.py \
   build/packet-observer/DerivedData/Build/Products/Release/NetGlobe.app \
-  build/packet-immediate.json --pktap --immediate
+  build/packet-immediate.json --pktap --immediate --verify-command
 ```
 
-The two invocations differ only in tcpdump's delivery setting. The PKTAP observer requests the operating system’s administrator prompt for the bounded, filtered capture. The application, renderer, test traffic and pairing process run as the ordinary user. For a legacy classic-pcap diagnostic run, omit `--pktap` and use a legacy native framework.
+Use capture commit `7c843c68832af504fdca4c4ef496aabcd407cefc` for the final verified command. The two captures differ only in tcpdump's delivery setting. The additional observer option checks the app-generated argument list. The PKTAP observer requests the operating system’s administrator prompt for the bounded, filtered capture. The application, renderer, test traffic and pairing process run as the ordinary user. For a legacy classic-pcap diagnostic run, omit `--pktap` and use a legacy native framework.

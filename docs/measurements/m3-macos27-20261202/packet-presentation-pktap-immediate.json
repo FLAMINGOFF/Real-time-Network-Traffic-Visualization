@@ -1,0 +1,2483 @@
+{
+  "capture": "terminal FIFO, system tcpdump -U",
+  "tcpdumpImmediateMode": true,
+  "captureInterface": "pktap,all",
+  "stream": {
+    "format": "Apple pcapng",
+    "processInfoBlocks": 1,
+    "interfaces": [
+      {
+        "linkType": 0,
+        "ticksPerSecond": 1000000,
+        "offsetSeconds": 0
+      }
+    ]
+  },
+  "clockDomain": "kernel Unix microseconds and CAMetalDrawable.presentedTime converted to Unix",
+  "emptyScene": {
+    "initialDrawableUnix": 1796188850.7304652,
+    "frontmostBeforeCapture": true,
+    "captureOpenedAfterInitialDrawable": true,
+    "isolatedStore": true,
+    "runningEmptySceneAlsoPresented": false
+  },
+  "profile": "globe High, LAN shown, default application Workspace 100 ms poll",
+  "matchedPackets": 30,
+  "nearestRankP95Ms": 239.64738845825195,
+  "targetMs": 300,
+  "metTarget": true,
+  "modes": "local HTTP CONNECT listener that never forwards, one distinct TCP connection and one request per captured packet",
+  "packets": [
+    {
+      "ordinal": 1,
+      "kernelUnixUs": 1796188858347587,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188858367242,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 77,
+      "firstPresentedUnix": 1796188858.64714,
+      "latencyMs": 299.55291748046875,
+      "installedRoutes": 1,
+      "contributingFlows": 1
+    },
+    {
+      "ordinal": 2,
+      "kernelUnixUs": 1796188858690117,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188858690242,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 80,
+      "firstPresentedUnix": 1796188858.89714,
+      "latencyMs": 207.02314376831055,
+      "installedRoutes": 1,
+      "contributingFlows": 2
+    },
+    {
+      "ordinal": 3,
+      "kernelUnixUs": 1796188859033673,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188859033799,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 83,
+      "firstPresentedUnix": 1796188859.1971405,
+      "latencyMs": 163.4674072265625,
+      "installedRoutes": 1,
+      "contributingFlows": 3
+    },
+    {
+      "ordinal": 4,
+      "kernelUnixUs": 1796188859374160,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188859374246,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 88,
+      "firstPresentedUnix": 1796188859.6138074,
+      "latencyMs": 239.64738845825195,
+      "installedRoutes": 1,
+      "contributingFlows": 4
+    },
+    {
+      "ordinal": 5,
+      "kernelUnixUs": 1796188859716443,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188859716569,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 90,
+      "firstPresentedUnix": 1796188859.8138077,
+      "latencyMs": 97.36466407775879,
+      "installedRoutes": 1,
+      "contributingFlows": 5
+    },
+    {
+      "ordinal": 6,
+      "kernelUnixUs": 1796188860057024,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188860057963,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 93,
+      "firstPresentedUnix": 1796188860.1304748,
+      "latencyMs": 73.45080375671387,
+      "installedRoutes": 1,
+      "contributingFlows": 6
+    },
+    {
+      "ordinal": 7,
+      "kernelUnixUs": 1796188860402401,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188860402511,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 97,
+      "firstPresentedUnix": 1796188860.5471418,
+      "latencyMs": 144.74081993103027,
+      "installedRoutes": 1,
+      "contributingFlows": 7
+    },
+    {
+      "ordinal": 8,
+      "kernelUnixUs": 1796188860742778,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188860742881,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 100,
+      "firstPresentedUnix": 1796188860.8638089,
+      "latencyMs": 121.03080749511719,
+      "installedRoutes": 1,
+      "contributingFlows": 8
+    },
+    {
+      "ordinal": 9,
+      "kernelUnixUs": 1796188861085104,
+      "ipBytes": 121,
+      "relayUnixUs": 1796188861085232,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 104,
+      "firstPresentedUnix": 1796188861.2804759,
+      "latencyMs": 195.3718662261963,
+      "installedRoutes": 1,
+      "contributingFlows": 9
+    },
+    {
+      "ordinal": 10,
+      "kernelUnixUs": 1796188861425479,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188861425579,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 107,
+      "firstPresentedUnix": 1796188861.5804763,
+      "latencyMs": 154.9973487854004,
+      "installedRoutes": 1,
+      "contributingFlows": 10
+    },
+    {
+      "ordinal": 11,
+      "kernelUnixUs": 1796188861770781,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188861770878,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 110,
+      "firstPresentedUnix": 1796188861.91381,
+      "latencyMs": 143.02897453308105,
+      "installedRoutes": 1,
+      "contributingFlows": 11
+    },
+    {
+      "ordinal": 12,
+      "kernelUnixUs": 1796188862111558,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188862112313,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 114,
+      "firstPresentedUnix": 1796188862.2471437,
+      "latencyMs": 135.58578491210938,
+      "installedRoutes": 1,
+      "contributingFlows": 12
+    },
+    {
+      "ordinal": 13,
+      "kernelUnixUs": 1796188862456745,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188862456917,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 117,
+      "firstPresentedUnix": 1796188862.5471442,
+      "latencyMs": 90.39926528930664,
+      "installedRoutes": 1,
+      "contributingFlows": 13
+    },
+    {
+      "ordinal": 14,
+      "kernelUnixUs": 1796188862797472,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188862797629,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 121,
+      "firstPresentedUnix": 1796188862.980478,
+      "latencyMs": 183.00604820251465,
+      "installedRoutes": 1,
+      "contributingFlows": 14
+    },
+    {
+      "ordinal": 15,
+      "kernelUnixUs": 1796188863137998,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188863138300,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 124,
+      "firstPresentedUnix": 1796188863.2638116,
+      "latencyMs": 125.81348419189453,
+      "installedRoutes": 1,
+      "contributingFlows": 15
+    },
+    {
+      "ordinal": 16,
+      "kernelUnixUs": 1796188863483360,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188863483480,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 127,
+      "firstPresentedUnix": 1796188863.5804787,
+      "latencyMs": 97.11861610412598,
+      "installedRoutes": 1,
+      "contributingFlows": 16
+    },
+    {
+      "ordinal": 17,
+      "kernelUnixUs": 1796188863824226,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188863824305,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 131,
+      "firstPresentedUnix": 1796188863.9971457,
+      "latencyMs": 172.91975021362305,
+      "installedRoutes": 1,
+      "contributingFlows": 17
+    },
+    {
+      "ordinal": 18,
+      "kernelUnixUs": 1796188864166628,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188864166704,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 134,
+      "firstPresentedUnix": 1796188864.3138127,
+      "latencyMs": 147.1848487854004,
+      "installedRoutes": 1,
+      "contributingFlows": 18
+    },
+    {
+      "ordinal": 19,
+      "kernelUnixUs": 1796188864507198,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188864507300,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 137,
+      "firstPresentedUnix": 1796188864.6304798,
+      "latencyMs": 123.28171730041504,
+      "installedRoutes": 1,
+      "contributingFlows": 19
+    },
+    {
+      "ordinal": 20,
+      "kernelUnixUs": 1796188864847631,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188864847760,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 141,
+      "firstPresentedUnix": 1796188865.047147,
+      "latencyMs": 199.51605796813965,
+      "installedRoutes": 1,
+      "contributingFlows": 20
+    },
+    {
+      "ordinal": 21,
+      "kernelUnixUs": 1796188865189708,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188865189889,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 144,
+      "firstPresentedUnix": 1796188865.363814,
+      "latencyMs": 174.10612106323242,
+      "installedRoutes": 1,
+      "contributingFlows": 21
+    },
+    {
+      "ordinal": 22,
+      "kernelUnixUs": 1796188865530203,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188865530310,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 147,
+      "firstPresentedUnix": 1796188865.6638143,
+      "latencyMs": 133.61120223999023,
+      "installedRoutes": 1,
+      "contributingFlows": 22
+    },
+    {
+      "ordinal": 23,
+      "kernelUnixUs": 1796188865873180,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188865873279,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 151,
+      "firstPresentedUnix": 1796188866.0804815,
+      "latencyMs": 207.30161666870117,
+      "installedRoutes": 1,
+      "contributingFlows": 23
+    },
+    {
+      "ordinal": 24,
+      "kernelUnixUs": 1796188866213746,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188866213864,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 154,
+      "firstPresentedUnix": 1796188866.3971486,
+      "latencyMs": 183.40253829956055,
+      "installedRoutes": 1,
+      "contributingFlows": 24
+    },
+    {
+      "ordinal": 25,
+      "kernelUnixUs": 1796188866557108,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188866557195,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 157,
+      "firstPresentedUnix": 1796188866.7138157,
+      "latencyMs": 156.707763671875,
+      "installedRoutes": 1,
+      "contributingFlows": 25
+    },
+    {
+      "ordinal": 26,
+      "kernelUnixUs": 1796188866897842,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188866897975,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 161,
+      "firstPresentedUnix": 1796188867.1138163,
+      "latencyMs": 215.9743309020996,
+      "installedRoutes": 1,
+      "contributingFlows": 26
+    },
+    {
+      "ordinal": 27,
+      "kernelUnixUs": 1796188867239085,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188867239176,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 164,
+      "firstPresentedUnix": 1796188867.3638165,
+      "latencyMs": 124.73154067993164,
+      "installedRoutes": 1,
+      "contributingFlows": 27
+    },
+    {
+      "ordinal": 28,
+      "kernelUnixUs": 1796188867579453,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188867579559,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 167,
+      "firstPresentedUnix": 1796188867.6638167,
+      "latencyMs": 84.36369895935059,
+      "installedRoutes": 1,
+      "contributingFlows": 28
+    },
+    {
+      "ordinal": 29,
+      "kernelUnixUs": 1796188867923405,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188867923492,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 171,
+      "firstPresentedUnix": 1796188868.0804842,
+      "latencyMs": 157.07921981811523,
+      "installedRoutes": 1,
+      "contributingFlows": 29
+    },
+    {
+      "ordinal": 30,
+      "kernelUnixUs": 1796188868264952,
+      "ipBytes": 123,
+      "relayUnixUs": 1796188868265147,
+      "capturedCopies": 2,
+      "appleProcessOptionPresent": true,
+      "firstPresentedSequence": 174,
+      "firstPresentedUnix": 1796188868.397151,
+      "latencyMs": 132.19904899597168,
+      "installedRoutes": 1,
+      "contributingFlows": 30
+    }
+  ],
+  "presentedFrames": [
+    {
+      "sequence": 77,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 115.05969,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.64714
+    },
+    {
+      "sequence": 77,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 115.05969,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.6638064
+    },
+    {
+      "sequence": 77,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 115.05969,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.680473
+    },
+    {
+      "sequence": 78,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 103.92538,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.6971397
+    },
+    {
+      "sequence": 78,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 103.92538,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.7138066
+    },
+    {
+      "sequence": 78,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 103.92538,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.7304733
+    },
+    {
+      "sequence": 79,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 93.965164,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.79714
+    },
+    {
+      "sequence": 79,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 93.965164,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.8138065
+    },
+    {
+      "sequence": 79,
+      "contributingFlows": 1,
+      "installedRoutes": 1,
+      "installedRate": 93.965164,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.8304734
+    },
+    {
+      "sequence": 80,
+      "contributingFlows": 2,
+      "installedRoutes": 1,
+      "installedRate": 201.79016,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.89714
+    },
+    {
+      "sequence": 80,
+      "contributingFlows": 2,
+      "installedRoutes": 1,
+      "installedRate": 201.79016,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.9138067
+    },
+    {
+      "sequence": 81,
+      "contributingFlows": 2,
+      "installedRoutes": 1,
+      "installedRate": 182.4597,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.9804735
+    },
+    {
+      "sequence": 81,
+      "contributingFlows": 2,
+      "installedRoutes": 1,
+      "installedRate": 182.4597,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188858.9971402
+    },
+    {
+      "sequence": 82,
+      "contributingFlows": 2,
+      "installedRoutes": 1,
+      "installedRate": 165.0838,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.0804737
+    },
+    {
+      "sequence": 82,
+      "contributingFlows": 2,
+      "installedRoutes": 1,
+      "installedRate": 165.0838,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.09714
+    },
+    {
+      "sequence": 83,
+      "contributingFlows": 3,
+      "installedRoutes": 1,
+      "installedRate": 268.89102,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.1971405
+    },
+    {
+      "sequence": 83,
+      "contributingFlows": 3,
+      "installedRoutes": 1,
+      "installedRate": 268.89102,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.213807
+    },
+    {
+      "sequence": 84,
+      "contributingFlows": 3,
+      "installedRoutes": 1,
+      "installedRate": 241.97806,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.2971406
+    },
+    {
+      "sequence": 84,
+      "contributingFlows": 3,
+      "installedRoutes": 1,
+      "installedRate": 241.97806,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.3138072
+    },
+    {
+      "sequence": 85,
+      "contributingFlows": 3,
+      "installedRoutes": 1,
+      "installedRate": 218.92278,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.3971407
+    },
+    {
+      "sequence": 85,
+      "contributingFlows": 3,
+      "installedRoutes": 1,
+      "installedRate": 218.92278,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.4138072
+    },
+    {
+      "sequence": 86,
+      "contributingFlows": 3,
+      "installedRoutes": 1,
+      "installedRate": 198.0731,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.4971406
+    },
+    {
+      "sequence": 86,
+      "contributingFlows": 3,
+      "installedRoutes": 1,
+      "installedRate": 198.0731,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.5138073
+    },
+    {
+      "sequence": 88,
+      "contributingFlows": 4,
+      "installedRoutes": 1,
+      "installedRate": 265.29367,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.6138074
+    },
+    {
+      "sequence": 88,
+      "contributingFlows": 4,
+      "installedRoutes": 1,
+      "installedRate": 265.29367,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.630474
+    },
+    {
+      "sequence": 89,
+      "contributingFlows": 4,
+      "installedRoutes": 1,
+      "installedRate": 239.30582,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.7138076
+    },
+    {
+      "sequence": 89,
+      "contributingFlows": 4,
+      "installedRoutes": 1,
+      "installedRate": 239.30582,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.7304742
+    },
+    {
+      "sequence": 90,
+      "contributingFlows": 5,
+      "installedRoutes": 1,
+      "installedRate": 334.18057,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.8138077
+    },
+    {
+      "sequence": 90,
+      "contributingFlows": 5,
+      "installedRoutes": 1,
+      "installedRate": 334.18057,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.8304744
+    },
+    {
+      "sequence": 91,
+      "contributingFlows": 5,
+      "installedRoutes": 1,
+      "installedRate": 302.29382,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.9138076
+    },
+    {
+      "sequence": 91,
+      "contributingFlows": 5,
+      "installedRoutes": 1,
+      "installedRate": 302.29382,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188859.9471412
+    },
+    {
+      "sequence": 92,
+      "contributingFlows": 5,
+      "installedRoutes": 1,
+      "installedRate": 273.41516,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.0304747
+    },
+    {
+      "sequence": 92,
+      "contributingFlows": 5,
+      "installedRoutes": 1,
+      "installedRate": 273.41516,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.0471413
+    },
+    {
+      "sequence": 92,
+      "contributingFlows": 5,
+      "installedRoutes": 1,
+      "installedRate": 273.41516,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.063808
+    },
+    {
+      "sequence": 93,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 367.4031,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.1304748
+    },
+    {
+      "sequence": 93,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 367.4031,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.1471415
+    },
+    {
+      "sequence": 93,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 367.4031,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.163808
+    },
+    {
+      "sequence": 94,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 331.8993,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.2304747
+    },
+    {
+      "sequence": 94,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 331.8993,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.2471416
+    },
+    {
+      "sequence": 94,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 331.8993,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.2638083
+    },
+    {
+      "sequence": 95,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 299.27344,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.3304749
+    },
+    {
+      "sequence": 95,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 299.27344,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.3471415
+    },
+    {
+      "sequence": 95,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 299.27344,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.3638082
+    },
+    {
+      "sequence": 96,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 270.71744,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.4471416
+    },
+    {
+      "sequence": 96,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 270.71744,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.4638083
+    },
+    {
+      "sequence": 96,
+      "contributingFlows": 6,
+      "installedRoutes": 1,
+      "installedRate": 270.71744,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.480475
+    },
+    {
+      "sequence": 97,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 361.41248,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.5471418
+    },
+    {
+      "sequence": 97,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 361.41248,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.5638084
+    },
+    {
+      "sequence": 97,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 361.41248,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.580475
+    },
+    {
+      "sequence": 98,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 326.928,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.6638086
+    },
+    {
+      "sequence": 98,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 326.928,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.6804752
+    },
+    {
+      "sequence": 98,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 326.928,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.697142
+    },
+    {
+      "sequence": 99,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 295.74512,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.7638087
+    },
+    {
+      "sequence": 99,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 295.74512,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.7804756
+    },
+    {
+      "sequence": 99,
+      "contributingFlows": 7,
+      "installedRoutes": 1,
+      "installedRate": 295.74512,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.797142
+    },
+    {
+      "sequence": 100,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 386.38104,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.8638089
+    },
+    {
+      "sequence": 100,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 386.38104,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.8804755
+    },
+    {
+      "sequence": 100,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 386.38104,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.8971422
+    },
+    {
+      "sequence": 101,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 349.5138,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.9804757
+    },
+    {
+      "sequence": 101,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 349.5138,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188860.9971423
+    },
+    {
+      "sequence": 102,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 316.19717,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.0804758
+    },
+    {
+      "sequence": 102,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 316.19717,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.0971425
+    },
+    {
+      "sequence": 103,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 286.08417,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.180476
+    },
+    {
+      "sequence": 103,
+      "contributingFlows": 8,
+      "installedRoutes": 1,
+      "installedRate": 286.08417,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.1971426
+    },
+    {
+      "sequence": 104,
+      "contributingFlows": 9,
+      "installedRoutes": 1,
+      "installedRate": 374.1767,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.2804759
+    },
+    {
+      "sequence": 104,
+      "contributingFlows": 9,
+      "installedRoutes": 1,
+      "installedRate": 374.1767,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.2971425
+    },
+    {
+      "sequence": 105,
+      "contributingFlows": 9,
+      "installedRoutes": 1,
+      "installedRate": 338.53964,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.380476
+    },
+    {
+      "sequence": 105,
+      "contributingFlows": 9,
+      "installedRoutes": 1,
+      "installedRate": 338.53964,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.3971426
+    },
+    {
+      "sequence": 106,
+      "contributingFlows": 9,
+      "installedRoutes": 1,
+      "installedRate": 306.25565,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.4804761
+    },
+    {
+      "sequence": 106,
+      "contributingFlows": 9,
+      "installedRoutes": 1,
+      "installedRate": 306.25565,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.4971428
+    },
+    {
+      "sequence": 107,
+      "contributingFlows": 10,
+      "installedRoutes": 1,
+      "installedRate": 395.63275,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.5804763
+    },
+    {
+      "sequence": 107,
+      "contributingFlows": 10,
+      "installedRoutes": 1,
+      "installedRate": 395.63275,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.597143
+    },
+    {
+      "sequence": 108,
+      "contributingFlows": 10,
+      "installedRoutes": 1,
+      "installedRate": 357.945,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.697143
+    },
+    {
+      "sequence": 108,
+      "contributingFlows": 10,
+      "installedRoutes": 1,
+      "installedRate": 357.945,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.7138097
+    },
+    {
+      "sequence": 108,
+      "contributingFlows": 10,
+      "installedRoutes": 1,
+      "installedRate": 357.945,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.7304764
+    },
+    {
+      "sequence": 109,
+      "contributingFlows": 10,
+      "installedRoutes": 1,
+      "installedRate": 323.36813,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.8138099
+    },
+    {
+      "sequence": 109,
+      "contributingFlows": 10,
+      "installedRoutes": 1,
+      "installedRate": 323.36813,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.8304765
+    },
+    {
+      "sequence": 109,
+      "contributingFlows": 10,
+      "installedRoutes": 1,
+      "installedRate": 323.36813,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.8471432
+    },
+    {
+      "sequence": 110,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 414.63904,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.91381
+    },
+    {
+      "sequence": 110,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 414.63904,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.9304767
+    },
+    {
+      "sequence": 110,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 414.63904,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188861.9471433
+    },
+    {
+      "sequence": 111,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 375.10812,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.0304768
+    },
+    {
+      "sequence": 111,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 375.10812,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.0471435
+    },
+    {
+      "sequence": 111,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 375.10812,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.06381
+    },
+    {
+      "sequence": 113,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 306.08636,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.1471436
+    },
+    {
+      "sequence": 113,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 306.08636,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.1638103
+    },
+    {
+      "sequence": 113,
+      "contributingFlows": 11,
+      "installedRoutes": 1,
+      "installedRate": 306.08636,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.180477
+    },
+    {
+      "sequence": 114,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 395.22794,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.2471437
+    },
+    {
+      "sequence": 114,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 395.22794,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.2638104
+    },
+    {
+      "sequence": 114,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 395.22794,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.280477
+    },
+    {
+      "sequence": 115,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 356.3928,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.347144
+    },
+    {
+      "sequence": 115,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 356.3928,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.3638105
+    },
+    {
+      "sequence": 115,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 356.3928,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.3804772
+    },
+    {
+      "sequence": 116,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 321.00012,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.447144
+    },
+    {
+      "sequence": 116,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 321.00012,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.4638107
+    },
+    {
+      "sequence": 116,
+      "contributingFlows": 12,
+      "installedRoutes": 1,
+      "installedRate": 321.00012,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.4804773
+    },
+    {
+      "sequence": 117,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 409.66583,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.5471442
+    },
+    {
+      "sequence": 117,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 409.66583,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.5638108
+    },
+    {
+      "sequence": 118,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 370.6335,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.647144
+    },
+    {
+      "sequence": 118,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 370.6335,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.6638107
+    },
+    {
+      "sequence": 119,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 335.31482,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.763811
+    },
+    {
+      "sequence": 119,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 335.31482,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.7804778
+    },
+    {
+      "sequence": 119,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 335.31482,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.7971444
+    },
+    {
+      "sequence": 120,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 302.20114,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.8804777
+    },
+    {
+      "sequence": 120,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 302.20114,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.8971446
+    },
+    {
+      "sequence": 120,
+      "contributingFlows": 13,
+      "installedRoutes": 1,
+      "installedRate": 302.20114,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.9138112
+    },
+    {
+      "sequence": 121,
+      "contributingFlows": 14,
+      "installedRoutes": 1,
+      "installedRate": 389.6729,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.980478
+    },
+    {
+      "sequence": 121,
+      "contributingFlows": 14,
+      "installedRoutes": 1,
+      "installedRate": 389.6729,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188862.9971447
+    },
+    {
+      "sequence": 121,
+      "contributingFlows": 14,
+      "installedRoutes": 1,
+      "installedRate": 389.6729,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.013811
+    },
+    {
+      "sequence": 122,
+      "contributingFlows": 14,
+      "installedRoutes": 1,
+      "installedRate": 352.50665,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.0638113
+    },
+    {
+      "sequence": 122,
+      "contributingFlows": 14,
+      "installedRoutes": 1,
+      "installedRate": 352.50665,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.080478
+    },
+    {
+      "sequence": 123,
+      "contributingFlows": 14,
+      "installedRoutes": 1,
+      "installedRate": 318.15814,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.1638114
+    },
+    {
+      "sequence": 123,
+      "contributingFlows": 14,
+      "installedRoutes": 1,
+      "installedRate": 318.15814,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.180478
+    },
+    {
+      "sequence": 124,
+      "contributingFlows": 15,
+      "installedRoutes": 1,
+      "installedRate": 405.4662,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.2638116
+    },
+    {
+      "sequence": 124,
+      "contributingFlows": 15,
+      "installedRoutes": 1,
+      "installedRate": 405.4662,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.2804782
+    },
+    {
+      "sequence": 125,
+      "contributingFlows": 15,
+      "installedRoutes": 1,
+      "installedRate": 366.78598,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.3638115
+    },
+    {
+      "sequence": 125,
+      "contributingFlows": 15,
+      "installedRoutes": 1,
+      "installedRate": 366.78598,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.3804784
+    },
+    {
+      "sequence": 126,
+      "contributingFlows": 15,
+      "installedRoutes": 1,
+      "installedRate": 331.83258,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.4804785
+    },
+    {
+      "sequence": 126,
+      "contributingFlows": 15,
+      "installedRoutes": 1,
+      "installedRate": 331.83258,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.4971452
+    },
+    {
+      "sequence": 127,
+      "contributingFlows": 16,
+      "installedRoutes": 1,
+      "installedRate": 421.51315,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.5804787
+    },
+    {
+      "sequence": 127,
+      "contributingFlows": 16,
+      "installedRoutes": 1,
+      "installedRate": 421.51315,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.5971453
+    },
+    {
+      "sequence": 128,
+      "contributingFlows": 16,
+      "installedRoutes": 1,
+      "installedRate": 380.39148,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.6804786
+    },
+    {
+      "sequence": 128,
+      "contributingFlows": 16,
+      "installedRoutes": 1,
+      "installedRate": 380.39148,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.6971455
+    },
+    {
+      "sequence": 129,
+      "contributingFlows": 16,
+      "installedRoutes": 1,
+      "installedRate": 344.1463,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.7971456
+    },
+    {
+      "sequence": 129,
+      "contributingFlows": 16,
+      "installedRoutes": 1,
+      "installedRate": 344.1463,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.8138123
+    },
+    {
+      "sequence": 130,
+      "contributingFlows": 16,
+      "installedRoutes": 1,
+      "installedRate": 311.26572,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.8971457
+    },
+    {
+      "sequence": 130,
+      "contributingFlows": 16,
+      "installedRoutes": 1,
+      "installedRate": 311.26572,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.9138124
+    },
+    {
+      "sequence": 131,
+      "contributingFlows": 17,
+      "installedRoutes": 1,
+      "installedRate": 397.88583,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188863.9971457
+    },
+    {
+      "sequence": 131,
+      "contributingFlows": 17,
+      "installedRoutes": 1,
+      "installedRate": 397.88583,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.0138125
+    },
+    {
+      "sequence": 132,
+      "contributingFlows": 17,
+      "installedRoutes": 1,
+      "installedRate": 359.9298,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.0971458
+    },
+    {
+      "sequence": 132,
+      "contributingFlows": 17,
+      "installedRoutes": 1,
+      "installedRate": 359.9298,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.1138124
+    },
+    {
+      "sequence": 133,
+      "contributingFlows": 17,
+      "installedRoutes": 1,
+      "installedRate": 323.12918,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.197146
+    },
+    {
+      "sequence": 133,
+      "contributingFlows": 17,
+      "installedRoutes": 1,
+      "installedRate": 323.12918,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.2138128
+    },
+    {
+      "sequence": 134,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 409.71075,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.3138127
+    },
+    {
+      "sequence": 134,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 409.71075,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.3304794
+    },
+    {
+      "sequence": 134,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 409.71075,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.347146
+    },
+    {
+      "sequence": 135,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 368.84384,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.4304795
+    },
+    {
+      "sequence": 135,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 368.84384,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.4471462
+    },
+    {
+      "sequence": 135,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 368.84384,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.4638128
+    },
+    {
+      "sequence": 136,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 332.52676,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.5304797
+    },
+    {
+      "sequence": 136,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 332.52676,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.5471463
+    },
+    {
+      "sequence": 136,
+      "contributingFlows": 18,
+      "installedRoutes": 1,
+      "installedRate": 332.52676,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.5638132
+    },
+    {
+      "sequence": 137,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 420.43048,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.6304798
+    },
+    {
+      "sequence": 137,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 420.43048,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.6471465
+    },
+    {
+      "sequence": 137,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 420.43048,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.663813
+    },
+    {
+      "sequence": 138,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 379.45938,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.73048
+    },
+    {
+      "sequence": 138,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 379.45938,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.7471466
+    },
+    {
+      "sequence": 138,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 379.45938,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.7638133
+    },
+    {
+      "sequence": 139,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 343.325,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.83048
+    },
+    {
+      "sequence": 139,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 343.325,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.8471467
+    },
+    {
+      "sequence": 139,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 343.325,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.8638134
+    },
+    {
+      "sequence": 140,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 310.62167,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.9471467
+    },
+    {
+      "sequence": 140,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 310.62167,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.9638135
+    },
+    {
+      "sequence": 140,
+      "contributingFlows": 19,
+      "installedRoutes": 1,
+      "installedRate": 310.62167,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188864.9804802
+    },
+    {
+      "sequence": 141,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 397.50684,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.047147
+    },
+    {
+      "sequence": 141,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 397.50684,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.0638137
+    },
+    {
+      "sequence": 141,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 397.50684,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.0804806
+    },
+    {
+      "sequence": 142,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 359.03723,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.1471472
+    },
+    {
+      "sequence": 142,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 359.03723,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.1638138
+    },
+    {
+      "sequence": 142,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 359.03723,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.1804805
+    },
+    {
+      "sequence": 143,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 324.71283,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.263814
+    },
+    {
+      "sequence": 143,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 324.71283,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.2804806
+    },
+    {
+      "sequence": 143,
+      "contributingFlows": 20,
+      "installedRoutes": 1,
+      "installedRate": 324.71283,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.2971473
+    },
+    {
+      "sequence": 144,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 412.50983,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.363814
+    },
+    {
+      "sequence": 144,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 412.50983,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.3804805
+    },
+    {
+      "sequence": 144,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 412.50983,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.3971474
+    },
+    {
+      "sequence": 145,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 372.8477,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.4638143
+    },
+    {
+      "sequence": 145,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 372.8477,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.480481
+    },
+    {
+      "sequence": 145,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 372.8477,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.4971473
+    },
+    {
+      "sequence": 146,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 337.20096,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.5638142
+    },
+    {
+      "sequence": 146,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 337.20096,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.580481
+    },
+    {
+      "sequence": 146,
+      "contributingFlows": 21,
+      "installedRoutes": 1,
+      "installedRate": 337.20096,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.5971477
+    },
+    {
+      "sequence": 147,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 426.19476,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.6638143
+    },
+    {
+      "sequence": 147,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 426.19476,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.680481
+    },
+    {
+      "sequence": 147,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 426.19476,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.6971478
+    },
+    {
+      "sequence": 148,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 383.24057,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.7638144
+    },
+    {
+      "sequence": 148,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 383.24057,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.780481
+    },
+    {
+      "sequence": 148,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 383.24057,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.797148
+    },
+    {
+      "sequence": 149,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 346.72983,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.8804812
+    },
+    {
+      "sequence": 149,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 346.72983,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.897148
+    },
+    {
+      "sequence": 149,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 346.72983,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.9138145
+    },
+    {
+      "sequence": 150,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 313.65695,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.9804814
+    },
+    {
+      "sequence": 150,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 313.65695,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188865.997148
+    },
+    {
+      "sequence": 150,
+      "contributingFlows": 22,
+      "installedRoutes": 1,
+      "installedRate": 313.65695,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.0138147
+    },
+    {
+      "sequence": 151,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 401.07358,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.0804815
+    },
+    {
+      "sequence": 151,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 401.07358,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.0971482
+    },
+    {
+      "sequence": 151,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 401.07358,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.1138148
+    },
+    {
+      "sequence": 152,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 361.42078,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.1971483
+    },
+    {
+      "sequence": 152,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 361.42078,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.213815
+    },
+    {
+      "sequence": 152,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 361.42078,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.2304816
+    },
+    {
+      "sequence": 153,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 326.64532,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.2971485
+    },
+    {
+      "sequence": 153,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 326.64532,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.313815
+    },
+    {
+      "sequence": 153,
+      "contributingFlows": 23,
+      "installedRoutes": 1,
+      "installedRate": 326.64532,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.330482
+    },
+    {
+      "sequence": 154,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 414.1596,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.3971486
+    },
+    {
+      "sequence": 154,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 414.1596,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.4138153
+    },
+    {
+      "sequence": 154,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 414.1596,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.430482
+    },
+    {
+      "sequence": 155,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 373.06296,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.4971488
+    },
+    {
+      "sequence": 155,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 373.06296,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.5138154
+    },
+    {
+      "sequence": 155,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 373.06296,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.530482
+    },
+    {
+      "sequence": 156,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 336.02823,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.597149
+    },
+    {
+      "sequence": 156,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 336.02823,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.6138155
+    },
+    {
+      "sequence": 156,
+      "contributingFlows": 24,
+      "installedRoutes": 1,
+      "installedRate": 336.02823,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.6304822
+    },
+    {
+      "sequence": 157,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 424.98138,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.7138157
+    },
+    {
+      "sequence": 157,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 424.98138,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.7304823
+    },
+    {
+      "sequence": 157,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 424.98138,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.747149
+    },
+    {
+      "sequence": 158,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 383.44336,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.8138156
+    },
+    {
+      "sequence": 158,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 383.44336,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.8304825
+    },
+    {
+      "sequence": 158,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 383.44336,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.8471491
+    },
+    {
+      "sequence": 159,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 346.89,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.9138157
+    },
+    {
+      "sequence": 159,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 346.89,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.9304826
+    },
+    {
+      "sequence": 159,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 346.89,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188866.9471493
+    },
+    {
+      "sequence": 160,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 313.8543,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.0304828
+    },
+    {
+      "sequence": 160,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 313.8543,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.0471494
+    },
+    {
+      "sequence": 160,
+      "contributingFlows": 25,
+      "installedRoutes": 1,
+      "installedRate": 313.8543,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.063816
+    },
+    {
+      "sequence": 161,
+      "contributingFlows": 26,
+      "installedRoutes": 1,
+      "installedRate": 399.76666,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.1138163
+    },
+    {
+      "sequence": 161,
+      "contributingFlows": 26,
+      "installedRoutes": 1,
+      "installedRate": 399.76666,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.130483
+    },
+    {
+      "sequence": 161,
+      "contributingFlows": 26,
+      "installedRoutes": 1,
+      "installedRate": 399.76666,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.1471496
+    },
+    {
+      "sequence": 163,
+      "contributingFlows": 26,
+      "installedRoutes": 1,
+      "installedRate": 325.33423,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.2471497
+    },
+    {
+      "sequence": 163,
+      "contributingFlows": 26,
+      "installedRoutes": 1,
+      "installedRate": 325.33423,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.2638164
+    },
+    {
+      "sequence": 163,
+      "contributingFlows": 26,
+      "installedRoutes": 1,
+      "installedRate": 325.33423,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.280483
+    },
+    {
+      "sequence": 164,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 413.06097,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.3638165
+    },
+    {
+      "sequence": 164,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 413.06097,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.3804832
+    },
+    {
+      "sequence": 164,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 413.06097,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.3971498
+    },
+    {
+      "sequence": 165,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 372.76285,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.4638166
+    },
+    {
+      "sequence": 165,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 372.76285,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.4804833
+    },
+    {
+      "sequence": 165,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 372.76285,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.49715
+    },
+    {
+      "sequence": 166,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 337.17447,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.5638168
+    },
+    {
+      "sequence": 166,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 337.17447,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.5804832
+    },
+    {
+      "sequence": 166,
+      "contributingFlows": 27,
+      "installedRoutes": 1,
+      "installedRate": 337.17447,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.59715
+    },
+    {
+      "sequence": 167,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 427.39053,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.6638167
+    },
+    {
+      "sequence": 167,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 427.39053,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.6804833
+    },
+    {
+      "sequence": 167,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 427.39053,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.69715
+    },
+    {
+      "sequence": 168,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 385.64105,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.7638168
+    },
+    {
+      "sequence": 168,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 385.64105,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.7804835
+    },
+    {
+      "sequence": 168,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 385.64105,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.7971501
+    },
+    {
+      "sequence": 169,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 348.26755,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.863817
+    },
+    {
+      "sequence": 169,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 348.26755,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.8804836
+    },
+    {
+      "sequence": 169,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 348.26755,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.8971503
+    },
+    {
+      "sequence": 170,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 313.5294,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.9804838
+    },
+    {
+      "sequence": 170,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 313.5294,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188867.9971504
+    },
+    {
+      "sequence": 170,
+      "contributingFlows": 28,
+      "installedRoutes": 1,
+      "installedRate": 313.5294,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.013817
+    },
+    {
+      "sequence": 171,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 401.13043,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.0804842
+    },
+    {
+      "sequence": 171,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 401.13043,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.0971508
+    },
+    {
+      "sequence": 171,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 401.13043,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.1138175
+    },
+    {
+      "sequence": 172,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 362.9201,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.180484
+    },
+    {
+      "sequence": 172,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 362.9201,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.1971507
+    },
+    {
+      "sequence": 172,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 362.9201,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.2304842
+    },
+    {
+      "sequence": 173,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 327.37878,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.2971509
+    },
+    {
+      "sequence": 173,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 327.37878,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.3138177
+    },
+    {
+      "sequence": 173,
+      "contributingFlows": 29,
+      "installedRoutes": 1,
+      "installedRate": 327.37878,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.3304844
+    },
+    {
+      "sequence": 174,
+      "contributingFlows": 30,
+      "installedRoutes": 1,
+      "installedRate": 416.87616,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.397151
+    },
+    {
+      "sequence": 174,
+      "contributingFlows": 30,
+      "installedRoutes": 1,
+      "installedRate": 416.87616,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.4138176
+    },
+    {
+      "sequence": 174,
+      "contributingFlows": 30,
+      "installedRoutes": 1,
+      "installedRate": 416.87616,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.4304843
+    },
+    {
+      "sequence": 175,
+      "contributingFlows": 30,
+      "installedRoutes": 1,
+      "installedRate": 376.23596,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.4971511
+    },
+    {
+      "sequence": 175,
+      "contributingFlows": 30,
+      "installedRoutes": 1,
+      "installedRate": 376.23596,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.513818
+    },
+    {
+      "sequence": 175,
+      "contributingFlows": 30,
+      "installedRoutes": 1,
+      "installedRate": 376.23596,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.5304847
+    },
+    {
+      "sequence": 176,
+      "contributingFlows": 30,
+      "installedRoutes": 1,
+      "installedRate": 338.90524,
+      "activeKeyVisible": true,
+      "presentedUnix": 1796188868.5971513
+    }
+  ],
+  "architecture": "arm64",
+  "macOS": "27.2",
+  "observerBinarySHA256": "1487c956ca482fa39f42d5d7ae6754ebcef8a18e4ca219f819afc222c87f9324"
+}
