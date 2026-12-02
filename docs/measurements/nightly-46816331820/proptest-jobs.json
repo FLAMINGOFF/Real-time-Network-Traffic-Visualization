@@ -1,0 +1,102 @@
+{
+  "intel_job": {
+    "completed_at": "2026-12-02T06:48:09Z",
+    "conclusion": "failure",
+    "head_sha": "88156b5a6b947764d484724668458c1767e45ed6",
+    "html_url": "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46816331820/job/143256100625",
+    "id": 143256100625,
+    "labels": [
+      "macos-26-intel"
+    ],
+    "name": "proptest-deep",
+    "run_id": 46816331820,
+    "runner_name": "GitHub Actions 1000001299",
+    "started_at": "2026-12-02T06:02:08Z",
+    "steps": [
+      {
+        "completed_at": "2026-12-02T06:02:10Z",
+        "conclusion": "success",
+        "name": "Set up job",
+        "started_at": "2026-12-02T06:02:09Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-12-02T06:02:15Z",
+        "conclusion": "success",
+        "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "started_at": "2026-12-02T06:02:10Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": null,
+        "conclusion": null,
+        "name": "Run PROPTEST_CASES=10000 cargo test --workspace --release --locked",
+        "started_at": "2026-12-02T06:02:15Z",
+        "status": "in_progress"
+      },
+      {
+        "completed_at": null,
+        "conclusion": null,
+        "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "started_at": null,
+        "status": "pending"
+      }
+    ]
+  },
+  "intel_annotations": [
+    {
+      "annotation_level": "failure",
+      "message": "The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process, starves it for CPU/Memory, or blocks its network access can cause this error."
+    }
+  ],
+  "prior_arm64_job": {
+    "completed_at": "2026-12-02T00:09:16Z",
+    "conclusion": "success",
+    "head_sha": "655312fe7dc60f41dceec869645cc644240e115c",
+    "html_url": "https://github.com/FLAMINGOFF/Real-time-Network-Traffic-Visualization/actions/runs/46756897121/job/143099274193",
+    "id": 143099274193,
+    "labels": [
+      "macos-26"
+    ],
+    "name": "proptest-deep",
+    "run_id": 46756897121,
+    "started_at": "2026-12-02T00:02:41Z",
+    "steps": [
+      {
+        "completed_at": "2026-12-02T00:02:43Z",
+        "conclusion": "success",
+        "name": "Set up job",
+        "started_at": "2026-12-02T00:02:41Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-12-02T00:02:44Z",
+        "conclusion": "success",
+        "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "started_at": "2026-12-02T00:02:43Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-12-02T00:09:11Z",
+        "conclusion": "success",
+        "name": "Run PROPTEST_CASES=10000 cargo test --workspace --release --locked",
+        "started_at": "2026-12-02T00:02:44Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-12-02T00:09:13Z",
+        "conclusion": "success",
+        "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "started_at": "2026-12-02T00:09:11Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-12-02T00:09:14Z",
+        "conclusion": "success",
+        "name": "Complete job",
+        "started_at": "2026-12-02T00:09:13Z",
+        "status": "completed"
+      }
+    ]
+  }
+}
