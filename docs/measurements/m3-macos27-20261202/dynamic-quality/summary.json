@@ -1,0 +1,978 @@
+{
+  "machine": "Apple M3",
+  "ramBytes": 8589934592,
+  "sourceCommit": "435cd1f01698a4e3a02dd9706eeb54dab730624e",
+  "os": "macOS 27.2 (26B123)",
+  "xcode": "16.2 (16C5032a)",
+  "configuration": "Release with DEBUG benchmark, arm64, ad hoc",
+  "sourceSha256": {
+    "apps/macos/NetGlobe/Render/AdaptiveRenderQuality.swift": "dd286969282e455ebb29c4c29bce8ee9602d79c826ca7ac0af6f468548c4bf61",
+    "apps/macos/NetGlobe/Render/GlobeView.swift": "ade8eb8101c7f6b88bbf073b571ddb892b9d594cf3f7e82973e99eeb324e33c2",
+    "apps/macos/NetGlobe/Render/PresentationBenchmark.swift": "f964257932c0e82b7ec5992aa64aaf53b987b8aae75be1fa709f2e2e0b9c5e5b",
+    "apps/macos/NetGlobeTests/AdaptiveRenderQualityTests.swift": "b237c07771308c31201681dd788a43491f01619a0d82889ff2818bdcf352f3b5",
+    "apps/macos/NetGlobeTests/RenderSnapshotTests.swift": "3b5b9d50761610c8571159bd371ba65d55497707c78b57daf72e7cb2d724d3ff"
+  },
+  "binarySha256": "76807263fb655b19e6d57d31782a528062fd274daca914a7f1b47dcf21a2256f",
+  "metallibSha256": "d54f3d057b86db21b7819aa65bbba292792449d44fff38f911eec6cecaab350f",
+  "nativeInputs": [
+    "d83e2b1caedb74a3254f4c0932325eeb7ce41618e0275088ef29492557414153  apps/macos/Config/RustLink.xcconfig",
+    "0459ea764aef102fcfc1f638191726f28705a7dc5104bdf2f89636998c94c288  apps/macos/Vendor/NetGlobeCore.xcframework/Info.plist",
+    "da2389d8012da084f489a2417bb544e27ec2bd7e5522e2b20ac44567346cc1bc  apps/macos/Vendor/NetGlobeCore.xcframework/macos-arm64_x86_64/Headers/NetGlobeCore.h",
+    "7e282fa8b77c154a495412381dd6a35a2bbc37a7aab147d6740520af09951b98  apps/macos/Vendor/NetGlobeCore.xcframework/macos-arm64_x86_64/Headers/module.modulemap",
+    "5f7d79cd897c9053c3027f29ff990e918553f8a6b54f36ed77e8b1b410406af5  apps/macos/Vendor/NetGlobeCore.xcframework/macos-arm64_x86_64/libnetglobe_core.a",
+    "c8c51e172280fd2f7f16fbd4cce59a2c0a7199278721c9621fbf750489510611  build/helper/Release/netglobe-helper"
+  ],
+  "profiles": {
+    "auto": {
+      "rawFile": "auto.json.gz",
+      "rawSha256": "a123c1ffd2561854f8983e2acac24c0ac4335658b7f75e63fb42c45dd491a0ae",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 2999,
+      "presentedDrawables": 2999,
+      "completedGpuSamples": 2999,
+      "foregroundEvidence": {
+        "keyUpdates": 470,
+        "activeUpdates": 470,
+        "visibleUpdates": 470,
+        "withSheetOrModal": 0,
+        "drawsActiveKeyVisible": 2999,
+        "frontmostUpdates": 470,
+        "regularUpdates": 470
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.1941666598431766,
+          "gpuP95Ms": 9.829291666392237,
+          "intervalP99Ms": 16.667083313222975,
+          "n": 263
+        },
+        "transition": {
+          "drawP95Ms": 0.7548333378508687,
+          "gpuP95Ms": 13.007500034291297,
+          "intervalP99Ms": 16.667333315126598,
+          "n": 426
+        },
+        "stars": {
+          "drawP95Ms": 0.9111667168326676,
+          "gpuP95Ms": 4.407749976962805,
+          "intervalP99Ms": 16.667083313222975,
+          "n": 2310
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 1,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 2,
+          "segments": 64,
+          "drawnGlobe": 0,
+          "drawnLinks": 3000,
+          "frames": 538
+        },
+        {
+          "tier": 1,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 2,
+          "segments": 64,
+          "drawnGlobe": 5000,
+          "drawnLinks": 0,
+          "frames": 253
+        },
+        {
+          "tier": 2,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 1,
+          "segments": 48,
+          "drawnGlobe": 0,
+          "drawnLinks": 3000,
+          "frames": 1984
+        },
+        {
+          "tier": 2,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 1,
+          "segments": 48,
+          "drawnGlobe": 5000,
+          "drawnLinks": 0,
+          "frames": 224
+        }
+      ],
+      "changes": [
+        {
+          "secondsSinceFirstWindow": 2.000000458327122,
+          "intervalP95": 0.016667000018060207,
+          "gpuP95": 0.012018500012345612,
+          "stableWindows": 0,
+          "gpuSamples": 61,
+          "after": 2,
+          "intervals": 60,
+          "ended": 418963.60559200007,
+          "before": 1
+        },
+        {
+          "secondsSinceFirstWindow": 38.16667054168647,
+          "intervalP95": 0.016666875046212226,
+          "gpuP95": 0.004299124993849546,
+          "stableWindows": 30,
+          "gpuSamples": 60,
+          "after": 1,
+          "intervals": 60,
+          "ended": 418999.7722620834,
+          "before": 2
+        },
+        {
+          "secondsSinceFirstWindow": 48.31667087500682,
+          "intervalP95": 0.01666691672289744,
+          "gpuP95": 0.01285108330193907,
+          "stableWindows": 0,
+          "gpuSamples": 61,
+          "after": 2,
+          "intervals": 61,
+          "ended": 419009.92226241675,
+          "before": 1
+        }
+      ]
+    },
+    "high": {
+      "rawFile": "high.json.gz",
+      "rawSha256": "c9ea69126ba4f38ec7c8ad1348d73175bae86c95da972319c5dfd4bcc9581d74",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 716,
+      "presentedDrawables": 716,
+      "completedGpuSamples": 716,
+      "foregroundEvidence": {
+        "activeUpdates": 113,
+        "regularUpdates": 113,
+        "visibleUpdates": 113,
+        "frontmostUpdates": 113,
+        "drawsActiveKeyVisible": 716,
+        "keyUpdates": 113,
+        "withSheetOrModal": 0
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.2777916272170842,
+          "gpuP95Ms": 9.657124988734722,
+          "intervalP99Ms": 16.667166666593403,
+          "n": 228
+        },
+        "transition": {
+          "drawP95Ms": 0.8788332925178111,
+          "gpuP95Ms": 12.740541656967252,
+          "intervalP99Ms": 16.66779164224863,
+          "n": 142
+        },
+        "stars": {
+          "drawP95Ms": 0.9793333592824638,
+          "gpuP95Ms": 5.45337499352172,
+          "intervalP99Ms": 16.66704163653776,
+          "n": 346
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 1,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 2,
+          "segments": 64,
+          "drawnGlobe": 0,
+          "drawnLinks": 3000,
+          "frames": 417
+        },
+        {
+          "tier": 1,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 2,
+          "segments": 64,
+          "drawnGlobe": 5000,
+          "drawnLinks": 0,
+          "frames": 299
+        }
+      ],
+      "changes": []
+    },
+    "high-2": {
+      "rawFile": "high-2.json.gz",
+      "rawSha256": "0d4b92eb3d788e4501b1b7977065a4a32a66617707cfe4b1374135f84bc29442",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 717,
+      "presentedDrawables": 717,
+      "completedGpuSamples": 717,
+      "foregroundEvidence": {
+        "activeUpdates": 113,
+        "keyUpdates": 113,
+        "drawsActiveKeyVisible": 717,
+        "regularUpdates": 113,
+        "withSheetOrModal": 0,
+        "visibleUpdates": 113,
+        "frontmostUpdates": 113
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.131374971009791,
+          "gpuP95Ms": 9.693708328995854,
+          "intervalP99Ms": 16.667000018060207,
+          "n": 230
+        },
+        "transition": {
+          "drawP95Ms": 0.8554583182558417,
+          "gpuP95Ms": 12.777875002939254,
+          "intervalP99Ms": 16.667000018060207,
+          "n": 142
+        },
+        "stars": {
+          "drawP95Ms": 0.9697499917820096,
+          "gpuP95Ms": 5.390125035773963,
+          "intervalP99Ms": 16.66712498990819,
+          "n": 345
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 1,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 2,
+          "segments": 64,
+          "drawnGlobe": 0,
+          "drawnLinks": 3000,
+          "frames": 416
+        },
+        {
+          "tier": 1,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 2,
+          "segments": 64,
+          "drawnGlobe": 5000,
+          "drawnLinks": 0,
+          "frames": 301
+        }
+      ],
+      "changes": []
+    },
+    "high-3": {
+      "rawFile": "high-3.json.gz",
+      "rawSha256": "9ac75b9b792f9727c80642e90eb4be52c3ff94958be3d050e13cd01d871ff302",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 725,
+      "presentedDrawables": 725,
+      "completedGpuSamples": 725,
+      "foregroundEvidence": {
+        "frontmostUpdates": 114,
+        "visibleUpdates": 114,
+        "regularUpdates": 114,
+        "activeUpdates": 114,
+        "keyUpdates": 114,
+        "withSheetOrModal": 0,
+        "drawsActiveKeyVisible": 725
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.2172500137239695,
+          "gpuP95Ms": 9.762208326719701,
+          "intervalP99Ms": 16.66704169474542,
+          "n": 232
+        },
+        "transition": {
+          "drawP95Ms": 0.7975000189617276,
+          "gpuP95Ms": 12.337249994743615,
+          "intervalP99Ms": 16.66712498990819,
+          "n": 142
+        },
+        "stars": {
+          "drawP95Ms": 0.9350416949018836,
+          "gpuP95Ms": 5.184583365917206,
+          "intervalP99Ms": 16.667083313222975,
+          "n": 351
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 1,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 2,
+          "segments": 64,
+          "drawnGlobe": 0,
+          "drawnLinks": 3000,
+          "frames": 421
+        },
+        {
+          "tier": 1,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 2,
+          "segments": 64,
+          "drawnGlobe": 5000,
+          "drawnLinks": 0,
+          "frames": 304
+        }
+      ],
+      "changes": []
+    },
+    "low": {
+      "rawFile": "low.json.gz",
+      "rawSha256": "2a7d37480aa1cc31bc719865930d7a2968401f0f8d02c509a2ce2f53c9cb48be",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 726,
+      "presentedDrawables": 726,
+      "completedGpuSamples": 726,
+      "foregroundEvidence": {
+        "withSheetOrModal": 0,
+        "keyUpdates": 114,
+        "regularUpdates": 114,
+        "activeUpdates": 114,
+        "visibleUpdates": 114,
+        "drawsActiveKeyVisible": 726,
+        "frontmostUpdates": 114
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 0.7183749694377184,
+          "gpuP95Ms": 4.985625040717423,
+          "intervalP99Ms": 16.66691666468978,
+          "n": 234
+        },
+        "transition": {
+          "drawP95Ms": 0.41170837357640266,
+          "gpuP95Ms": 5.088125006295741,
+          "intervalP99Ms": 16.667083371430635,
+          "n": 143
+        },
+        "stars": {
+          "drawP95Ms": 0.5657083238475025,
+          "gpuP95Ms": 2.3550832993350923,
+          "intervalP99Ms": 16.666958341374993,
+          "n": 349
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 3,
+          "fps": 60,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 0,
+          "drawnLinks": 2000,
+          "frames": 421
+        },
+        {
+          "tier": 3,
+          "fps": 60,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 2000,
+          "drawnLinks": 0,
+          "frames": 305
+        }
+      ],
+      "changes": []
+    },
+    "low-2": {
+      "rawFile": "low-2.json.gz",
+      "rawSha256": "e402f491de994539e5d2a15307a63f23847d327c94d82a90d6fcd02d425888f3",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 716,
+      "presentedDrawables": 716,
+      "completedGpuSamples": 716,
+      "foregroundEvidence": {
+        "drawsActiveKeyVisible": 716,
+        "withSheetOrModal": 0,
+        "activeUpdates": 113,
+        "regularUpdates": 113,
+        "frontmostUpdates": 113,
+        "keyUpdates": 113,
+        "visibleUpdates": 113
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 0.9219583589583635,
+          "gpuP95Ms": 4.050291667226702,
+          "intervalP99Ms": 16.667166666593403,
+          "n": 226
+        },
+        "transition": {
+          "drawP95Ms": 0.4377500154078007,
+          "gpuP95Ms": 5.148333380930126,
+          "intervalP99Ms": 16.666958341374993,
+          "n": 142
+        },
+        "stars": {
+          "drawP95Ms": 0.5799166392534971,
+          "gpuP95Ms": 1.6873333370313048,
+          "intervalP99Ms": 16.66724996175617,
+          "n": 348
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 3,
+          "fps": 60,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 0,
+          "drawnLinks": 2000,
+          "frames": 420
+        },
+        {
+          "tier": 3,
+          "fps": 60,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 2000,
+          "drawnLinks": 0,
+          "frames": 296
+        }
+      ],
+      "changes": []
+    },
+    "low-3": {
+      "rawFile": "low-3.json.gz",
+      "rawSha256": "0f61d7f7c4e5004b46d6cb96e02924b5ca47224ccd2c4273814668b8c96bb205",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 724,
+      "presentedDrawables": 724,
+      "completedGpuSamples": 724,
+      "foregroundEvidence": {
+        "activeUpdates": 113,
+        "withSheetOrModal": 0,
+        "drawsActiveKeyVisible": 724,
+        "regularUpdates": 113,
+        "frontmostUpdates": 113,
+        "visibleUpdates": 113,
+        "keyUpdates": 113
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 0.9227916598320007,
+          "gpuP95Ms": 4.995249968487769,
+          "intervalP99Ms": 16.66704169474542,
+          "n": 231
+        },
+        "transition": {
+          "drawP95Ms": 0.4525416297838092,
+          "gpuP95Ms": 5.716375017073005,
+          "intervalP99Ms": 16.666958341374993,
+          "n": 143
+        },
+        "stars": {
+          "drawP95Ms": 0.5597083945758641,
+          "gpuP95Ms": 1.5213332953862846,
+          "intervalP99Ms": 16.66712498990819,
+          "n": 350
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 3,
+          "fps": 60,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 0,
+          "drawnLinks": 2000,
+          "frames": 422
+        },
+        {
+          "tier": 3,
+          "fps": 60,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 2000,
+          "drawnLinks": 0,
+          "frames": 302
+        }
+      ],
+      "changes": []
+    },
+    "low30": {
+      "rawFile": "low30.json.gz",
+      "rawSha256": "c3edf4f48133c0e02f814b16fdeb25e4f45b22a1549516aa3b720954f9daa382",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 361,
+      "presentedDrawables": 361,
+      "completedGpuSamples": 361,
+      "foregroundEvidence": {
+        "withSheetOrModal": 0,
+        "drawsActiveKeyVisible": 361,
+        "frontmostUpdates": 113,
+        "regularUpdates": 113,
+        "activeUpdates": 113,
+        "keyUpdates": 113,
+        "visibleUpdates": 113
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.001874974463135,
+          "gpuP95Ms": 3.4021666506305337,
+          "intervalP99Ms": 33.33362494595349,
+          "n": 115
+        },
+        "transition": {
+          "drawP95Ms": 0.44383335625752807,
+          "gpuP95Ms": 4.050916701089591,
+          "intervalP99Ms": 50.00024999026209,
+          "n": 71
+        },
+        "stars": {
+          "drawP95Ms": 0.6859166896902025,
+          "gpuP95Ms": 2.5512499851174653,
+          "intervalP99Ms": 33.33370835753158,
+          "n": 175
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 4,
+          "fps": 30,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 0,
+          "drawnLinks": 2000,
+          "frames": 210
+        },
+        {
+          "tier": 4,
+          "fps": 30,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 2000,
+          "drawnLinks": 0,
+          "frames": 151
+        }
+      ],
+      "changes": []
+    },
+    "low30-2": {
+      "rawFile": "low30-2.json.gz",
+      "rawSha256": "741df4ae1a7ffcdd7c3d701d389e0a995763e06f77d611a79b1d59554cfa4cc6",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 362,
+      "presentedDrawables": 362,
+      "completedGpuSamples": 362,
+      "foregroundEvidence": {
+        "frontmostUpdates": 114,
+        "activeUpdates": 114,
+        "visibleUpdates": 114,
+        "regularUpdates": 114,
+        "keyUpdates": 114,
+        "withSheetOrModal": 0,
+        "drawsActiveKeyVisible": 362
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.1663333280012012,
+          "gpuP95Ms": 3.391750040464103,
+          "intervalP99Ms": 33.33375003421679,
+          "n": 116
+        },
+        "transition": {
+          "drawP95Ms": 0.3908750368282199,
+          "gpuP95Ms": 4.3279583333060145,
+          "intervalP99Ms": 49.9999166931957,
+          "n": 71
+        },
+        "stars": {
+          "drawP95Ms": 0.7510833092965186,
+          "gpuP95Ms": 1.791708287782967,
+          "intervalP99Ms": 33.33362500416115,
+          "n": 175
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 4,
+          "fps": 30,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 0,
+          "drawnLinks": 2000,
+          "frames": 210
+        },
+        {
+          "tier": 4,
+          "fps": 30,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 2000,
+          "drawnLinks": 0,
+          "frames": 152
+        }
+      ],
+      "changes": []
+    },
+    "low30-3": {
+      "rawFile": "low30-3.json.gz",
+      "rawSha256": "4801f7be5b15a72cb74439b6b76cc767995319e541fd6325c3c84962fa7b1ba9",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 363,
+      "presentedDrawables": 363,
+      "completedGpuSamples": 363,
+      "foregroundEvidence": {
+        "withSheetOrModal": 0,
+        "visibleUpdates": 114,
+        "keyUpdates": 114,
+        "activeUpdates": 114,
+        "regularUpdates": 114,
+        "frontmostUpdates": 114,
+        "drawsActiveKeyVisible": 363
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.2163749779574573,
+          "gpuP95Ms": 3.6560416338033974,
+          "intervalP99Ms": 33.333791710902005,
+          "n": 118
+        },
+        "transition": {
+          "drawP95Ms": 0.48037496162578464,
+          "gpuP95Ms": 4.296666651498526,
+          "intervalP99Ms": 49.999958311673254,
+          "n": 70
+        },
+        "stars": {
+          "drawP95Ms": 0.7086666882969439,
+          "gpuP95Ms": 2.5001249741762877,
+          "intervalP99Ms": 33.33370835753158,
+          "n": 175
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 4,
+          "fps": 30,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 0,
+          "drawnLinks": 2000,
+          "frames": 209
+        },
+        {
+          "tier": 4,
+          "fps": 30,
+          "sceneSamples": 1,
+          "bloomLayers": 0,
+          "segments": 32,
+          "drawnGlobe": 2000,
+          "drawnLinks": 0,
+          "frames": 154
+        }
+      ],
+      "changes": []
+    },
+    "medium": {
+      "rawFile": "medium.json.gz",
+      "rawSha256": "67e6b94c8a002810bb497e5868de51f33932f7d54760771cb9b8fd7cbbb2b0ca",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 725,
+      "presentedDrawables": 725,
+      "completedGpuSamples": 725,
+      "foregroundEvidence": {
+        "visibleUpdates": 114,
+        "keyUpdates": 114,
+        "withSheetOrModal": 0,
+        "drawsActiveKeyVisible": 725,
+        "regularUpdates": 114,
+        "activeUpdates": 114,
+        "frontmostUpdates": 114
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.1323750368319452,
+          "gpuP95Ms": 9.873625007458031,
+          "intervalP99Ms": 16.667208343278617,
+          "n": 235
+        },
+        "transition": {
+          "drawP95Ms": 0.80354162491858,
+          "gpuP95Ms": 13.191750040277839,
+          "intervalP99Ms": 16.666958341374993,
+          "n": 143
+        },
+        "stars": {
+          "drawP95Ms": 0.8677916484884918,
+          "gpuP95Ms": 4.878333362285048,
+          "intervalP99Ms": 16.667083313222975,
+          "n": 347
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 2,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 1,
+          "segments": 48,
+          "drawnGlobe": 0,
+          "drawnLinks": 3000,
+          "frames": 419
+        },
+        {
+          "tier": 2,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 1,
+          "segments": 48,
+          "drawnGlobe": 5000,
+          "drawnLinks": 0,
+          "frames": 306
+        }
+      ],
+      "changes": []
+    },
+    "medium-2": {
+      "rawFile": "medium-2.json.gz",
+      "rawSha256": "56e8564fe03f702d45711472d489608300733c14f29169d9ec414e4a67ad8cdc",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 721,
+      "presentedDrawables": 721,
+      "completedGpuSamples": 721,
+      "foregroundEvidence": {
+        "drawsActiveKeyVisible": 721,
+        "frontmostUpdates": 113,
+        "visibleUpdates": 113,
+        "withSheetOrModal": 0,
+        "regularUpdates": 113,
+        "activeUpdates": 113,
+        "keyUpdates": 113
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.122833346016705,
+          "gpuP95Ms": 9.73720831098035,
+          "intervalP99Ms": 16.66704163653776,
+          "n": 227
+        },
+        "transition": {
+          "drawP95Ms": 0.7942916708998382,
+          "gpuP95Ms": 11.761875008232892,
+          "intervalP99Ms": 16.66704169474542,
+          "n": 143
+        },
+        "stars": {
+          "drawP95Ms": 0.927375047467649,
+          "gpuP95Ms": 4.871291690506041,
+          "intervalP99Ms": 16.667000018060207,
+          "n": 351
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 2,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 1,
+          "segments": 48,
+          "drawnGlobe": 0,
+          "drawnLinks": 3000,
+          "frames": 422
+        },
+        {
+          "tier": 2,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 1,
+          "segments": 48,
+          "drawnGlobe": 5000,
+          "drawnLinks": 0,
+          "frames": 299
+        }
+      ],
+      "changes": []
+    },
+    "medium-3": {
+      "rawFile": "medium-3.json.gz",
+      "rawSha256": "04652d47ada30056f1c2d9f79da94ab83a7a96b93001b49315ed7c1252b29772",
+      "gpu": "Apple M3",
+      "displayHz": 60,
+      "displayWidth": 2940,
+      "displayHeight": 1912,
+      "drawableWidth": 1600,
+      "drawableHeight": 1000,
+      "thermalState": 1,
+      "lowPowerMode": false,
+      "foregroundVerified": true,
+      "allFrames100kFlows5kRoutes": true,
+      "submittedDraws": 724,
+      "presentedDrawables": 724,
+      "completedGpuSamples": 724,
+      "foregroundEvidence": {
+        "withSheetOrModal": 0,
+        "regularUpdates": 113,
+        "drawsActiveKeyVisible": 724,
+        "keyUpdates": 113,
+        "frontmostUpdates": 113,
+        "visibleUpdates": 113,
+        "activeUpdates": 113
+      },
+      "modes": {
+        "globe": {
+          "drawP95Ms": 1.163333305157721,
+          "gpuP95Ms": 9.805499983485788,
+          "intervalP99Ms": 16.667083313222975,
+          "n": 235
+        },
+        "transition": {
+          "drawP95Ms": 0.7040000054985285,
+          "gpuP95Ms": 9.979500027839094,
+          "intervalP99Ms": 16.667000018060207,
+          "n": 143
+        },
+        "stars": {
+          "drawP95Ms": 0.8844166877679527,
+          "gpuP95Ms": 3.6627500085160136,
+          "intervalP99Ms": 16.666999959852546,
+          "n": 346
+        }
+      },
+      "drawConfigurations": [
+        {
+          "tier": 2,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 1,
+          "segments": 48,
+          "drawnGlobe": 0,
+          "drawnLinks": 3000,
+          "frames": 417
+        },
+        {
+          "tier": 2,
+          "fps": 60,
+          "sceneSamples": 4,
+          "bloomLayers": 1,
+          "segments": 48,
+          "drawnGlobe": 5000,
+          "drawnLinks": 0,
+          "frames": 307
+        }
+      ],
+      "changes": []
+    }
+  }
+}

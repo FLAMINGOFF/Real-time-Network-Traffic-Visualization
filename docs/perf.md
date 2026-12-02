@@ -13,6 +13,34 @@ Use a release-optimized build on the reference Mac. Record exact commit, chip, R
 
 Store the Instruments trace and raw measurement files with the milestone verification. The design does not name an exact reference Mac SKU, resolution or refresh rate. Record those conditions before using a run for reference-machine acceptance.
 
+## Automatic render quality on Apple M3
+
+The default Auto setting observes command-buffer GPU duration and consecutive drawable presentation timestamps in one-second windows. The nearest-rank p95 of either signal can drop one tier. At 60 Hz the thresholds are 8 ms GPU or 16.7 ms display. At 120 Hz the GPU limit is 6.25 ms and the display limit is 8.35 ms. Low @ 30 compares display intervals with 33.4 ms. Changes are at least 10 seconds apart. Recovery requires 30 consecutive windows within the current display cadence and below 35% of the next tier’s GPU frame budget. Missing GPU evidence, hidden windows, pause and reduced motion cannot accrue recovery credit. Manual High, Medium and Low keep their selected quality and cadence under nominal power and temperature. Serious thermal pressure lowers one tier and prevents recovery. Critical temperature or system Low Power Mode caps the renderer at Low @ 30.
+
+Three foreground runs per fixed tier used the same 1600 × 1000 scene, 100,000 active flows, 5,000 installed globe routes and 3,000 installed star links. High submitted 5,000 globe routes at 64 configured segments, 4× coverage and two bloom levels. Medium submitted 5,000 at 48 segments, 4× and one bloom level. Low submitted the last 2,000 globe routes at 32 segments, 1× and no bloom. The star-map endpoint submitted 3,000 links at High and Medium and 2,000 at Low. The 30 Hz test supplied the low-power flag to the production tier selector inside the benchmark process. System Low Power Mode was off. All thirteen runs reported fair thermal state (1). The built-in 60 Hz display supported High @ 60. High @ 120 hardware selection is covered by unit tests. The single Auto run included additional transitions followed by a sustained star-map interval to exercise recovery. Across all runs, 10,579 submitted draws completed on the GPU and presented in the foreground. [Raw foreground recordings](measurements/m3-macos27-20261202/dynamic-quality/) · [Actual attachments, per-draw instance counts and source hashes](measurements/m3-macos27-20261202/dynamic-quality/summary.json)
+
+| Quality and requested Hz | Scene | GPU p95 (ms) | Main draw p95 (ms) | Display interval p99 (ms) |
+| --- | --- | ---: | ---: | ---: |
+| High @ 60 | Globe | 9.657–9.762 | 1.131–1.278 | 16.667–16.667 |
+| High @ 60 | Star map | 5.185–5.453 | 0.935–0.979 | 16.667–16.667 |
+| High @ 60 | Transition | 12.337–12.778 | 0.798–0.879 | 16.667–16.668 |
+| Medium @ 60 | Globe | 9.737–9.874 | 1.123–1.163 | 16.667–16.667 |
+| Medium @ 60 | Star map | 3.663–4.878 | 0.868–0.927 | 16.667–16.667 |
+| Medium @ 60 | Transition | 9.980–13.192 | 0.704–0.804 | 16.667–16.667 |
+| Low @ 60 | Globe | 4.050–4.995 | 0.718–0.923 | 16.667–16.667 |
+| Low @ 60 | Star map | 1.521–2.355 | 0.560–0.580 | 16.667–16.667 |
+| Low @ 60 | Transition | 5.088–5.716 | 0.412–0.453 | 16.667–16.667 |
+| Low @ 30 | Globe | 3.392–3.656 | 1.002–1.216 | 33.334–33.334 |
+| Low @ 30 | Star map | 1.792–2.551 | 0.686–0.751 | 33.334–33.334 |
+| Low @ 30 | Transition | 4.051–4.328 | 0.391–0.480 | 50.000–50.000 |
+| Auto | Globe | 9.829 | 1.194 | 16.667 |
+| Auto | Star map | 4.408 | 0.911 | 16.667 |
+| Auto | Transition | 13.008 | 0.755 | 16.667 |
+
+Fixed High and Medium exceeded 8 ms on the globe and in transition in all three runs. Low @ 30 had a 50.000 ms transition display p99 in each run. Fixed Low @ 60 reached GPU p95 1.521–5.716 ms across these scenes. The table reports display p99. The live controller uses display p95 so an isolated long interval can appear in the table without triggering a quality change. The Auto run rendered 791 frames at High @ 60, 2,208 frames at Medium @ 60. Its recorded changes were High @ 60 → Medium @ 60 at GPU p95 12.019 ms and display p95 16.667 ms (0 consecutive headroom windows). Medium @ 60 → High @ 60 at GPU p95 4.299 ms and display p95 16.667 ms (30 consecutive headroom windows). High @ 60 → Medium @ 60 at GPU p95 12.851 ms and display p95 16.667 ms (0 consecutive headroom windows). [All observation windows and frames](measurements/m3-macos27-20261202/dynamic-quality/auto.json.gz)
+
+Run `python3 scripts/measure-presentation.py foreground /path/to/NetGlobe.app /new/output --quality PROFILE` with the Release-optimized benchmark build described below. Supported profiles are `high`, `medium`, `low`, `low30` and `auto`. The default High command retains its strict 8 ms GPU, 2 ms draw and 16.7 ms display checks. Each profile validates the installed scene, actual render attachments, endpoint draw counts and frontmost-window state. `AdaptiveRenderQualityTests` exercises both downgrade signals, recovery hysteresis, cadence limits, power and manual choices. `RenderSnapshotTests.testRenderReferenceScenes` verifies all 11 existing references. [Native test results](measurements/m3-macos27-20261202/dynamic-quality/tests.txt)
+
 ## Screen-space route detail on Apple M3, 2 December 2026
 
 Three independent foreground launches measured source `1685661` on an 8 GiB M3 running macOS 27.2. Every frame contained the 100,000-flow workload. Every completed draw reported 5,000 globe routes, 3,000 star links, four scene samples, two bloom layers, enabled labels and a configured 64-segment curve. The normal app window presented all 716, 721 and 718 submitted frames respectively at 1600 × 1000 on the 60 Hz display. Low Power Mode was off and the reported thermal state was nominal throughout.
