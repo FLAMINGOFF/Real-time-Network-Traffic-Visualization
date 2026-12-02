@@ -142,13 +142,14 @@ def foreground(app, output, quality="high"):
         subprocess.run(["codesign", "--verify", "--strict", str(staged_app)], check=True)
         results = scratch / "results"
         results.mkdir()
-        stderr = results / "app.log"
+        stderr = scratch / "app.log"
         stderr.touch()
         opened = subprocess.run(
             ["open", "-n", "-W", "--stderr", str(stderr), "--env",
              f"NETGLOBE_BENCH_OUTPUT={results}", "--env", f"NETGLOBE_BENCH_QUALITY={quality}",
              str(staged_app), "--args", "--measure-presentation"])
-        for name in ("samples.json", "failure.txt", "app.log"):
+        (output / "app.log").write_bytes(stderr.read_bytes())
+        for name in ("samples.json", "failure.txt"):
             if (results / name).exists():
                 (output / name).write_bytes((results / name).read_bytes())
     failure = output / "failure.txt"

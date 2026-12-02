@@ -24,11 +24,12 @@ import MetalPerformanceShaders
       layers.map { (SIMD2($0.bright.width, $0.bright.height), $0.blur.sigma) }
     }
 
-    var benchmarkAllocation: (samples: Int, bloomLayers: Int)? {
-      guard let target = multisampled ?? scene else { return nil }
-      return (target.sampleCount, layers.count)
-    }
   #endif
+
+  var benchmarkAllocation: (samples: Int, bloomLayers: Int)? {
+    guard let target = multisampled ?? scene else { return nil }
+    return (target.sampleCount, layers.count)
+  }
 
   init(device: MTLDevice, library: MTLLibrary) async throws {
     self.device = device

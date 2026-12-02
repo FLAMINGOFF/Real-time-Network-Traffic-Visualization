@@ -1,4 +1,4 @@
-#if DEBUG
+#if os(macOS)
   import AppKit
   import MetalKit
 
@@ -61,6 +61,14 @@
           }
           let dir = URL(fileURLWithPath: path, isDirectory: true)
           do {
+            guard try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty else {
+              throw BenchmarkError(description: "Choose a new, empty output directory.")
+            }
+          } catch {
+            FileHandle.standardError.write(Data(("\(error)\n").utf8))
+            return
+          }
+          do {
             let name = ProcessInfo.processInfo.environment["NETGLOBE_BENCH_QUALITY"] ?? "high"
             guard let profile = Profile(rawValue: name) else {
               throw BenchmarkError(description: "Unknown benchmark quality")
@@ -71,7 +79,8 @@
           } catch {
             let message = Data((String(describing: error) + "\n").utf8)
             FileHandle.standardError.write(message)
-            try? message.write(to: dir.appendingPathComponent("failure.txt"), options: .atomic)
+            try? message.write(
+              to: dir.appendingPathComponent("failure.txt"), options: .withoutOverwriting)
           }
         }
       }
@@ -101,9 +110,8 @@
         for host in hostWindows { host.orderOut(nil) }
       }
       let renderer = GlobeSurface(frame: rect, device: device)
-      renderer.benchmarkLowPower = profile == .low30
       var windows: [AdaptiveRenderQuality.Window] = []
-      renderer.qualityWindowObserver = { windows.append($0) }
+      renderer.benchmark = .init(lowPower: profile == .low30) { windows.append($0) }
       await renderer.waitForRenderer()
       defer {
         renderer.isPaused = true
@@ -258,7 +266,8 @@
             activeUpdates: active, keyUpdates: key, frontmostUpdates: front,
             visibleUpdates: visible, withSheetOrModal: sheets, regularUpdates: regular,
             drawsActiveKeyVisible: foregroundDraws))
-        try JSONEncoder().encode(raw).write(to: output, options: .atomic)
+        try JSONEncoder().encode(raw).write(
+          to: output, options: requireForeground ? .withoutOverwriting : .atomic)
         guard (!requireForeground || proof) && allWorkloadsMatch else {
           throw BenchmarkError(
             description: "Foreground or workload precondition failed; raw samples preserved.")
